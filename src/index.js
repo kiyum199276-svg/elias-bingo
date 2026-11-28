@@ -366,6 +366,7 @@ export class BingoRoom {
       const playerId="paper-"+crypto.randomUUID(),createdAt=Date.now();
       const player={name,manualPaperPlayer:true,phone:null,walletBalance:0,approvedCards:[cardNumber],pendingCards:[],selectedCards:[cardNumber],selectedCard:cardNumber,status:"joined",joinedAt:createdAt,cardPurchases:[{cards:[cardNumber],pricePerCard:price,total:price,currency:"ETB",paymentMethod:"cash",cashConfirmedByAdmin:true,manualPaperPlayer:true,gameRound:Number(this.roomState.gameRound)||0,createdAt}]};
       this.roomState.players[playerId]=player;
+      this.markAutoStartFirstPlayerJoin();
       this.roomState.cards[key]={playerId,status:"approved",paymentMethod:"cash",pricePerCard:price,cashConfirmedByAdmin:true,manualPaperPlayer:true,createdAt};
       this.roomState.roundSalesTotal=(Number(this.roomState.roundSalesTotal)||0)+price;
       await this.recordOwnerRevenue(price);await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
