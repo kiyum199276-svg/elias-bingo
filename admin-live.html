@@ -62,6 +62,7 @@ async function loginAdminAccount(){
 document.getElementById("adminLogin").addEventListener("click",loginAdminAccount);
 // Restore the registered Admin account only; never reconnect an old browser-created room.
 if(!restoreAdminAccountSession()&&savedId&&savedToken){status.textContent="Old saved room "+savedId+" was not reconnected. Sign in to your registered Admin account.";}
+window.addEventListener("online",()=>{if(token&&input.value&&(!socket||socket.readyState!==WebSocket.OPEN)){if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null;}connect();}});
 function createRoom(){
  if(localStorage.getItem("eliasBingoAdminRoomId")&&localStorage.getItem("eliasBingoAdminRoomToken")){status.textContent="This Admin room already has its permanent Game ID: "+localStorage.getItem("eliasBingoAdminRoomId");document.getElementById("newRoom").disabled=true;return;}
  const id="ELIAS-"+Math.random().toString(36).slice(2,8).toUpperCase();
