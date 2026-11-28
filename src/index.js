@@ -541,6 +541,20 @@ export class BingoRoom {
       sender.send(JSON.stringify({type:"BINGO_CLAIM_REVIEWED",claimId,verdict}));
       return;
     }
+    if (data.type === "ADMIN_ADD_MANUAL_PAPER_WINNER") {
+      let role = null; try { role = sender.deserializeAttachment()?.role; } catch {}
+      if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
+      if (this.roomState.depositConfig?.enabled) { sender.send(JSON.stringify({type:"ERROR",message:"Manual paper winners are handled only while Deposit is OFF."})); return; }
+      const playerId=String(data.playerId||""),cardNumber=Number(data.cardNumber),player=this.roomState.players[playerId];
+      if(!player||player.manualPaperPlayer!==true||!Number.isInteger(cardNumber)||!(player.approvedCards||[]).includes(cardNumber)){sender.send(JSON.stringify({type:"ERROR",message:"Choose a registered paper player and one of their approved cards."}));return;}
+      const duplicate=Object.values(this.roomState.claims||{}).some(c=>c&&c.status==="pending"&&Number(c.gameRound||0)===Number(this.roomState.gameRound||0)&&c.playerId===playerId&&Number(c.cardNumber)===cardNumber);
+      if(duplicate){sender.send(JSON.stringify({type:"ERROR",message:"This paper card is already submitted as a pending winner."}));return;}
+      if(!this.roomState.claims)this.roomState.claims={};
+      const claimId=crypto.randomUUID(),calledNumbers=Array.isArray(this.roomState.calledNumbers)?[...this.roomState.calledNumbers]:[];
+      this.roomState.claims[claimId]={claimId,playerId,playerName:player.name,cardNumber,cardValues:null,calledNumbers,pattern:this.roomState.pattern||"",patternName:this.roomState.patternName||"",gameRound:Number(this.roomState.gameRound)||0,status:"pending",manualAdminVerified:true,claimedAt:Date.now()};
+      await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      sender.send(JSON.stringify({type:"MANUAL_PAPER_WINNER_ADDED",claimId,playerId,playerName:player.name,cardNumber}));return;
+    }
     if (data.type === "ADMIN_CONFIRM_WINNER_GROUP") {
       let role = null; try { role = sender.deserializeAttachment()?.role; } catch {}
       if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
