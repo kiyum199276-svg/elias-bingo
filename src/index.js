@@ -442,8 +442,9 @@ export class BingoRoom {
       const reference = String(data.reference || "").trim().slice(0, 100);
       if (!player || !config.enabled) { sender.send(JSON.stringify({type:"ERROR",message:"Deposit is not enabled or player is not connected"})); return; }
       if (reference.length < 3) { sender.send(JSON.stringify({type:"ERROR",message:"Enter a valid payment reference"})); return; }
-      const duplicate = Object.values(this.roomState.deposits || {}).some(d => d && d.reference === reference && d.status !== "rejected");
-      if (duplicate) { sender.send(JSON.stringify({type:"ERROR",message:"This payment reference has already been submitted"})); return; }
+      const normalizedReference = reference.toUpperCase();
+      const duplicate = Object.values(this.roomState.deposits || {}).some(d => d && String(d.reference || "").trim().toUpperCase() === normalizedReference);
+      if (duplicate) { sender.send(JSON.stringify({type:"ERROR",message:"This reference number has already been used. Please enter a different payment reference."})); return; }
       const id = crypto.randomUUID();
       this.roomState.deposits[id] = {id,playerId,playerName:player.name,reference,amount:config.amount,currency:config.currency,method:config.method,status:"pending",createdAt:Date.now()};
       await this.saveState();
