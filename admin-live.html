@@ -103,7 +103,7 @@ function connect(){
    if(m.type==="ERROR"){
     const d=getAdminDoc();if(d){const winnerButton=d.getElementById("addManualPaperWinner");if(winnerButton)winnerButton.disabled=false;const winnerNote=d.getElementById("manualPaperWinnerStatus");if(winnerNote&&winnerButton)winnerNote.textContent=m.message;}
     status.textContent="Server: "+m.message;
-    if(/disabled|password was reset|invalid admin|admin key rejected|session expired/i.test(m.message||""))clearAdminAccountSession();
+    if(/disabled|password was reset|invalid admin|admin key rejected|session expired/i.test(m.message||"")){clearAdminAccountSession();token="";}
    }
  });
  ws.addEventListener("close",()=>{if(socket!==ws)return;if(heartbeat){clearInterval(heartbeat);heartbeat=null;}status.textContent="Disconnected. Reconnecting automatically…";const delay=Math.min(15000,1000*Math.pow(2,reconnectAttempts++));if(!reconnectTimer)reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(token&&input.value)connect();},delay);});
