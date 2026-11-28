@@ -17,7 +17,7 @@
 const SERVER="wss://elias-bingo.elum199276kk.workers.dev/room/";
 const API="https://elias-bingo.elum199276kk.workers.dev";
 const input=document.getElementById("gameId"),status=document.getElementById("status");
-let socket=null,token="",lastSent="",timer=null,heartbeat=null,adminFrameReady=false,latestRoomState=null;
+let socket=null,token="",lastSent="",timer=null,heartbeat=null,reconnectTimer=null,reconnectAttempts=0,adminFrameReady=false,latestRoomState=null;
 // Restore the registered Admin login after refresh while its server token remains valid.
 const savedId=localStorage.getItem("eliasBingoAdminRoomId");
 const savedToken=localStorage.getItem("eliasBingoAdminRoomToken");
@@ -70,12 +70,13 @@ function createRoom(){
 }
 function connect(){
  if(!input.value||!token)return;
+ if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null;}
  if(heartbeat){clearInterval(heartbeat);heartbeat=null;}
- if(socket)try{socket.close()}catch{}
+ const previous=socket;socket=null;if(previous)try{previous.close()}catch{}
  status.textContent="Connecting room "+input.value+"…";
- socket=new WebSocket(SERVER+encodeURIComponent(input.value));
- socket.addEventListener("open",()=>{socket.send(JSON.stringify({type:"ADMIN_AUTH",token}));heartbeat=setInterval(()=>{if(socket&&socket.readyState===WebSocket.OPEN)try{socket.send(JSON.stringify({type:"PING"}));}catch{}},15000);status.textContent="Connected. Share Game ID: "+input.value;});
- socket.addEventListener("message",e=>{let m;try{m=JSON.parse(e.data)}catch{return}
+ const ws=new WebSocket(SERVER+encodeURIComponent(input.value));socket=ws;
+ ws.addEventListener("open",()=>{if(socket!==ws)return;reconnectAttempts=0;ws.send(JSON.stringify({type:"ADMIN_AUTH",token}));heartbeat=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)try{ws.send(JSON.stringify({type:"PING"}));}catch{}},15000);status.textContent="Connected. Share Game ID: "+input.value;});
+ ws.addEventListener("message",e=>{if(socket!==ws)return;let m;try{m=JSON.parse(e.data)}catch{return}
   if(m.type==="ADMIN_AUTH_OK"){document.getElementById("adminFrame").style.display="block";status.textContent="Admin connected • Game ID: "+input.value;sync();}
   if(m.type==="ROOM_STATE"&&m.data){
     latestRoomState=m.data;
@@ -97,16 +98,16 @@ function connect(){
     if(latestRoomState){if(!latestRoomState.claims)latestRoomState.claims={};latestRoomState.claims[m.claimId]={claimId:m.claimId,playerId:m.playerId,playerName:m.playerName,cardNumber:m.cardNumber,cardValues:m.cardValues,calledNumbers:m.calledNumbers||[],pattern:m.pattern||"",patternName:m.patternName||"",gameRound:Number(m.gameRound)||0,status:"pending",claimedAt:m.claimedAt||Date.now()};renderWinnerClaims(latestRoomState);}
    }
   if(m.type==="ROUND_WINNERS_SETTLED")status.textContent="🏆 "+m.winnerCount+" winner(s) "+(m.paymentMethod==="cash"?"paid in cash":"credited to wallets")+" • "+Number(m.prizePool).toFixed(2)+" ETB total; each "+Number(m.sharePerWinner).toFixed(2)+" ETB. New round started.";
-  if(m.type==="MANUAL_PAPER_PLAYER_REGISTERED"){const d=getAdminDoc(),name=d&&d.getElementById("manualPaperPlayerName"),card=d&&d.getElementById("manualPaperCardNumber"),button=d&&d.getElementById("registerManualPaperPlayer"),note=d&&d.getElementById("manualPaperStatus");if(name)name.value="";if(card)card.value="";if(button)button.disabled=false;if(note)note.textContent=m.playerName+" registered on paper card "+m.cardNumber+" • "+Number(m.total).toFixed(2)+" ETB cash sale.";}
+  if(m.type==="MANUAL_PAPER_PLAYER_REGISTERED"){status.textContent=m.playerName+" registered on paper card "+m.cardNumber+" • "+Number(m.total).toFixed(2)+" ETB cash sale.";}
  if(m.type==="MANUAL_PAPER_WINNER_ADDED"){const d=getAdminDoc(),button=d&&d.getElementById("addManualPaperWinner"),card=d&&d.getElementById("manualPaperWinnerCard"),note=d&&d.getElementById("manualPaperWinnerStatus");if(button)button.disabled=false;if(card)card.value="";if(note)note.textContent=m.playerName+" • Card "+m.cardNumber+" submitted as a paper winner for Admin verification.";}
    if(m.type==="ERROR"){
-    const d=getAdminDoc();if(d){const paperButton=d.getElementById("registerManualPaperPlayer"),winnerButton=d.getElementById("addManualPaperWinner");if(paperButton)paperButton.disabled=false;if(winnerButton)winnerButton.disabled=false;const paperNote=d.getElementById("manualPaperStatus"),winnerNote=d.getElementById("manualPaperWinnerStatus");if(paperNote&&paperButton)paperNote.textContent=m.message;if(winnerNote&&winnerButton)winnerNote.textContent=m.message;}
+    const d=getAdminDoc();if(d){const winnerButton=d.getElementById("addManualPaperWinner");if(winnerButton)winnerButton.disabled=false;const winnerNote=d.getElementById("manualPaperWinnerStatus");if(winnerNote&&winnerButton)winnerNote.textContent=m.message;}
     status.textContent="Server: "+m.message;
     if(/disabled|password was reset|invalid admin|admin key rejected|session expired/i.test(m.message||""))clearAdminAccountSession();
    }
  });
- socket.addEventListener("close",()=>{if(heartbeat){clearInterval(heartbeat);heartbeat=null;}status.textContent="Disconnected. Refresh or reconnect.";});
- socket.addEventListener("error",()=>{status.textContent="Connection error. Check Worker deployment.";});
+ ws.addEventListener("close",()=>{if(socket!==ws)return;if(heartbeat){clearInterval(heartbeat);heartbeat=null;}status.textContent="Disconnected. Reconnecting automatically…";const delay=Math.min(15000,1000*Math.pow(2,reconnectAttempts++));if(!reconnectTimer)reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(token&&input.value)connect();},delay);});
+ ws.addEventListener("error",()=>{if(socket===ws)status.textContent="Connection interrupted. Reconnecting…";});
 }
 const PATTERN_NAMES={"six":"6 Any Line","five":"5 Any Line","four":"4 Any Line","6lines":"6 Any Line","5lines":"5 Any Line","4lines":"4 Any Line","2v2h":"2 Up + 2 Row","3v3h":"3 Up + 3 Row","different":"4 Different Lines","blackout":"Fully Black / Blackout","fourcorners":"Four Corners","xpattern":"X Pattern","plus":"Plus / Cross","topbottom":"Top + Bottom","frame":"Outside Frame","innerbox":"Inner Box","postage":"Postage Stamp"};
 let page1CardPriceInitialized=false;
@@ -122,21 +123,20 @@ function installPage2Panel(){
  d.head.appendChild(style);
  const panel=d.createElement("section");panel.id='remoteBingoClaims';panel.innerHTML=`<h2>👥 REGISTERED PLAYERS</h2><div id=registeredPlayersList class=claim-note>Loading players…</div><h3>🏆 Manual paper-card winner (Deposit OFF)</h3><div class=claim-note>After checking the paper card, select the player and card to submit the winner for the normal 80% prize-pool settlement.</div><div style="display:flex;gap:7px;flex-wrap:wrap;margin:7px 0"><select id=manualPaperWinnerPlayer style="flex:1;min-width:160px;padding:9px;border:1px solid #aaa;border-radius:6px"><option value="">Choose paper player</option></select><input id=manualPaperWinnerCard type=number min=1 max=300 placeholder="Card number" style="width:130px;padding:9px;border:1px solid #aaa;border-radius:6px"><button id=addManualPaperWinner type=button style="background:#173b62;color:white;padding:9px 13px;border:0;border-radius:6px">Submit paper winner</button></div><div id=manualPaperWinnerStatus class=claim-note></div><hr><h2>💳 DEPOSIT SETTINGS</h2><label style='display:block;margin:8px 0'><input id='depositEnabled' type='checkbox'> Require deposit for this game</label><div style='display:flex;gap:7px;flex-wrap:wrap'><input id='depositAmount' type='number' min='0.01' step='0.01' placeholder='Amount' style='width:110px;padding:9px;border:1px solid #aaa;border-radius:6px'><select id='depositCurrency' style='padding:9px;border:1px solid #aaa;border-radius:6px'><option>ETB</option></select><select id='depositMethod' style='padding:9px;border:1px solid #aaa;border-radius:6px'><option>Telebirr</option><option>CBE Birr</option><option>E-Birr</option></select><input id='depositAccount' placeholder='Payment account number' style='flex:1;min-width:150px;padding:9px;border:1px solid #aaa;border-radius:6px'></div><button id='saveDepositConfig' type='button' style='margin:8px 0;background:#173b62;color:white;padding:9px 13px;border:0;border-radius:6px'>Save deposit settings</button><div id='depositConfigStatus' class='claim-note'>Deposits are OFF.</div><h3>Pending deposit requests</h3><div id='remoteDepositRequests' class='claim-note'>No deposit requests.</div><hr><h2>🗂 PLAYER CARD REQUESTS</h2><div id='remoteCardRequests' class='claim-note'>No pending card requests.</div><hr><h2>💸 PLAYER WITHDRAWAL REQUESTS</h2><div id='remoteWithdrawals' class='claim-note'>No withdrawal requests.</div><hr><h2>🔐 RESET PLAYER PASSWORD</h2><div class='claim-note'>Find a registered player in this game by phone number and set a temporary password. The player must change it after logging in.</div><div style='display:flex;gap:7px;flex-wrap:wrap;margin-top:8px'><input id='resetPlayerPhone' inputmode='tel' placeholder='Player phone number' style='flex:1;min-width:150px;padding:9px;border:1px solid #aaa;border-radius:6px'><input id='temporaryPlayerPassword' type='text' placeholder='Temporary password (8+)' style='flex:1;min-width:150px;padding:9px;border:1px solid #aaa;border-radius:6px'><button id='resetPlayerPassword' type='button' style='background:#173b62;color:white;padding:9px 13px;border:0;border-radius:6px'>Reset password</button></div><div id='resetPlayerPasswordStatus' class='claim-note'>No password reset requested.</div>`;
  page.insertBefore(panel,page.firstChild);
- const page1=d.getElementById("page1"),cardGrid=d.getElementById("cardNumberGrid");
- if(page1&&cardGrid&&!d.getElementById("manualPaperRegistration")){
-  const manual=d.createElement("section");manual.id="manualPaperRegistration";
-  manual.style.cssText="background:#eef6ff;border:1px solid #9bbce0;border-radius:10px;padding:12px;margin:10px 0;color:#17324d";
-  manual.innerHTML="<h3 style='margin:0 0 8px'>📝 Manual paper-card registration</h3><p style='margin:0 0 8px;font-size:13px'>For players who are not registered by phone. Choose an available card from the grid and register the paper player here. Cards already selected or requested by phone players cannot be assigned.</p><div style='display:flex;gap:8px;flex-wrap:wrap'><input id='manualPaperPlayerName' maxlength='60' placeholder='Player name' style='flex:1;min-width:150px;padding:9px;border:1px solid #9aaec4;border-radius:6px'><input id='manualPaperCardNumber' type='number' min='1' max='300' step='1' placeholder='Card number (1–300)' style='width:145px;padding:9px;border:1px solid #9aaec4;border-radius:6px'><button id='registerManualPaperPlayer' type='button' style='background:#173b62;color:white;padding:9px 13px;border:0;border-radius:6px'>Register paper player</button></div><div id='manualPaperStatus' style='font-size:13px;margin-top:7px'>Manual registrations are recorded as cash card sales.</div>";
-  page1.insertBefore(manual,page1.firstChild);
-  d.getElementById("registerManualPaperPlayer").addEventListener("click",()=>{
-   if(!socket||socket.readyState!==WebSocket.OPEN){d.getElementById("manualPaperStatus").textContent="Connect Admin first.";return;}
-   const name=d.getElementById("manualPaperPlayerName").value.trim(),cardNumber=Number(d.getElementById("manualPaperCardNumber").value);
-   if(!name||!Number.isInteger(cardNumber)||cardNumber<1||cardNumber>300){d.getElementById("manualPaperStatus").textContent="Enter the paper player's name and a card number from 1 to 300.";return;}
-   socket.send(JSON.stringify({type:"ADMIN_REGISTER_MANUAL_PLAYER",name,cardNumber}));
-   d.getElementById("registerManualPaperPlayer").disabled=true;d.getElementById("manualPaperStatus").textContent="Registering paper card…";
-  });
- }
  if(cardGrid)cardGrid.addEventListener("click",ev=>{
+  const availableCell=ev.target.closest("label.cardpick span");
+  if(availableCell){
+   const label=availableCell.closest("label.cardpick"),input=label&&label.querySelector('input[type="checkbox"]'),cardNumber=Number(input&&input.value);
+   const owner=(latestRoomState&&latestRoomState.cards||{})[String(cardNumber)];
+   if(input&&!owner){
+    ev.preventDefault();ev.stopPropagation();
+    if(!socket||socket.readyState!==WebSocket.OPEN){status.textContent="Connect Admin first.";return;}
+    if(latestRoomState&&latestRoomState.depositConfig&&latestRoomState.depositConfig.enabled){status.textContent="Paper-card registration is available only while Deposit is OFF.";return;}
+    const name=prompt("Enter the paper player's name for card "+cardNumber+":");
+    if(name&&name.trim()){socket.send(JSON.stringify({type:"ADMIN_REGISTER_MANUAL_PLAYER",name:name.trim(),cardNumber}));status.textContent="Registering paper player on card "+cardNumber+"…";}
+    return;
+   }
+  }
   const cell=ev.target.closest("span[data-card-approve]");
   if(!cell)return;
   ev.preventDefault();ev.stopPropagation();
@@ -281,7 +281,7 @@ function renderMoneySummary(room,doc){
  const price=Math.max(0,Number(room.cardPrice)||0);
  // The dashboard is for the current game: count each currently approved card once.
  // Historical purchase records must not inflate today's/current-round totals.
- const revenue=count*price;
+ const revenue=Number.isFinite(Number(room.roundSalesTotal))?Math.max(0,Number(room.roundSalesTotal)):count*price;
  d.__eliasRemoteRegistrationCount=true;
  const set=(id,value,field="value")=>{const el=d.getElementById(id);if(el)el[field]=String(value);};
  set("registeredCount",count+"/300","textContent");
