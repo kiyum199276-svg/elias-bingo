@@ -420,14 +420,13 @@ export class BingoRoom {
       try { role = sender.deserializeAttachment()?.role; } catch {}
       if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
       const enabled = data.enabled === true;
-      const amount = Number(data.amount);
       const currency = "ETB";
       const method = ["Telebirr","CBE Birr","E-Birr"].includes(data.method) ? data.method : "Telebirr";
       const account = String(data.account || "").trim().slice(0, 100);
-      if (enabled && (!Number.isFinite(amount) || amount < 50 || amount > 5000 || !account)) {
-        sender.send(JSON.stringify({type:"ERROR",message:"Set the deposit amount between 50 and 5,000 ETB and enter the payment account."})); return;
+      if (enabled && !account) {
+        sender.send(JSON.stringify({type:"ERROR",message:"Enter the payment account before enabling deposits."})); return;
       }
-      this.roomState.depositConfig = {enabled,amount:enabled?amount:0,currency,method,account};
+      this.roomState.depositConfig = {enabled,amount:0,currency,method,account};
       await this.saveState();
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"DEPOSIT_CONFIG_SAVED"}));
@@ -440,13 +439,15 @@ export class BingoRoom {
       const player = this.roomState.players[playerId];
       const config = this.roomState.depositConfig || {enabled:false};
       const reference = String(data.reference || "").trim().slice(0, 100);
+      const amount = Number(data.amount);
       if (!player || !config.enabled) { sender.send(JSON.stringify({type:"ERROR",message:"Deposit is not enabled or player is not connected"})); return; }
+      if (!Number.isFinite(amount) || amount < 50 || amount > 5000) { sender.send(JSON.stringify({type:"ERROR",message:"Deposit amount must be between 50 and 5,000 ETB."})); return; }
       if (reference.length < 3) { sender.send(JSON.stringify({type:"ERROR",message:"Enter a valid payment reference"})); return; }
       const normalizedReference = reference.toUpperCase();
       const duplicate = Object.values(this.roomState.deposits || {}).some(d => d && String(d.reference || "").trim().toUpperCase() === normalizedReference);
       if (duplicate) { sender.send(JSON.stringify({type:"ERROR",message:"This reference number has already been used. Please enter a different payment reference."})); return; }
       const id = crypto.randomUUID();
-      this.roomState.deposits[id] = {id,playerId,playerName:player.name,reference,amount:config.amount,currency:config.currency,method:config.method,status:"pending",createdAt:Date.now()};
+      this.roomState.deposits[id] = {id,playerId,playerName:player.name,reference,amount,currency:"ETB",method:config.method,status:"pending",createdAt:Date.now()};
       await this.saveState();
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"DEPOSIT_REQUEST_RECEIVED",depositId:id}));
@@ -598,7 +599,7 @@ export class BingoRoom {
       const playerId = identity.playerId, player = this.roomState.players[playerId], amount = Number(data.amount);
       const method = ["Telebirr","CBE Birr","E-Birr"].includes(data.method) ? data.method : "";
       const account = String(data.account||"").trim().slice(0,100);
-      if (!player || !Number.isFinite(amount) || amount <= 0 || !method || account.length < 3) { sender.send(JSON.stringify({type:"ERROR",message:"Enter a valid amount, payment method, and account number"})); return; }
+      if (!player || !Number.isFinite(amount) || amount < 100 || amount > 50000 || !method || account.length < 3) { sender.send(JSON.stringify({type:"ERROR",message:"Withdrawal amount must be between 100 and 50,000 ETB. Enter a valid payment method and account number."})); return; }
       const balance = Number(player.walletBalance)||0;
       if (amount > balance) { sender.send(JSON.stringify({type:"ERROR",message:"Insufficient balance. Your available balance is "+balance.toFixed(2)+" ETB."})); return; }
       if (!this.roomState.withdrawals) this.roomState.withdrawals = {};
