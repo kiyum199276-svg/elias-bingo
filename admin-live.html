@@ -6,6 +6,7 @@
 #bar strong{font-size:15px}input,button{font-size:15px;padding:10px;border-radius:8px;border:0}input{width:150px}button{background:#f4c542;color:#17243a;font-weight:bold}
 #status{font-size:13px;color:#cbd5e1;flex:1;min-width:150px}iframe{display:block;width:100%;height:calc(100vh - 62px);border:0;background:#fff}
 @media(max-width:520px){#bar{gap:6px}#bar strong{width:100%}input{flex:1;min-width:110px}#status{width:100%}iframe{height:calc(100vh - 106px)}}
+#bar[hidden]+iframe{height:100vh}
 </style><meta name="theme-color" content="#10243a">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/elias-bingo.svg" type="image/svg+xml">
@@ -249,16 +250,32 @@ function hookPage2WinnerCard(doc){
   win.__eliasAutoPauseHook=true;win.__eliasOriginalToggleAuto=win.toggleAuto;
   win.toggleAuto=function(){if(win.__eliasClaimPause){if(typeof win.stopAuto==="function")win.stopAuto();if(typeof win.msg==="function")win.msg("BINGO claim pending. Number calling is paused until the claim is reviewed.");return;}return win.__eliasOriginalToggleAuto.apply(this,arguments);};
  }
- const syncPage2Header=()=>{const page2=d.getElementById("page2"),isPage2=!!(page2&&win.getComputedStyle(page2).display!=="none"&&win.getComputedStyle(page2).visibility!=="hidden"),pattern=d.getElementById("headerPattern"),tools=d.querySelector(".headerTools");if(pattern)pattern.hidden=isPage2;if(tools)tools.hidden=isPage2;};
+ const syncPage2Header=()=>{
+  const page2=d.getElementById("page2");
+  const isPage2=!!(page2&&win.getComputedStyle(page2).display!=="none"&&win.getComputedStyle(page2).visibility!=="hidden");
+  const pattern=d.getElementById("headerPattern"),tools=d.querySelector(".headerTools");
+  // Only write when the value changes. Rewriting a reflected attribute can itself
+  // create mutation events and must never feed an observer loop.
+  if(pattern&&pattern.hidden!==isPage2)pattern.hidden=isPage2;
+  if(tools&&tools.hidden!==isPage2)tools.hidden=isPage2;
+  // The blue login / Game ID / reset bar lives in the parent Admin document.
+  try{
+   const parentBar=win.parent.document.getElementById("bar");
+   if(parentBar&&parentBar.hidden!==isPage2)parentBar.hidden=isPage2;
+  }catch(error){console.warn("Could not sync Admin top bar visibility",error);}
+ };
  if(!win.__eliasPage2HeaderHook){
   win.__eliasPage2HeaderHook=true;
   if(typeof win.showPage==="function"){
    const originalShowPage=win.showPage;
    win.showPage=function(){const result=originalShowPage.apply(this,arguments);syncPage2Header();return result;};
   }
-  // Keep Page 2-only header visibility synchronized when navigation changes styles/classes.
-  if(win.MutationObserver&&d.body){const observer=new win.MutationObserver(syncPage2Header);observer.observe(d.body,{subtree:true,childList:true,attributes:true,attributeFilter:["style","class","hidden","aria-hidden"]});win.__eliasPage2HeaderObserver=observer;}
-  d.addEventListener("click",ev=>{if(ev.target&&ev.target.closest("button,[role=button],.page-btn"))win.setTimeout(syncPage2Header,0);},true);
+  // Navigation buttons are a fallback for page switches that do not call showPage.
+  // Deliberately do not observe the whole document: that observer caused repeated
+  // callbacks for unrelated DOM changes and could freeze the Admin interface.
+  d.addEventListener("click",ev=>{
+   if(ev.target&&ev.target.closest("button,[role=button],.page-btn"))win.setTimeout(syncPage2Header,0);
+  },true);
   syncPage2Header();
  }
  if(!win.__eliasOriginalStartGame&&typeof win.startGame==="function"){
