@@ -657,7 +657,7 @@ export class BingoRoom {
       if(!account||account.playerId!==playerId||savedToken!==playerToken||!player){sender.send(JSON.stringify({type:"ERROR",message:"Saved player session is no longer valid. Please log in again."}));return;}
       try{sender.serializeAttachment({role:"player",playerId,phone});}catch{}
       player.status="joined";player.lastLoginAt=Date.now();await this.saveState();
-      sender.send(JSON.stringify({type:"PLAYER_AUTH_OK",playerId,phone,mustChangePassword:!!account.mustChangePassword,approvedCards:player.approvedCards||[]}));
+      sender.send(JSON.stringify({type:"PLAYER_AUTH_OK",playerId,phone,playerToken:savedToken,mustChangePassword:!!account.mustChangePassword,approvedCards:player.approvedCards||[]}));
       this.broadcast({type:"ROOM_STATE",data:this.roomState});return;
     }
     if (data.type === "PLAYER_LOGIN") {
@@ -680,9 +680,10 @@ export class BingoRoom {
       await this.ctx.storage.delete(failKey);
       const player = this.roomState.players[account.playerId];
       if (!player) { sender.send(JSON.stringify({type:"ERROR",message:"Player account data was not found. Contact the Admin."})); return; }
+      const playerToken = await this.ctx.storage.get("playerToken:" + account.playerId);
       try { sender.serializeAttachment({role:"player",playerId:account.playerId,phone}); } catch {}
       player.status = "joined"; player.lastLoginAt = Date.now(); await this.saveState();
-      sender.send(JSON.stringify({type:"PLAYER_AUTH_OK",playerId:account.playerId,phone,mustChangePassword:!!account.mustChangePassword,approvedCards:player.approvedCards||[]}));
+      sender.send(JSON.stringify({type:"PLAYER_AUTH_OK",playerId:account.playerId,phone,playerToken:playerToken||"",mustChangePassword:!!account.mustChangePassword,approvedCards:player.approvedCards||[]}));
       this.broadcast({type:"ROOM_STATE",data:this.roomState}); return;
     }
     if (data.type === "PLAYER_CHANGE_PASSWORD") {
