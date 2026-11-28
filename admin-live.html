@@ -96,7 +96,8 @@ function connect(){
     status.textContent="🏆 BINGO CLAIM • "+m.playerName+" • Card "+m.cardNumber+" • Check all winners for this call.";
     if(latestRoomState){if(!latestRoomState.claims)latestRoomState.claims={};latestRoomState.claims[m.claimId]={claimId:m.claimId,playerId:m.playerId,playerName:m.playerName,cardNumber:m.cardNumber,cardValues:m.cardValues,calledNumbers:m.calledNumbers||[],pattern:m.pattern||"",patternName:m.patternName||"",gameRound:Number(m.gameRound)||0,status:"pending",claimedAt:m.claimedAt||Date.now()};renderWinnerClaims(latestRoomState);}
    }
-  if(m.type==="ROUND_WINNERS_SETTLED")status.textContent="🏆 "+m.winnerCount+" winner(s) paid "+Number(m.prizePool).toFixed(2)+" ETB total; each received "+Number(m.sharePerWinner).toFixed(2)+" ETB. New round started.";
+  if(m.type==="ROUND_WINNERS_SETTLED")status.textContent="🏆 "+m.winnerCount+" winner(s) "+(m.paymentMethod==="cash"?"paid in cash":"credited to wallets")+" • "+Number(m.prizePool).toFixed(2)+" ETB total; each "+Number(m.sharePerWinner).toFixed(2)+" ETB. New round started.";
+  if(m.type==="MANUAL_PAPER_PLAYER_REGISTERED"){const d=getAdminDoc(),name=d&&d.getElementById("manualPaperPlayerName"),card=d&&d.getElementById("manualPaperCardNumber"),button=d&&d.getElementById("registerManualPaperPlayer"),note=d&&d.getElementById("manualPaperStatus");if(name)name.value="";if(card)card.value="";if(button)button.disabled=false;if(note)note.textContent=m.playerName+" registered on paper card "+m.cardNumber+" • "+Number(m.total).toFixed(2)+" ETB cash sale.";}
    if(m.type==="ERROR"){
     status.textContent="Server: "+m.message;
     if(/disabled|password was reset|invalid admin|admin key rejected|session expired/i.test(m.message||""))clearAdminAccountSession();
@@ -119,16 +120,28 @@ function installPage2Panel(){
  d.head.appendChild(style);
  const panel=d.createElement("section");panel.id='remoteBingoClaims';panel.innerHTML=`<h2>👥 REGISTERED PLAYERS</h2><div id=registeredPlayersList class=claim-note>Loading players…</div><hr><h2>💳 DEPOSIT SETTINGS</h2><label style='display:block;margin:8px 0'><input id='depositEnabled' type='checkbox'> Require deposit for this game</label><div style='display:flex;gap:7px;flex-wrap:wrap'><input id='depositAmount' type='number' min='0.01' step='0.01' placeholder='Amount' style='width:110px;padding:9px;border:1px solid #aaa;border-radius:6px'><select id='depositCurrency' style='padding:9px;border:1px solid #aaa;border-radius:6px'><option>ETB</option></select><select id='depositMethod' style='padding:9px;border:1px solid #aaa;border-radius:6px'><option>Telebirr</option><option>CBE Birr</option><option>E-Birr</option></select><input id='depositAccount' placeholder='Payment account number' style='flex:1;min-width:150px;padding:9px;border:1px solid #aaa;border-radius:6px'></div><button id='saveDepositConfig' type='button' style='margin:8px 0;background:#173b62;color:white;padding:9px 13px;border:0;border-radius:6px'>Save deposit settings</button><div id='depositConfigStatus' class='claim-note'>Deposits are OFF.</div><h3>Pending deposit requests</h3><div id='remoteDepositRequests' class='claim-note'>No deposit requests.</div><hr><h2>🗂 PLAYER CARD REQUESTS</h2><div id='remoteCardRequests' class='claim-note'>No pending card requests.</div><hr><h2>💸 PLAYER WITHDRAWAL REQUESTS</h2><div id='remoteWithdrawals' class='claim-note'>No withdrawal requests.</div><hr><h2>🔐 RESET PLAYER PASSWORD</h2><div class='claim-note'>Find a registered player in this game by phone number and set a temporary password. The player must change it after logging in.</div><div style='display:flex;gap:7px;flex-wrap:wrap;margin-top:8px'><input id='resetPlayerPhone' inputmode='tel' placeholder='Player phone number' style='flex:1;min-width:150px;padding:9px;border:1px solid #aaa;border-radius:6px'><input id='temporaryPlayerPassword' type='text' placeholder='Temporary password (8+)' style='flex:1;min-width:150px;padding:9px;border:1px solid #aaa;border-radius:6px'><button id='resetPlayerPassword' type='button' style='background:#173b62;color:white;padding:9px 13px;border:0;border-radius:6px'>Reset password</button></div><div id='resetPlayerPasswordStatus' class='claim-note'>No password reset requested.</div>`;
  page.insertBefore(panel,page.firstChild);
- const cardGrid=d.getElementById("cardNumberGrid");
+ const page1=d.getElementById("page1"),cardGrid=d.getElementById("cardNumberGrid");
+ if(page1&&cardGrid&&!d.getElementById("manualPaperRegistration")){
+  const manual=d.createElement("section");manual.id="manualPaperRegistration";
+  manual.style.cssText="background:#eef6ff;border:1px solid #9bbce0;border-radius:10px;padding:12px;margin:10px 0;color:#17324d";
+  manual.innerHTML="<h3 style='margin:0 0 8px'>📝 Manual paper-card registration</h3><p style='margin:0 0 8px;font-size:13px'>For players who are not registered by phone. Choose an available card from the grid and register the paper player here. Cards already selected or requested by phone players cannot be assigned.</p><div style='display:flex;gap:8px;flex-wrap:wrap'><input id='manualPaperPlayerName' maxlength='60' placeholder='Player name' style='flex:1;min-width:150px;padding:9px;border:1px solid #9aaec4;border-radius:6px'><input id='manualPaperCardNumber' type='number' min='1' max='300' step='1' placeholder='Card number (1–300)' style='width:145px;padding:9px;border:1px solid #9aaec4;border-radius:6px'><button id='registerManualPaperPlayer' type='button' style='background:#173b62;color:white;padding:9px 13px;border:0;border-radius:6px'>Register paper player</button></div><div id='manualPaperStatus' style='font-size:13px;margin-top:7px'>Manual registrations are recorded as cash card sales.</div>";
+  page1.insertBefore(manual,cardGrid.parentElement||cardGrid);
+  d.getElementById("registerManualPaperPlayer").addEventListener("click",()=>{
+   if(!socket||socket.readyState!==WebSocket.OPEN){d.getElementById("manualPaperStatus").textContent="Connect Admin first.";return;}
+   const name=d.getElementById("manualPaperPlayerName").value.trim(),cardNumber=Number(d.getElementById("manualPaperCardNumber").value);
+   if(!name||!Number.isInteger(cardNumber)||cardNumber<1||cardNumber>300){d.getElementById("manualPaperStatus").textContent="Enter the paper player's name and a card number from 1 to 300.";return;}
+   socket.send(JSON.stringify({type:"ADMIN_REGISTER_MANUAL_PLAYER",name,cardNumber}));
+   d.getElementById("registerManualPaperPlayer").disabled=true;d.getElementById("manualPaperStatus").textContent="Registering paper card…";
+  });
+ }
  if(cardGrid)cardGrid.addEventListener("click",ev=>{
   const cell=ev.target.closest("span[data-card-approve]");
   if(!cell)return;
   ev.preventDefault();ev.stopPropagation();
   if(!socket||socket.readyState!==WebSocket.OPEN){status.textContent="Connect Admin first.";return;}
-  const playerId=cell.dataset.playerId,cardNumber=Number(cell.dataset.cardNumber),playerName=cell.dataset.playerName||"Player";
-  if(!playerId||!Number.isInteger(cardNumber))return;
-  if(!confirm("Approve card "+cardNumber+" for "+playerName+"? Confirm that cash payment was received."))return;
-  cell.removeAttribute("data-card-approve");cell.textContent="…";
+  const playerId=cell.dataset.playerId,cardNumber=Number(cell.dataset.cardNumber);
+  if(!playerId||!Number.isInteger(cardNumber)||cell.dataset.approvalSending==="1")return;
+  cell.dataset.approvalSending="1";cell.style.opacity=".65";
   socket.send(JSON.stringify({type:"ADMIN_APPROVE_CARD",playerId,cardNumber}));
  },true);
  const requests=d.getElementById("remoteCardRequests");
@@ -171,7 +184,7 @@ function renderPlayers(room){
   const row=doc.createElement("div");row.style.cssText="border:1px solid #d7dce5;border-radius:8px;padding:9px;margin:6px 0";
   const title=doc.createElement("strong");title.textContent=(index+1)+". "+(player.name||"Player");row.appendChild(title);
   const detail=doc.createElement("div");detail.className="claim-note";
-  detail.textContent="Wallet: "+(Number(player.walletBalance)||0)+" ETB • Status: "+(player.status||"joined");
+  detail.textContent=(player.manualPaperPlayer?"Manual paper registration":"Phone player")+" • Wallet: "+(Number(player.walletBalance)||0)+" ETB • Status: "+(player.status||"joined");
   row.appendChild(detail);root.appendChild(row);
  });
 }
@@ -308,7 +321,7 @@ function renderCardGrid(room){
   const state=owner&&typeof owner==="object"?owner.status:"";
   label.classList.remove("pending","approved");
   cell.classList.remove("pending","approved");
-  cell.removeAttribute("data-card-approve");
+  cell.removeAttribute("data-card-approve");cell.removeAttribute("data-approval-sending");cell.style.opacity="";
   delete cell.dataset.playerId;delete cell.dataset.cardNumber;delete cell.dataset.playerName;
   if(ownerId&&state==="pending"){
    const player=players[ownerId]||{};
@@ -318,7 +331,7 @@ function renderCardGrid(room){
   }else if(ownerId){
    const player=players[ownerId]||{};
    label.classList.add("approved");cell.classList.add("approved");
-   cell.title=(player.name||"Player")+" • Registered";
+   cell.title=(player.name||"Player")+(player.manualPaperPlayer?" • Manual paper card":" • Registered");
   }else{
    cell.title="Available";
   }
