@@ -81,6 +81,7 @@ footer{text-align:center;color:#77879a;font-size:11px;padding:8px 12px 20px}
 <section class="panel" id="depositPanel" style="margin-top:12px" hidden>
   <strong>Deposit / የቅድሚያ ክፍያ</strong>
   <div id="depositDetails" class="help"></div>
+  <input id="depositAmount" type="number" min="50" max="5000" step="0.01" placeholder="Deposit amount (50–5,000 ETB)" style="width:100%;margin-top:10px;padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
   <input id="depositReference" placeholder="Payment Transaction ID / Reference" style="width:100%;margin-top:10px;padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
   <button id="submitDeposit" type="button" style="width:100%;margin-top:8px">Submit payment reference</button>
   <div id="depositStatus" class="help">Connect to see deposit requirements.</div>
@@ -89,7 +90,8 @@ footer{text-align:center;color:#77879a;font-size:11px;padding:8px 12px 20px}
   <strong>Winnings & Withdrawals / የሽልማት ገንዘብ</strong>
   <div id="walletBalance" class="help">Available balance: 0 ETB</div>
   <div style="display:grid;gap:8px;margin-top:10px">
-    <input id="withdrawAmount" type="number" min="0.01" step="0.01" placeholder="Withdrawal amount" style="padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
+    <input id="withdrawAmount" type="number" min="100" max="50000" step="0.01" placeholder="Withdrawal amount (100–50,000 ETB)" style="padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
+    <small class="help">Minimum withdrawal: 100 ETB • Maximum: 50,000 ETB</small>
     <select id="withdrawMethod" style="padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px"><option>Telebirr</option><option>CBE Birr</option><option>E-Birr</option></select>
     <input id="withdrawAccount" placeholder="Your receiving account number" style="padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
     <button id="requestWithdrawal" type="button">Request withdrawal</button>
@@ -232,8 +234,8 @@ function renderDepositPanel(){
  panel.hidden=false;
  if(!depositConfig.enabled){details.textContent="No deposit is required for this game.";status.textContent="You can purchase cards after adding wallet balance.";input.hidden=true;button.hidden=true;return;}
  input.hidden=false;button.hidden=false;
- details.textContent="Pay "+depositConfig.amount+" "+depositConfig.currency+" using "+depositConfig.method+" to account: "+depositConfig.account+". After paying, enter your transaction reference below.";
- if(myDeposit){status.textContent="Latest deposit: "+myDeposit.status.toUpperCase()+" • Reference: "+myDeposit.reference+". You can submit another deposit using a new reference number.";}
+ details.textContent="Choose an amount from 50 to 5,000 ETB. Pay using "+depositConfig.method+" to account: "+depositConfig.account+". After paying, enter your amount and transaction reference below.";
+ if(myDeposit){status.textContent="Latest deposit: "+myDeposit.amount+" ETB • "+myDeposit.status.toUpperCase()+" • Reference: "+myDeposit.reference+". You can submit another deposit using a new reference number.";}
  input.disabled=false;button.disabled=false;
 }
 function renderWalletPanel(){
@@ -334,8 +336,8 @@ function connectToGame(options={}){
     if(message.type==="CARD_PURCHASE_SUCCESS"){document.getElementById("purchaseStatus").textContent="Purchase successful: cards "+message.cards.join(", ")+" • Paid "+Number(message.total).toFixed(2)+" ETB. Balance: "+Number(message.balance).toFixed(2)+" ETB.";selectedCards=[];updateSelectedCards();render();}
     if(message.type==="CARD_REQUEST_RESULT"){pendingCards=Array.isArray(message.pendingCards)?message.pendingCards:[];approvedCards=Array.isArray(message.approvedCards)?message.approvedCards:[];const unavailable=Array.isArray(message.unavailable)?message.unavailable:[];connectionStatus.textContent=unavailable.length?"Unavailable cards: "+unavailable.join(", "):"Card request received.";render();}
     if(message.type==="DEPOSIT_REQUEST_RECEIVED"){
-      const refInput=document.getElementById("depositReference");if(refInput)refInput.value="";
-      document.getElementById("depositStatus").textContent="Deposit request submitted. You may submit another deposit with a new reference number.";
+      const refInput=document.getElementById("depositReference"),amountInput=document.getElementById("depositAmount");if(refInput)refInput.value="";if(amountInput)amountInput.value="";
+      document.getElementById("depositStatus").textContent="Deposit request submitted. Admin approval is required before the amount is credited to your wallet.";
     }
     if(message.type==="ERROR"){
       const errorText=message.message||"Error",isLoginError=/Phone number or password is incorrect|Enter your phone number and password|Enter Game ID, phone number and password|Password must be at least 8 characters|Saved player session/i.test(errorText);
@@ -362,7 +364,7 @@ document.getElementById("changePlayerPasswordBtn").addEventListener("click",()=>
 document.getElementById("requestWithdrawal").addEventListener("click",()=>{
  if(!roomSocket||roomSocket.readyState!==WebSocket.OPEN){alert("Connect to the game first.");return;}
  const amount=Number(document.getElementById("withdrawAmount").value),account=document.getElementById("withdrawAccount").value.trim(),method=document.getElementById("withdrawMethod").value;
- if(!Number.isFinite(amount)||amount<=0||account.length<3){alert("Enter a valid amount and receiving account number.");return;} const available=Number(myPlayerRecord&&myPlayerRecord.walletBalance)||0; if(amount>available){document.getElementById("withdrawalStatus").textContent="Insufficient balance. Your available balance is "+available.toFixed(2)+" ETB.";return;}
+ if(!Number.isFinite(amount)||amount<100||amount>50000||account.length<3){document.getElementById("withdrawalStatus").textContent="Withdrawal must be between 100 and 50,000 ETB. Enter a valid receiving account number.";return;} const available=Number(myPlayerRecord&&myPlayerRecord.walletBalance)||0; if(amount>available){document.getElementById("withdrawalStatus").textContent="Insufficient balance. Your available balance is "+available.toFixed(2)+" ETB.";return;}
  roomSocket.send(JSON.stringify({type:"PLAYER_WITHDRAWAL_REQUEST",playerId,amount,method,account,currency:"ETB"}));
  document.getElementById("withdrawalStatus").textContent="Withdrawal request sent. The Admin will review it.";
 });
@@ -379,10 +381,11 @@ document.getElementById("purchaseCardsBtn").addEventListener("click",()=>{
  setTimeout(()=>{document.getElementById("purchaseCardsBtn").disabled=false;},1500);
 });
 document.getElementById("submitDeposit").addEventListener("click",()=>{
- const reference=document.getElementById("depositReference").value.trim();
+ const amount=Number(document.getElementById("depositAmount").value),reference=document.getElementById("depositReference").value.trim();
  if(!roomSocket||roomSocket.readyState!==WebSocket.OPEN){alert("Connect to the game first.");return;}
- if(reference.length<3){alert("Enter your payment transaction reference.");return;}
- roomSocket.send(JSON.stringify({type:"DEPOSIT_REQUEST",playerId,reference}));
+ if(!Number.isFinite(amount)||amount<50||amount>5000){document.getElementById("depositStatus").textContent="Deposit amount must be between 50 and 5,000 ETB.";return;}
+ if(reference.length<3){document.getElementById("depositStatus").textContent="Enter your payment transaction reference.";return;}
+ roomSocket.send(JSON.stringify({type:"DEPOSIT_REQUEST",playerId,amount,reference}));
  document.getElementById("depositStatus").textContent="Sending payment reference…";
 });
 
