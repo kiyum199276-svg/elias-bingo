@@ -249,6 +249,15 @@ function hookPage2WinnerCard(doc){
   win.__eliasAutoPauseHook=true;win.__eliasOriginalToggleAuto=win.toggleAuto;
   win.toggleAuto=function(){if(win.__eliasClaimPause){if(typeof win.stopAuto==="function")win.stopAuto();if(typeof win.msg==="function")win.msg("BINGO claim pending. Number calling is paused until the claim is reviewed.");return;}return win.__eliasOriginalToggleAuto.apply(this,arguments);};
  }
+ const syncPage2Header=()=>{const page2=d.getElementById("page2"),isPage2=!!(page2&&win.getComputedStyle(page2).display!=="none"),pattern=d.getElementById("headerPattern"),tools=d.querySelector(".headerTools");if(pattern)pattern.hidden=isPage2;if(tools)tools.hidden=isPage2;};
+ if(!win.__eliasPage2HeaderHook){
+  win.__eliasPage2HeaderHook=true;
+  if(typeof win.showPage==="function"){
+   const originalShowPage=win.showPage;
+   win.showPage=function(){const result=originalShowPage.apply(this,arguments);syncPage2Header();return result;};
+  }
+  syncPage2Header();
+ }
  if(!win.__eliasOriginalStartGame&&typeof win.startGame==="function"){
   win.__eliasOriginalStartGame=win.startGame;
   win.startGame=function(){
@@ -265,7 +274,7 @@ function hookPage2WinnerCard(doc){
      win.eval("s.active="+JSON.stringify(approved)+";save();render();");
     }catch(error){console.warn("Could not sync approved player cards before starting game",error);}
    }
-   return win.__eliasOriginalStartGame.apply(this,arguments);
+   const result=win.__eliasOriginalStartGame.apply(this,arguments);syncPage2Header();return result;
   };
  }
  if(!win.__eliasOriginalPublicWinner&&typeof win.renderPublicWinner==="function"){
