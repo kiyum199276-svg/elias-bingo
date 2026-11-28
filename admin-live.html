@@ -85,7 +85,7 @@ function connect(){
     latestRoomState=m.data;
     const roundKey="eliasBingoAdminRound:"+input.value,previousRound=localStorage.getItem(roundKey),incomingRound=String(Number(m.data.gameRound)||0);
     if(previousRound!==null&&previousRound!==incomingRound){
-     try{const raw=localStorage.getItem("eliasBingoAdminV3");if(raw){const state=JSON.parse(raw);state.called=[];localStorage.setItem("eliasBingoAdminV3",JSON.stringify(state));}}catch{}
+     try{const raw=localStorage.getItem("eliasBingoAdminV3");if(raw){const state=JSON.parse(raw);state.called=[];state.active=[];state.winners=[];state.blocked=[];state.latestWinner=null;state.latestWinnerDraw=[];state.gameStarted=false;state.patternPrepared=false;localStorage.setItem("eliasBingoAdminV3",JSON.stringify(state));}}catch{}
      lastSent="";
     }
     localStorage.setItem(roundKey,incomingRound);
