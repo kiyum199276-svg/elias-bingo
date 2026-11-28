@@ -156,7 +156,7 @@ function installPage2Panel(){
  const withdrawals=d.getElementById("remoteWithdrawals");
  withdrawals.addEventListener("click",ev=>{const btn=ev.target.closest("button[data-withdrawal-action]");if(!btn||!socket||socket.readyState!==WebSocket.OPEN)return;socket.send(JSON.stringify({type:btn.dataset.withdrawalAction,withdrawalId:btn.dataset.withdrawalId,decision:btn.dataset.decision}));btn.disabled=true;btn.textContent="Sending…";});
  const deposits=d.getElementById("remoteDepositRequests");
- deposits.addEventListener("click",ev=>{const btn=ev.target.closest("button[data-deposit-decision]");if(!btn||!socket||socket.readyState!==WebSocket.OPEN)return;socket.send(JSON.stringify({type:"ADMIN_REVIEW_DEPOSIT",depositId:btn.dataset.depositId,decision:btn.dataset.depositDecision}));btn.disabled=true;btn.textContent="Sending…";});
+ deposits.addEventListener("click",async ev=>{const copy=ev.target.closest("button[data-deposit-copy]");if(copy){const value=copy.dataset.depositCopy||"";try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(value);}else{throw new Error("Clipboard API unavailable");}copy.textContent="Copied";}catch{const field=d.createElement("textarea");field.value=value;field.setAttribute("readonly","");field.style.position="fixed";field.style.opacity="0";d.body.appendChild(field);field.select();let ok=false;try{ok=d.execCommand("copy");}catch{}field.remove();copy.textContent=ok?"Copied":"Select reference manually";}return;}const btn=ev.target.closest("button[data-deposit-decision]");if(!btn||!socket||socket.readyState!==WebSocket.OPEN)return;socket.send(JSON.stringify({type:"ADMIN_REVIEW_DEPOSIT",depositId:btn.dataset.depositId,decision:btn.dataset.depositDecision}));btn.disabled=true;btn.textContent="Sending…";});
  d.getElementById("resetPlayerPassword").addEventListener("click",()=>{
   if(!socket||socket.readyState!==WebSocket.OPEN){status.textContent="Connect Admin first.";return;}
   const phone=d.getElementById("resetPlayerPhone").value.trim(),temporaryPassword=d.getElementById("temporaryPlayerPassword").value;
@@ -328,6 +328,7 @@ function renderDepositSettings(room){
   if(!dep||dep.status!=="pending")return;count++;
   const row=d.createElement("div");row.style.cssText="border:1px solid #d7dce5;border-radius:8px;padding:8px;margin:6px 0";
   const label=d.createElement("div");label.textContent=(dep.playerName||"Player")+" • "+dep.amount+" "+dep.currency+" • "+dep.method+" • Ref: "+dep.reference;row.appendChild(label);
+  const copy=d.createElement("button");copy.type="button";copy.textContent="Copy reference";copy.dataset.depositCopy=String(dep.reference||"");copy.style.cssText="margin:7px 6px 0 0;padding:8px 10px;border:0;border-radius:6px;background:#2563eb;color:white;font-weight:bold";row.appendChild(copy);
   ["approved","rejected"].forEach(decision=>{const btn=d.createElement("button");btn.type="button";btn.textContent=decision==="approved"?"Approve payment":"Reject";btn.dataset.depositDecision=decision;btn.dataset.depositId=dep.id;btn.style.cssText="margin:7px 6px 0 0;padding:8px 10px;border:0;border-radius:6px;background:"+(decision==="approved"?"#16865d":"#b42318")+";color:white;font-weight:bold";row.appendChild(btn);});
   root.appendChild(row);
  });
