@@ -50,7 +50,7 @@ async function loginAdminAccount(){
   if(savedId && savedId!==data.gameId){
    localStorage.removeItem("eliasBingoAdminRoomId");
    localStorage.removeItem("eliasBingoAdminRoomToken");
-   try{const raw=localStorage.getItem("eliasBingoAdminV3");if(raw){const state=JSON.parse(raw);state.called=[];localStorage.setItem("eliasBingoAdminV3",JSON.stringify(state));}}catch{}
+   try{const raw=localStorage.getItem("eliasBingoAdminV3");if(raw){const state=JSON.parse(raw);state.called=[];state.active=[];state.winners=[];state.blocked=[];state.latestWinner=null;state.latestWinnerDraw=[];state.gameStarted=false;state.patternPrepared=false;localStorage.setItem("eliasBingoAdminV3",JSON.stringify(state));}}catch{}
   }
   token=data.token;input.value=data.gameId;
   localStorage.setItem(ADMIN_SESSION_KEY,JSON.stringify({token:data.token,gameId:data.gameId,expiresAt:Date.now()+Number(data.expiresIn||28800)*1000}));
