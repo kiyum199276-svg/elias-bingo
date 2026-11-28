@@ -424,8 +424,8 @@ export class BingoRoom {
       const currency = "ETB";
       const method = ["Telebirr","CBE Birr","E-Birr"].includes(data.method) ? data.method : "Telebirr";
       const account = String(data.account || "").trim().slice(0, 100);
-      if (enabled && (!Number.isFinite(amount) || amount <= 0 || !account)) {
-        sender.send(JSON.stringify({type:"ERROR",message:"Enter a valid deposit amount and payment account"})); return;
+      if (enabled && (!Number.isFinite(amount) || amount < 50 || amount > 5000 || !account)) {
+        sender.send(JSON.stringify({type:"ERROR",message:"Set the deposit amount between 50 and 5,000 ETB and enter the payment account."})); return;
       }
       this.roomState.depositConfig = {enabled,amount:enabled?amount:0,currency,method,account};
       await this.saveState();
