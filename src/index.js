@@ -182,7 +182,7 @@ export class BingoRoom {
       this.roomState = await this.ctx.storage.get("roomState");
       this.adminToken = await this.ctx.storage.get("adminToken") || null;
       if (!this.roomState) {
-        this.roomState = { gameId: null, status: "waiting", calledNumbers: [], pattern: "", patternName: "", patternMode: "auto", autoStartEnabled: false, depositConfig: {enabled:false,amount:0,currency:"ETB",method:"Telebirr",account:""}, deposits: {}, players: {}, cards: {}, updatedAt: Date.now() };
+        this.roomState = { gameId: null, status: "waiting", calledNumbers: [], pattern: "", patternName: "", patternMode: "auto", autoStartEnabled: false, autoStartStartedAt: 0, autoStartCompletedAt: 0, depositConfig: {enabled:false,amount:0,currency:"ETB",method:"Telebirr",account:""}, deposits: {}, players: {}, cards: {}, updatedAt: Date.now() };
         await this.ctx.storage.put("roomState", this.roomState);
       }
       if (!this.roomState.players) this.roomState.players = {};
@@ -295,6 +295,8 @@ export class BingoRoom {
       try { role = sender.deserializeAttachment()?.role; } catch {}
       if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
       this.roomState.gameRound = (Number(this.roomState.gameRound) || 0) + 1;
+      this.roomState.autoStartCompletedAt = 0;
+      this.roomState.autoStartStartedAt = this.roomState.autoStartEnabled && Object.keys(this.roomState.players || {}).length ? Date.now() : 0;
       this.roomState.roundSalesTotal = 0;
       this.roomState.calledNumbers = [];
       this.roomState.cards = {};
@@ -420,9 +422,21 @@ export class BingoRoom {
       try { role = sender.deserializeAttachment()?.role; } catch {}
       if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
       this.roomState.autoStartEnabled = data.enabled === true;
+      this.roomState.autoStartCompletedAt = 0;
+      this.roomState.autoStartStartedAt = this.roomState.autoStartEnabled && Object.keys(this.roomState.players || {}).length ? Date.now() : 0;
       await this.saveState();
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"AUTO_START_CONFIG_SAVED",enabled:this.roomState.autoStartEnabled}));
+      return;
+    }
+    if (data.type === "ADMIN_AUTO_START_COMPLETED") {
+      let role = null;
+      try { role = sender.deserializeAttachment()?.role; } catch {}
+      if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
+      this.roomState.autoStartCompletedAt = Date.now();
+      this.roomState.autoStartStartedAt = 0;
+      await this.saveState();
+      this.broadcast({type:"ROOM_STATE",data:this.roomState});
       return;
     }
     if (data.type === "ADMIN_SET_DEPOSIT_CONFIG") {
@@ -655,6 +669,7 @@ export class BingoRoom {
       const previous = this.roomState.players[playerId] || {};
       this.roomState.players[playerId] = {...previous,name,walletBalance:Number(previous.walletBalance)||0,approvedCards:Array.isArray(previous.approvedCards)?previous.approvedCards:[],pendingCards:Array.isArray(previous.pendingCards)?previous.pendingCards:[],selectedCards:Array.isArray(previous.approvedCards)?previous.approvedCards:[],selectedCard:(previous.approvedCards||[])[0]||null,status:"joined",joinedAt:previous.joinedAt||Date.now()};
       await this.ctx.storage.put(accountKey,{phone,playerId,salt,passwordHash,iterations:PASSWORD_ITERATIONS,mustChangePassword:false,createdAt:Date.now()});
+      this.markAutoStartFirstPlayerJoin();
       await this.saveState();
       try { sender.serializeAttachment({role:"player",playerId,phone}); } catch {}
       sender.send(JSON.stringify({type:"PLAYER_AUTH_OK",playerId,phone,mustChangePassword:false,approvedCards:this.roomState.players[playerId].approvedCards}));
@@ -668,7 +683,7 @@ export class BingoRoom {
       const player=this.roomState.players[playerId];
       if(!account||account.playerId!==playerId||savedToken!==playerToken||!player){sender.send(JSON.stringify({type:"ERROR",message:"Saved player session is no longer valid. Please log in again."}));return;}
       try{sender.serializeAttachment({role:"player",playerId,phone});}catch{}
-      player.status="joined";player.lastLoginAt=Date.now();await this.saveState();
+      player.status="joined";player.lastLoginAt=Date.now();this.markAutoStartFirstPlayerJoin();await this.saveState();
       sender.send(JSON.stringify({type:"PLAYER_AUTH_OK",playerId,phone,playerToken:savedToken,mustChangePassword:!!account.mustChangePassword,approvedCards:player.approvedCards||[]}));
       this.broadcast({type:"ROOM_STATE",data:this.roomState});return;
     }
@@ -694,7 +709,7 @@ export class BingoRoom {
       if (!player) { sender.send(JSON.stringify({type:"ERROR",message:"Player account data was not found. Contact the Admin."})); return; }
       const playerToken = await this.ctx.storage.get("playerToken:" + account.playerId);
       try { sender.serializeAttachment({role:"player",playerId:account.playerId,phone}); } catch {}
-      player.status = "joined"; player.lastLoginAt = Date.now(); await this.saveState();
+      player.status = "joined"; player.lastLoginAt = Date.now(); this.markAutoStartFirstPlayerJoin(); await this.saveState();
       sender.send(JSON.stringify({type:"PLAYER_AUTH_OK",playerId:account.playerId,phone,playerToken:playerToken||"",mustChangePassword:!!account.mustChangePassword,approvedCards:player.approvedCards||[]}));
       this.broadcast({type:"ROOM_STATE",data:this.roomState}); return;
     }
@@ -774,6 +789,9 @@ export class BingoRoom {
         if(response.ok)this.roomState.ownerRevenueEvents=this.roomState.ownerRevenueEvents.filter(x=>x.eventId!==item.eventId);
       }catch{}
     }
+  }
+  markAutoStartFirstPlayerJoin() {
+    if (this.roomState.autoStartEnabled && !Number(this.roomState.autoStartStartedAt) && !Number(this.roomState.autoStartCompletedAt)) this.roomState.autoStartStartedAt = Date.now();
   }
   async saveState() { this.roomState.updatedAt = Date.now(); await this.ctx.storage.put("roomState", this.roomState); }
   broadcast(data) {
