@@ -239,6 +239,14 @@ function hookPage2WinnerCard(doc){
   const originalRender=win.render;
   win.render=function(){const result=originalRender.apply(this,arguments);if(latestRoomState)renderMoneySummary(latestRoomState,d);return result;};
  }
+ if(!win.__eliasCallPauseHook&&typeof win.callNumber==="function"){
+  win.__eliasCallPauseHook=true;win.__eliasOriginalCallNumber=win.callNumber;
+  win.callNumber=function(){if(win.__eliasClaimPause)return false;return win.__eliasOriginalCallNumber.apply(this,arguments);};
+ }
+ if(!win.__eliasAutoPauseHook&&typeof win.toggleAuto==="function"){
+  win.__eliasAutoPauseHook=true;win.__eliasOriginalToggleAuto=win.toggleAuto;
+  win.toggleAuto=function(){if(win.__eliasClaimPause){if(typeof win.stopAuto==="function")win.stopAuto();if(typeof win.msg==="function")win.msg("BINGO claim pending. Number calling is paused until the claim is reviewed.");return;}return win.__eliasOriginalToggleAuto.apply(this,arguments);};
+ }
  if(!win.__eliasOriginalStartGame&&typeof win.startGame==="function"){
   win.__eliasOriginalStartGame=win.startGame;
   win.startGame=function(){
@@ -415,6 +423,9 @@ function renderWinnerClaims(room){
  const claims=Object.values(room&&room.claims||{}).filter(claim=>
   claim&&Number(claim.gameRound||0)===round&&["pending","rejected","passed"].includes(String(claim.status||"").toLowerCase())
  ).sort((x,y)=>(Number(x.claimedAt)||0)-(Number(y.claimedAt)||0));
+ const claimPending=claims.some(claim=>String(claim.status||"").toLowerCase()==="pending");
+ win.__eliasClaimPause=claimPending;
+ if(claimPending&&typeof win.stopAuto==="function")win.stopAuto();
  if(!claims.length){
   win.__eliasPlayerClaimActive=false;
   if(heading)heading.textContent="🏆 የተረጋገጠ አሸናፊ — ለሁሉም ተጫዋቾች";
