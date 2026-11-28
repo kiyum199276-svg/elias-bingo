@@ -185,6 +185,11 @@ export class BingoRoom {
         this.roomState = { gameId: null, status: "waiting", calledNumbers: [], pattern: "", patternName: "", patternMode: "auto", autoStartEnabled: false, autoStartStartedAt: 0, autoStartCompletedAt: 0, depositConfig: {enabled:false,amount:0,currency:"ETB",method:"Telebirr",account:""}, deposits: {}, players: {}, cards: {}, updatedAt: Date.now() };
         await this.ctx.storage.put("roomState", this.roomState);
       }
+      // Permanently disable the legacy automatic game-start feature for existing rooms.
+      this.roomState.autoStartEnabled = false;
+      this.roomState.autoStartStartedAt = 0;
+      this.roomState.autoStartCompletedAt = 0;
+      await this.ctx.storage.put("roomState", this.roomState);
       if (!this.roomState.players) this.roomState.players = {};
       if (!this.roomState.cards) this.roomState.cards = {};
       if (!this.roomState.claims) this.roomState.claims = {};
@@ -295,8 +300,9 @@ export class BingoRoom {
       try { role = sender.deserializeAttachment()?.role; } catch {}
       if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
       this.roomState.gameRound = (Number(this.roomState.gameRound) || 0) + 1;
+      this.roomState.autoStartEnabled = false;
       this.roomState.autoStartCompletedAt = 0;
-      this.roomState.autoStartStartedAt = this.roomState.autoStartEnabled && Object.keys(this.roomState.players || {}).length ? Date.now() : 0;
+      this.roomState.autoStartStartedAt = 0;
       this.roomState.roundSalesTotal = 0;
       this.roomState.calledNumbers = [];
       this.roomState.cards = {};
@@ -422,12 +428,12 @@ export class BingoRoom {
       let role = null;
       try { role = sender.deserializeAttachment()?.role; } catch {}
       if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
-      this.roomState.autoStartEnabled = data.enabled === true;
+      this.roomState.autoStartEnabled = false;
       this.roomState.autoStartCompletedAt = 0;
-      this.roomState.autoStartStartedAt = this.roomState.autoStartEnabled && Object.keys(this.roomState.players || {}).length ? Date.now() : 0;
+      this.roomState.autoStartStartedAt = 0;
       await this.saveState();
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
-      sender.send(JSON.stringify({type:"AUTO_START_CONFIG_SAVED",enabled:this.roomState.autoStartEnabled}));
+      sender.send(JSON.stringify({type:"AUTO_START_CONFIG_SAVED",enabled:false}));
       return;
     }
     if (data.type === "ADMIN_AUTO_START_COMPLETED") {
@@ -601,7 +607,8 @@ export class BingoRoom {
       this.roomState.winnerHistory.push({gameRound:Number(first.gameRound)||0,pattern:first.patternName||first.pattern||"",calledNumbers:first.calledNumbers||[],winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players[id]?.name||"Player"),salesTotal:pool,prizePool:totalPrize,sharePerWinner:share,paymentMethod:depositOn?"wallet":"cash",paidInCash:!depositOn,paidAt:settledAt,settledAt});
       this.roomState.gameRound=(Number(this.roomState.gameRound)||0)+1;
       this.roomState.autoStartCompletedAt=0;
-      this.roomState.autoStartStartedAt=this.roomState.autoStartEnabled&&Object.keys(this.roomState.players||{}).length?Date.now():0;
+      this.roomState.autoStartEnabled=false;
+      this.roomState.autoStartStartedAt=0;
       this.roomState.calledNumbers=[];this.roomState.roundSalesTotal=0;this.roomState.cards={};
       for(const player of Object.values(this.roomState.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;}
       await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
@@ -794,7 +801,8 @@ export class BingoRoom {
     }
   }
   markAutoStartFirstPlayerJoin() {
-    if (this.roomState.autoStartEnabled && !Number(this.roomState.autoStartStartedAt) && !Number(this.roomState.autoStartCompletedAt)) this.roomState.autoStartStartedAt = Date.now();
+    this.roomState.autoStartEnabled = false;
+    this.roomState.autoStartStartedAt = 0;
   }
   async saveState() { this.roomState.updatedAt = Date.now(); await this.ctx.storage.put("roomState", this.roomState); }
   broadcast(data) {
