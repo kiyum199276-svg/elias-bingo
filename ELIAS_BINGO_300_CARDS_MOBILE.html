@@ -233,7 +233,7 @@ function renderDepositPanel(){
  if(!depositConfig.enabled){details.textContent="No deposit is required for this game.";status.textContent="You can purchase cards after adding wallet balance.";input.hidden=true;button.hidden=true;return;}
  input.hidden=false;button.hidden=false;
  details.textContent="Pay "+depositConfig.amount+" "+depositConfig.currency+" using "+depositConfig.method+" to account: "+depositConfig.account+". After paying, enter your transaction reference below.";
- if(myDeposit){status.textContent="Deposit status: "+myDeposit.status.toUpperCase()+" • Reference: "+myDeposit.reference;if(myDeposit.status==="pending"||myDeposit.status==="approved"){input.disabled=true;button.disabled=true;return;}}
+ if(myDeposit){status.textContent="Latest deposit: "+myDeposit.status.toUpperCase()+" • Reference: "+myDeposit.reference+". You can submit another deposit using a new reference number.";}
  input.disabled=false;button.disabled=false;
 }
 function renderWalletPanel(){
@@ -333,6 +333,10 @@ function connectToGame(options={}){
     if(message.type==="CARD_REQUEST_RESULT"){document.getElementById("purchaseStatus").textContent="Cash request sent to Admin. Please pay the Admin in cash and wait for approval.";selectedCards=[];updateSelectedCards();}
     if(message.type==="CARD_PURCHASE_SUCCESS"){document.getElementById("purchaseStatus").textContent="Purchase successful: cards "+message.cards.join(", ")+" • Paid "+Number(message.total).toFixed(2)+" ETB. Balance: "+Number(message.balance).toFixed(2)+" ETB.";selectedCards=[];updateSelectedCards();render();}
     if(message.type==="CARD_REQUEST_RESULT"){pendingCards=Array.isArray(message.pendingCards)?message.pendingCards:[];approvedCards=Array.isArray(message.approvedCards)?message.approvedCards:[];const unavailable=Array.isArray(message.unavailable)?message.unavailable:[];connectionStatus.textContent=unavailable.length?"Unavailable cards: "+unavailable.join(", "):"Card request received.";render();}
+    if(message.type==="DEPOSIT_REQUEST_RECEIVED"){
+      const refInput=document.getElementById("depositReference");if(refInput)refInput.value="";
+      document.getElementById("depositStatus").textContent="Deposit request submitted. You may submit another deposit with a new reference number.";
+    }
     if(message.type==="ERROR"){
       const errorText=message.message||"Error",isLoginError=/Phone number or password is incorrect|Enter your phone number and password|Enter Game ID, phone number and password|Password must be at least 8 characters|Saved player session/i.test(errorText);
       connectionStatus.textContent="Server: "+errorText;
