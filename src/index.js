@@ -182,7 +182,7 @@ export class BingoRoom {
       this.roomState = await this.ctx.storage.get("roomState");
       this.adminToken = await this.ctx.storage.get("adminToken") || null;
       if (!this.roomState) {
-        this.roomState = { gameId: null, status: "waiting", calledNumbers: [], pattern: "", patternName: "", patternMode: "auto", depositConfig: {enabled:false,amount:0,currency:"ETB",method:"Telebirr",account:""}, deposits: {}, players: {}, cards: {}, updatedAt: Date.now() };
+        this.roomState = { gameId: null, status: "waiting", calledNumbers: [], pattern: "", patternName: "", patternMode: "auto", autoStartEnabled: false, depositConfig: {enabled:false,amount:0,currency:"ETB",method:"Telebirr",account:""}, deposits: {}, players: {}, cards: {}, updatedAt: Date.now() };
         await this.ctx.storage.put("roomState", this.roomState);
       }
       if (!this.roomState.players) this.roomState.players = {};
@@ -413,6 +413,16 @@ export class BingoRoom {
       this.roomState.patternName = typeof data.patternName === "string" ? data.patternName.slice(0, 80) : "";
       await this.saveState();
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      return;
+    }
+    if (data.type === "ADMIN_SET_AUTO_START_CONFIG") {
+      let role = null;
+      try { role = sender.deserializeAttachment()?.role; } catch {}
+      if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
+      this.roomState.autoStartEnabled = data.enabled === true;
+      await this.saveState();
+      this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      sender.send(JSON.stringify({type:"AUTO_START_CONFIG_SAVED",enabled:this.roomState.autoStartEnabled}));
       return;
     }
     if (data.type === "ADMIN_SET_DEPOSIT_CONFIG") {
