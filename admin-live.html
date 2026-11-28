@@ -100,6 +100,7 @@ function connect(){
   if(m.type==="MANUAL_PAPER_PLAYER_REGISTERED"){const d=getAdminDoc(),name=d&&d.getElementById("manualPaperPlayerName"),card=d&&d.getElementById("manualPaperCardNumber"),button=d&&d.getElementById("registerManualPaperPlayer"),note=d&&d.getElementById("manualPaperStatus");if(name)name.value="";if(card)card.value="";if(button)button.disabled=false;if(note)note.textContent=m.playerName+" registered on paper card "+m.cardNumber+" • "+Number(m.total).toFixed(2)+" ETB cash sale.";}
  if(m.type==="MANUAL_PAPER_WINNER_ADDED"){const d=getAdminDoc(),button=d&&d.getElementById("addManualPaperWinner"),card=d&&d.getElementById("manualPaperWinnerCard"),note=d&&d.getElementById("manualPaperWinnerStatus");if(button)button.disabled=false;if(card)card.value="";if(note)note.textContent=m.playerName+" • Card "+m.cardNumber+" submitted as a paper winner for Admin verification.";}
    if(m.type==="ERROR"){
+    const d=getAdminDoc();if(d){const paperButton=d.getElementById("registerManualPaperPlayer"),winnerButton=d.getElementById("addManualPaperWinner");if(paperButton)paperButton.disabled=false;if(winnerButton)winnerButton.disabled=false;const paperNote=d.getElementById("manualPaperStatus"),winnerNote=d.getElementById("manualPaperWinnerStatus");if(paperNote&&paperButton)paperNote.textContent=m.message;if(winnerNote&&winnerButton)winnerNote.textContent=m.message;}
     status.textContent="Server: "+m.message;
     if(/disabled|password was reset|invalid admin|admin key rejected|session expired/i.test(m.message||""))clearAdminAccountSession();
    }
@@ -126,7 +127,7 @@ function installPage2Panel(){
   const manual=d.createElement("section");manual.id="manualPaperRegistration";
   manual.style.cssText="background:#eef6ff;border:1px solid #9bbce0;border-radius:10px;padding:12px;margin:10px 0;color:#17324d";
   manual.innerHTML="<h3 style='margin:0 0 8px'>📝 Manual paper-card registration</h3><p style='margin:0 0 8px;font-size:13px'>For players who are not registered by phone. Choose an available card from the grid and register the paper player here. Cards already selected or requested by phone players cannot be assigned.</p><div style='display:flex;gap:8px;flex-wrap:wrap'><input id='manualPaperPlayerName' maxlength='60' placeholder='Player name' style='flex:1;min-width:150px;padding:9px;border:1px solid #9aaec4;border-radius:6px'><input id='manualPaperCardNumber' type='number' min='1' max='300' step='1' placeholder='Card number (1–300)' style='width:145px;padding:9px;border:1px solid #9aaec4;border-radius:6px'><button id='registerManualPaperPlayer' type='button' style='background:#173b62;color:white;padding:9px 13px;border:0;border-radius:6px'>Register paper player</button></div><div id='manualPaperStatus' style='font-size:13px;margin-top:7px'>Manual registrations are recorded as cash card sales.</div>";
-  page1.insertBefore(manual,cardGrid.parentElement||cardGrid);
+  page1.insertBefore(manual,page1.firstChild);
   d.getElementById("registerManualPaperPlayer").addEventListener("click",()=>{
    if(!socket||socket.readyState!==WebSocket.OPEN){d.getElementById("manualPaperStatus").textContent="Connect Admin first.";return;}
    const name=d.getElementById("manualPaperPlayerName").value.trim(),cardNumber=Number(d.getElementById("manualPaperCardNumber").value);
