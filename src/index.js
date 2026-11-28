@@ -648,6 +648,18 @@ export class BingoRoom {
       sender.send(JSON.stringify({type:"PLAYER_AUTH_OK",playerId,phone,mustChangePassword:false,approvedCards:this.roomState.players[playerId].approvedCards}));
       this.broadcast({type:"ROOM_STATE",data:this.roomState}); return;
     }
+    if (data.type === "PLAYER_RESUME") {
+      const phone=normalizePhone(data.phone),playerId=String(data.playerId||"").slice(0,100),playerToken=String(data.playerToken||"");
+      if(!phone||!playerId||playerToken.length<32){sender.send(JSON.stringify({type:"ERROR",message:"Saved player session is invalid. Please log in again."}));return;}
+      const account=await this.ctx.storage.get("playerAccount:"+phone)||await this.ctx.storage.get("playerAccount:251"+phone.slice(1));
+      const savedToken=await this.ctx.storage.get("playerToken:"+playerId);
+      const player=this.roomState.players[playerId];
+      if(!account||account.playerId!==playerId||savedToken!==playerToken||!player){sender.send(JSON.stringify({type:"ERROR",message:"Saved player session is no longer valid. Please log in again."}));return;}
+      try{sender.serializeAttachment({role:"player",playerId,phone});}catch{}
+      player.status="joined";player.lastLoginAt=Date.now();await this.saveState();
+      sender.send(JSON.stringify({type:"PLAYER_AUTH_OK",playerId,phone,mustChangePassword:!!account.mustChangePassword,approvedCards:player.approvedCards||[]}));
+      this.broadcast({type:"ROOM_STATE",data:this.roomState});return;
+    }
     if (data.type === "PLAYER_LOGIN") {
       const phone = normalizePhone(data.phone), password = String(data.password || "");
       if (!phone || !password) { sender.send(JSON.stringify({type:"ERROR",message:"Enter your phone number and password."})); return; }
