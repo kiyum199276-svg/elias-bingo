@@ -19,6 +19,7 @@ const SERVER="wss://elias-bingo.elum199276kk.workers.dev/room/";
 const API="https://elias-bingo.elum199276kk.workers.dev";
 const input=document.getElementById("gameId"),status=document.getElementById("status");
 let socket=null,token="",lastSent="",timer=null,heartbeat=null,reconnectTimer=null,reconnectAttempts=0,adminFrameReady=false,latestRoomState=null;
+let autoStartCountdownTimer=null,autoStartDeadline=0,autoStartRoundKey="",autoStartStartAtSeen=0,autoStartTriggered=false,autoStartLaunching=false;
 // Restore the registered Admin login after refresh while its server token remains valid.
 const savedId=localStorage.getItem("eliasBingoAdminRoomId");
 const savedToken=localStorage.getItem("eliasBingoAdminRoomToken");
@@ -115,12 +116,37 @@ const PATTERN_NAMES={"six":"6 Any Line","five":"5 Any Line","four":"4 Any Line",
 let page1CardPriceInitialized=false;
 const reviewedClaimIds=new Set(),playedClaimSoundIds=new Set();
 function getAdminDoc(){try{return document.getElementById("adminFrame").contentDocument}catch(e){return null}}
+function stopAutoStartCountdown(){if(autoStartCountdownTimer){clearInterval(autoStartCountdownTimer);autoStartCountdownTimer=null;}autoStartDeadline=0;}
+function acknowledgeAutoStart(){if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:"ADMIN_AUTO_START_COMPLETED"}));}
+function setAutoStartStatus(message){const d=getAdminDoc(),el=d&&d.getElementById("autoGameStartStatus");if(el)el.textContent=message;}
+function launchAutoGame(){
+ stopAutoStartCountdown();const win=getAdminDoc()?.defaultView;
+ if(!win||typeof win.startGame!=="function"){autoStartTriggered=false;setAutoStartStatus("Could not start: game page is not ready. Keep Admin open and try again.");return;}
+ autoStartLaunching=true;
+ try{
+  win.startGame();const started=win.eval("!!s.gameStarted");
+  if(!started){autoStartTriggered=true;acknowledgeAutoStart();setAutoStartStatus("Time is up, but no approved player cards are ready. Start manually after approving cards.");return;}
+  if(typeof win.toggleAuto==="function"&&!win.eval("!!autoRunning"))win.toggleAuto();
+  autoStartTriggered=true;acknowledgeAutoStart();setAutoStartStatus("Game started automatically. Number calling is running.");
+ }catch(error){autoStartTriggered=true;setAutoStartStatus("Automatic start failed. Please start the game manually.");console.error("ELIAS BINGO automatic start failed",error);}
+ finally{autoStartLaunching=false;}
+}
 function processAutoStartRoom(room){
- if(!room)return;
- const d=getAdminDoc(),toggle=d&&d.getElementById("autoGameStartEnabled");
- if(toggle){toggle.checked=false;toggle.disabled=true;}
- const statusEl=d&&d.getElementById("autoGameStartStatus");
- if(statusEl)statusEl.textContent="OFF • Admin starts the game manually.";
+ if(!room)return;const d=getAdminDoc(),toggle=d&&d.getElementById("autoGameStartEnabled"),enabled=room.autoStartEnabled===true;
+ if(toggle&&d.activeElement!==toggle)toggle.checked=enabled;
+ const round=String(Number(room.gameRound)||0);
+ if(round!==autoStartRoundKey){stopAutoStartCountdown();autoStartRoundKey=round;autoStartStartAtSeen=0;autoStartTriggered=false;}
+ if(!enabled){stopAutoStartCountdown();autoStartStartAtSeen=0;autoStartTriggered=false;setAutoStartStatus("OFF • Admin starts the game manually.");return;}
+ if(Number(room.autoStartCompletedAt)>0){stopAutoStartCountdown();autoStartTriggered=true;setAutoStartStatus("Automatic start has already been completed for this round.");return;}
+ const playerCount=Object.keys(room.players||{}).length,win=d&&d.defaultView;let alreadyStarted=false;
+ try{alreadyStarted=!!(win&&win.eval("!!s.gameStarted"));}catch{}
+ if(alreadyStarted){stopAutoStartCountdown();autoStartTriggered=true;setAutoStartStatus("A game is already in progress.");return;}
+ if(!playerCount){stopAutoStartCountdown();autoStartStartAtSeen=0;setAutoStartStatus("ON • Waiting for the first player to join.");return;}
+ if(autoStartTriggered)return;
+ const startedAt=Number(room.autoStartStartedAt)||autoStartStartAtSeen||Date.now();
+ if(!autoStartDeadline||autoStartStartAtSeen!==startedAt){stopAutoStartCountdown();autoStartStartAtSeen=startedAt;autoStartDeadline=startedAt+80000;}
+ const update=()=>{const remaining=Math.max(0,Math.ceil((autoStartDeadline-Date.now())/1000));setAutoStartStatus("ON • Game starts automatically in "+remaining+" seconds.");if(remaining<=0)launchAutoGame();};
+ update();if(!autoStartCountdownTimer)autoStartCountdownTimer=setInterval(update,1000);
 }
 function installPage2Panel(){
  const d=getAdminDoc(),page=d&&d.getElementById("page4");if(!page)return false;
