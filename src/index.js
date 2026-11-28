@@ -600,6 +600,8 @@ export class BingoRoom {
       if(!Array.isArray(this.roomState.winnerHistory))this.roomState.winnerHistory=[];
       this.roomState.winnerHistory.push({gameRound:Number(first.gameRound)||0,pattern:first.patternName||first.pattern||"",calledNumbers:first.calledNumbers||[],winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players[id]?.name||"Player"),salesTotal:pool,prizePool:totalPrize,sharePerWinner:share,paymentMethod:depositOn?"wallet":"cash",paidInCash:!depositOn,paidAt:settledAt,settledAt});
       this.roomState.gameRound=(Number(this.roomState.gameRound)||0)+1;
+      this.roomState.autoStartCompletedAt=0;
+      this.roomState.autoStartStartedAt=this.roomState.autoStartEnabled&&Object.keys(this.roomState.players||{}).length?Date.now():0;
       this.roomState.calledNumbers=[];this.roomState.roundSalesTotal=0;this.roomState.cards={};
       for(const player of Object.values(this.roomState.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;}
       await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
