@@ -795,20 +795,22 @@ export class BingoRoom {
       }catch{}
     }
   }
-  getAutoStartWalletPurchaserCount() {
+  getAutoStartWalletCardCount() {
     const round = Number(this.roomState.gameRound) || 0;
-    return Object.values(this.roomState.players || {}).filter(player =>
-      Array.isArray(player.cardPurchases) && player.cardPurchases.some(purchase =>
-        purchase && purchase.paymentMethod === "wallet" &&
-        Number(purchase.gameRound) === round &&
-        Array.isArray(purchase.cards) && purchase.cards.length > 0
-      )
-    ).length;
+    return Object.values(this.roomState.players || {}).reduce((total, player) => {
+      if (!Array.isArray(player.cardPurchases)) return total;
+      return total + player.cardPurchases.reduce((count, purchase) => {
+        if (!purchase || purchase.paymentMethod !== "wallet" ||
+            Number(purchase.gameRound) !== round ||
+            !Array.isArray(purchase.cards)) return count;
+        return count + purchase.cards.length;
+      }, 0);
+    }, 0);
   }
   markAutoStartFirstPlayerJoin() {
-    const purchaserCount = this.getAutoStartWalletPurchaserCount();
+    const cardCount = this.getAutoStartWalletCardCount();
     if (!this.roomState.autoStartEnabled || Number(this.roomState.autoStartCompletedAt)) { this.roomState.autoStartStartedAt = 0; return; }
-    if (purchaserCount < 2) { this.roomState.autoStartStartedAt = 0; return; }
+    if (cardCount <= 1) { this.roomState.autoStartStartedAt = 0; return; }
     if (!Number(this.roomState.autoStartStartedAt)) this.roomState.autoStartStartedAt = Date.now();
   }
   async saveState() { this.roomState.updatedAt = Date.now(); await this.ctx.storage.put("roomState", this.roomState); }
