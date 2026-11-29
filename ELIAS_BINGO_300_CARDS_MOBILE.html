@@ -188,7 +188,9 @@ const phoneInput=document.getElementById("playerPhoneInput");
 const passwordInput=document.getElementById("playerPasswordInput");
 const connectionStatus=document.getElementById("connectionStatus");
 const calledNumbersEl=document.getElementById("calledNumbers");
-let roomSocket=null,playerReconnectTimer=null,playerReconnectAttempts=0,playerSessionPhone=localStorage.getItem("eliasBingoPlayerPhoneV1")||"";
+let roomSocket=null,playerReconnectTimer=null,playerReconnectAttempts=0,playerSessionPhone="";
+ // Require the player to enter phone number and password whenever this page is opened.
+ localStorage.removeItem("eliasBingoPlayerPhoneV1");
 let calledNumbers=[];
 let currentGameRound=0;
 let winningPattern="";
@@ -368,7 +370,7 @@ function connectToGame(options={}){
 }
 loginBtn.addEventListener("click",connectToGame);
 window.addEventListener("online",()=>{if(!playerSessionPhone||!playerId||!playerToken||!gameInput.value||(roomSocket&&roomSocket.readyState===WebSocket.OPEN))return;if(playerReconnectTimer){clearTimeout(playerReconnectTimer);playerReconnectTimer=null;}connectToGame({resume:true});});
-if(playerSessionPhone&&playerId&&playerToken&&gameInput.value){phoneInput.value=playerSessionPhone;connectionStatus.textContent="Restoring your saved player session…";setTimeout(()=>connectToGame({resume:true}),250);}
+// No automatic login on page load; player must press Log in and enter credentials.
 document.getElementById("backToSelection").addEventListener("click",()=>showPlayerWindow("window2"));
 document.getElementById("changePlayerPasswordBtn").addEventListener("click",()=>{
  if(!roomSocket||roomSocket.readyState!==WebSocket.OPEN){connectionStatus.textContent="Log in first.";return;}
