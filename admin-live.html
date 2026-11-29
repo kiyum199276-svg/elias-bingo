@@ -152,10 +152,10 @@ function processAutoStartRoom(room){
  if(round!==autoStartRoundKey){stopAutoStartCountdown();autoStartRoundKey=round;autoStartStartAtSeen=0;autoStartTriggered=false;}
  if(!enabled){stopAutoStartCountdown();autoStartStartAtSeen=0;autoStartTriggered=false;setAutoStartStatus("OFF • Admin starts the game manually.");return;}
  if(Number(room.autoStartCompletedAt)>0){stopAutoStartCountdown();autoStartTriggered=true;setAutoStartStatus("Automatic start has already been completed for this round.");return;}
- const roundNumber=Number(room.gameRound)||0,playerCount=Object.values(room.players||{}).filter(p=>Array.isArray(p.cardPurchases)&&p.cardPurchases.some(x=>x&&x.paymentMethod==="wallet"&&Number(x.gameRound)===roundNumber&&Array.isArray(x.cards)&&x.cards.length>0)).length,win=d&&d.defaultView;let alreadyStarted=false;
+ const roundNumber=Number(room.gameRound)||0,cardCount=Object.values(room.players||{}).reduce((total,p)=>total+(Array.isArray(p.cardPurchases)?p.cardPurchases.reduce((n,x)=>n+(x&&x.paymentMethod==="wallet"&&Number(x.gameRound)===roundNumber&&Array.isArray(x.cards)?x.cards.length:0),0):0),0),win=d&&d.defaultView;let alreadyStarted=false;
  try{alreadyStarted=!!(win&&win.eval("!!s.gameStarted"));}catch{}
  if(alreadyStarted){stopAutoStartCountdown();autoStartTriggered=true;setAutoStartStatus("A game is already in progress.");return;}
- if(playerCount<2){stopAutoStartCountdown();autoStartStartAtSeen=0;setAutoStartStatus("ON • Waiting for two wallet card purchases ("+playerCount+"/2 players purchased).");return;}
+ if(cardCount<=1){stopAutoStartCountdown();autoStartStartAtSeen=0;setAutoStartStatus("ON • Waiting for more than 1 wallet-purchased card ("+cardCount+" card"+(cardCount===1?"":"s")+" purchased).");return;}
  if(autoStartTriggered)return;
  const startedAt=Number(room.autoStartStartedAt)||autoStartStartAtSeen||Date.now();
  if(!autoStartDeadline||autoStartStartAtSeen!==startedAt){stopAutoStartCountdown();autoStartStartAtSeen=startedAt;autoStartDeadline=startedAt+80000;}
