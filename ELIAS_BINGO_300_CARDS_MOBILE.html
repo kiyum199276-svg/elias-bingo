@@ -258,8 +258,9 @@ function updatePlayerAutoStartCountdown(room=playerAutoStartRoom){
  if(!banner)return;
  playerAutoStartRoom=room;
  if(!room||room.autoStartEnabled!==true||Number(room.autoStartCompletedAt)>0){banner.hidden=true;return;}
- const count=Object.keys(room.players||{}).length;
- if(count<2){banner.hidden=false;banner.textContent="AUTO GAME START • Waiting for two wallet card purchases ("+count+"/2 players purchased).";return;}
+ const round=Number(room.gameRound)||0;
+ const count=Object.values(room.players||{}).reduce((total,player)=>total+(Array.isArray(player.cardPurchases)?player.cardPurchases.reduce((n,p)=>n+(p&&p.paymentMethod==="wallet"&&Number(p.gameRound)===round&&Array.isArray(p.cards)?p.cards.length:0),0):0),0);
+ if(count<=1){banner.hidden=false;banner.textContent="AUTO GAME START • Waiting for more than 1 wallet-purchased card ("+count+" card"+(count===1?"":"s")+" purchased).";return;}
  const startedAt=Number(room.autoStartStartedAt)||0;
  if(!startedAt){banner.hidden=false;banner.textContent="AUTO GAME START • Preparing the 80-second countdown…";return;}
  const remaining=Math.max(0,Math.ceil((startedAt+80000-Date.now())/1000));
