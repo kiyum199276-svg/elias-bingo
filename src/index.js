@@ -327,6 +327,7 @@ export class BingoRoom {
       const requested=Array.isArray(data.cards)?[...new Set(data.cards.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=300))]:[];
       const price=Number(this.roomState.cardPrice);
       if(!player||!requested.length){sender.send(JSON.stringify({type:"ERROR",message:"Connect to the game and select at least one card"}));return;}
+      if((Array.isArray(this.roomState.calledNumbers)&&this.roomState.calledNumbers.length>0)||Number(this.roomState.autoStartCompletedAt)>0){sender.send(JSON.stringify({type:"ERROR",message:"The game has already started. New players cannot join until the next round."}));return;}
       if(!Number.isFinite(price)||price<=0){sender.send(JSON.stringify({type:"ERROR",message:"The Admin has not set a card price yet"}));return;}
       if(this.roomState.depositConfig?.enabled&&!player.depositApproved){sender.send(JSON.stringify({type:"ERROR",message:"Your deposit must be approved before buying cards"}));return;}
       const already=new Set([...(player.approvedCards||[]),...(player.pendingCards||[])]),cards=requested.filter(n=>!already.has(n));
@@ -358,6 +359,7 @@ export class BingoRoom {
     if (data.type === "ADMIN_REGISTER_MANUAL_PLAYER") {
       let role = null; try { role = sender.deserializeAttachment()?.role; } catch {}
       if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
+      if((Array.isArray(this.roomState.calledNumbers)&&this.roomState.calledNumbers.length>0)||Number(this.roomState.autoStartCompletedAt)>0){sender.send(JSON.stringify({type:"ERROR",message:"The game has already started. New players cannot join until the next round."}));return;}
       if (this.roomState.depositConfig?.enabled) { sender.send(JSON.stringify({type:"ERROR",message:"Manual paper-card cash registration is available only while Deposit is OFF."})); return; }
       const name=String(data.name||"").trim().slice(0,60),cardNumber=Number(data.cardNumber),key=String(cardNumber);
       if(!name||!Number.isInteger(cardNumber)||cardNumber<1||cardNumber>300){sender.send(JSON.stringify({type:"ERROR",message:"Enter the paper player's name and a card number from 1 to 300."}));return;}
