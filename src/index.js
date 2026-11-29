@@ -296,7 +296,7 @@ export class BingoRoom {
       if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
       this.roomState.gameRound = (Number(this.roomState.gameRound) || 0) + 1;
       this.roomState.autoStartCompletedAt = 0;
-      this.roomState.autoStartStartedAt = this.roomState.autoStartEnabled && Object.keys(this.roomState.players || {}).length ? Date.now() : 0;
+      this.roomState.autoStartStartedAt = this.roomState.autoStartEnabled && Object.keys(this.roomState.players || {}).length >= 2 ? Date.now() : 0;
       this.roomState.roundSalesTotal = 0;
       this.roomState.calledNumbers = [];
       this.roomState.cards = {};
@@ -601,7 +601,7 @@ export class BingoRoom {
       this.roomState.winnerHistory.push({gameRound:Number(first.gameRound)||0,pattern:first.patternName||first.pattern||"",calledNumbers:first.calledNumbers||[],winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players[id]?.name||"Player"),salesTotal:pool,prizePool:totalPrize,sharePerWinner:share,paymentMethod:depositOn?"wallet":"cash",paidInCash:!depositOn,paidAt:settledAt,settledAt});
       this.roomState.gameRound=(Number(this.roomState.gameRound)||0)+1;
       this.roomState.autoStartCompletedAt=0;
-      this.roomState.autoStartStartedAt=this.roomState.autoStartEnabled&&Object.keys(this.roomState.players||{}).length?Date.now():0;
+      this.roomState.autoStartStartedAt=this.roomState.autoStartEnabled&&Object.keys(this.roomState.players||{}).length>=2?Date.now():0;
       this.roomState.calledNumbers=[];this.roomState.roundSalesTotal=0;this.roomState.cards={};
       for(const player of Object.values(this.roomState.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;}
       await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
@@ -794,7 +794,10 @@ export class BingoRoom {
     }
   }
   markAutoStartFirstPlayerJoin() {
-    if (this.roomState.autoStartEnabled && !Number(this.roomState.autoStartStartedAt) && !Number(this.roomState.autoStartCompletedAt)) this.roomState.autoStartStartedAt = Date.now();
+    const joinedCount = Object.keys(this.roomState.players || {}).length;
+    if (!this.roomState.autoStartEnabled || Number(this.roomState.autoStartCompletedAt)) { this.roomState.autoStartStartedAt = 0; return; }
+    if (joinedCount < 2) { this.roomState.autoStartStartedAt = 0; return; }
+    if (!Number(this.roomState.autoStartStartedAt)) this.roomState.autoStartStartedAt = Date.now();
   }
   async saveState() { this.roomState.updatedAt = Date.now(); await this.ctx.storage.put("roomState", this.roomState); }
   broadcast(data) {
