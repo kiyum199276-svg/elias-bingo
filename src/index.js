@@ -351,6 +351,7 @@ export class BingoRoom {
       this.roomState.roundSalesTotal=(Number(this.roomState.roundSalesTotal)||0)+total;
       await this.recordOwnerRevenue(total);
       for(const n of cards)this.roomState.cards[String(n)]={playerId,status:"approved",paymentMethod:"wallet"};
+      this.markAutoStartFirstPlayerJoin();
       await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"CARD_PURCHASE_SUCCESS",cards,total,balance:player.walletBalance}));return;
     }
@@ -366,7 +367,7 @@ export class BingoRoom {
       const playerId="paper-"+crypto.randomUUID(),createdAt=Date.now();
       const player={name,manualPaperPlayer:true,phone:null,walletBalance:0,approvedCards:[cardNumber],pendingCards:[],selectedCards:[cardNumber],selectedCard:cardNumber,status:"joined",joinedAt:createdAt,cardPurchases:[{cards:[cardNumber],pricePerCard:price,total:price,currency:"ETB",paymentMethod:"cash",cashConfirmedByAdmin:true,manualPaperPlayer:true,gameRound:Number(this.roomState.gameRound)||0,createdAt}]};
       this.roomState.players[playerId]=player;
-      this.markAutoStartFirstPlayerJoin();
+
       this.roomState.cards[key]={playerId,status:"approved",paymentMethod:"cash",pricePerCard:price,cashConfirmedByAdmin:true,manualPaperPlayer:true,createdAt};
       this.roomState.roundSalesTotal=(Number(this.roomState.roundSalesTotal)||0)+price;
       await this.recordOwnerRevenue(price);await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
@@ -425,6 +426,7 @@ export class BingoRoom {
       this.roomState.autoStartEnabled = data.enabled === true;
       this.roomState.autoStartCompletedAt = 0;
       this.markAutoStartFirstPlayerJoin();
+
       await this.saveState();
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"AUTO_START_CONFIG_SAVED",enabled:this.roomState.autoStartEnabled}));
@@ -672,7 +674,7 @@ export class BingoRoom {
       const previous = this.roomState.players[playerId] || {};
       this.roomState.players[playerId] = {...previous,name,walletBalance:Number(previous.walletBalance)||0,approvedCards:Array.isArray(previous.approvedCards)?previous.approvedCards:[],pendingCards:Array.isArray(previous.pendingCards)?previous.pendingCards:[],selectedCards:Array.isArray(previous.approvedCards)?previous.approvedCards:[],selectedCard:(previous.approvedCards||[])[0]||null,status:"joined",joinedAt:previous.joinedAt||Date.now()};
       await this.ctx.storage.put(accountKey,{phone,playerId,salt,passwordHash,iterations:PASSWORD_ITERATIONS,mustChangePassword:false,createdAt:Date.now()});
-      this.markAutoStartFirstPlayerJoin();
+
       await this.saveState();
       try { sender.serializeAttachment({role:"player",playerId,phone}); } catch {}
       sender.send(JSON.stringify({type:"PLAYER_AUTH_OK",playerId,phone,mustChangePassword:false,approvedCards:this.roomState.players[playerId].approvedCards}));
