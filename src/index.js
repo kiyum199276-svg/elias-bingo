@@ -400,6 +400,8 @@ export class BingoRoom {
       const startingNextRound = previousCalledNumbers.length > 0 && nums.length === 0;
       if (startingNextRound) {
         this.roomState.gameRound = (Number(this.roomState.gameRound) || 0) + 1;
+        this.roomState.autoStartCompletedAt = 0;
+        this.roomState.autoStartStartedAt = 0;
         this.roomState.roundSalesTotal = 0;
         // Card reservations belong to one round only; Release every card
         // and clear each player's round-specific card lists for the next round.
