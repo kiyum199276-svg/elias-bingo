@@ -190,7 +190,8 @@ const connectionStatus=document.getElementById("connectionStatus");
 const calledNumbersEl=document.getElementById("calledNumbers");
 let roomSocket=null,playerReconnectTimer=null,playerReconnectAttempts=0,playerSessionPhone="";
  // Require the player to enter phone number and password whenever this page is opened.
- localStorage.removeItem("eliasBingoPlayerPhoneV1");
+ sessionStorage.removeItem("eliasBingoPlayerPhoneV1");
+    sessionStorage.removeItem("eliasBingoPlayerPhoneV1");
 let calledNumbers=[];
 let currentGameRound=0;
 let winningPattern="";
@@ -225,10 +226,10 @@ function renderSelectionPreview(){
 }
 const PLAYER_ID_KEY="eliasBingoPlayerIdV1";
 const PLAYER_TOKEN_KEY="eliasBingoPlayerTokenV1";
-let playerId=localStorage.getItem(PLAYER_ID_KEY);
-if(!playerId){playerId=(crypto.randomUUID?crypto.randomUUID():"p"+Date.now()+Math.random().toString(16).slice(2));localStorage.setItem(PLAYER_ID_KEY,playerId)}
-let playerToken=localStorage.getItem(PLAYER_TOKEN_KEY);
-if(!playerToken){const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);playerToken=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");localStorage.setItem(PLAYER_TOKEN_KEY,playerToken)}
+let playerId=sessionStorage.getItem(PLAYER_ID_KEY);
+if(!playerId){playerId=(crypto.randomUUID?crypto.randomUUID():"p"+Date.now()+Math.random().toString(16).slice(2));sessionStorage.setItem(PLAYER_ID_KEY,playerId)}
+let playerToken=sessionStorage.getItem(PLAYER_TOKEN_KEY);
+if(!playerToken){const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);playerToken=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");sessionStorage.setItem(PLAYER_TOKEN_KEY,playerToken)}
 try{gameInput.value=localStorage.getItem("eliasBingoGameIdV1")||"";nameInput.value=localStorage.getItem("eliasBingoPlayerNameV1")||""}catch(e){}
 function renderDepositPanel(){
  const panel=document.getElementById("depositPanel"),details=document.getElementById("depositDetails"),status=document.getElementById("depositStatus"),input=document.getElementById("depositReference"),button=document.getElementById("submitDeposit");
@@ -283,7 +284,7 @@ function schedulePlayerReconnect(){
 function connectToGame(options={}){
   const resume=options&&options.resume===true;
   const gameId=resume?(localStorage.getItem("eliasBingoGameIdV1")||gameInput.value.trim()):gameInput.value.trim();
-  const phone=resume?(playerSessionPhone||localStorage.getItem("eliasBingoPlayerPhoneV1")||""):phoneInput.value.trim();
+  const phone=resume?(playerSessionPhone||sessionStorage.getItem("eliasBingoPlayerPhoneV1")||""):phoneInput.value.trim();
   const password=passwordInput.value;
   if(!gameId||!phone||(!resume&&!password)){connectionStatus.textContent="Enter Game ID, phone number and password.";return;}
   if(!resume&&password.length<8){connectionStatus.textContent="Password must be at least 8 characters.";return;}
@@ -306,7 +307,7 @@ function connectToGame(options={}){
     if(message.type==="PLAYER_AUTH_OK"){
       playerReconnectAttempts=0;playerId=message.playerId;localStorage.setItem(PLAYER_ID_KEY,playerId);
       if(message.playerToken){playerToken=String(message.playerToken);localStorage.setItem(PLAYER_TOKEN_KEY,playerToken);}
-      playerSessionPhone=message.phone||phone;localStorage.setItem("eliasBingoPlayerPhoneV1",playerSessionPhone);
+      playerSessionPhone=message.phone||phone;sessionStorage.setItem("eliasBingoPlayerPhoneV1",playerSessionPhone);
       phoneInput.value=playerSessionPhone;
       document.getElementById("passwordChangePanel").hidden=!message.mustChangePassword;
       passwordInput.value="";
