@@ -74,8 +74,10 @@ async function loginAdminAccount(){
  finally{button.disabled=false;}
 }
 document.getElementById("adminLogin").addEventListener("click",loginAdminAccount);
-// Restore the registered Admin account only; never reconnect an old browser-created room.
-if(!restoreAdminAccountSession()&&savedId&&savedToken){status.textContent="Old saved room "+savedId+" was not reconnected. Sign in to your registered Admin account.";}
+// Require a fresh phone-number and password login whenever the Admin page is opened.
+// Do not restore a saved browser session and silently bypass the login screen.
+clearAdminAccountSession();
+if(savedId&&savedToken){status.textContent="Please sign in with your registered Admin phone number and password.";}
 window.addEventListener("online",()=>{if(token&&input.value&&(!socket||socket.readyState!==WebSocket.OPEN)){if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null;}connect();}});
 function createRoom(){
  if(localStorage.getItem("eliasBingoAdminRoomId")&&localStorage.getItem("eliasBingoAdminRoomToken")){status.textContent="This Admin room already has its permanent Game ID: "+localStorage.getItem("eliasBingoAdminRoomId");document.getElementById("newRoom").disabled=true;return;}
