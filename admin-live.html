@@ -155,7 +155,7 @@ function processAutoStartRoom(room){
  const playerCount=Object.keys(room.players||{}).length,win=d&&d.defaultView;let alreadyStarted=false;
  try{alreadyStarted=!!(win&&win.eval("!!s.gameStarted"));}catch{}
  if(alreadyStarted){stopAutoStartCountdown();autoStartTriggered=true;setAutoStartStatus("A game is already in progress.");return;}
- if(!playerCount){stopAutoStartCountdown();autoStartStartAtSeen=0;setAutoStartStatus("ON • Waiting for the first player to join.");return;}
+ if(playerCount<2){stopAutoStartCountdown();autoStartStartAtSeen=0;setAutoStartStatus("ON • Waiting for the second player ("+playerCount+"/2 joined).");return;}
  if(autoStartTriggered)return;
  const startedAt=Number(room.autoStartStartedAt)||autoStartStartAtSeen||Date.now();
  if(!autoStartDeadline||autoStartStartAtSeen!==startedAt){stopAutoStartCountdown();autoStartStartAtSeen=startedAt;autoStartDeadline=startedAt+80000;}
