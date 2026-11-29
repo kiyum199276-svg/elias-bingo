@@ -43,7 +43,7 @@ footer{text-align:center;color:#77879a;font-size:11px;padding:8px 12px 20px}
 .player-card .claim-status{font-size:10px}.selection-preview{margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#f8fafc}.selection-preview .board{max-width:430px;margin:8px auto}.selection-preview .cell{font-size:clamp(15px,4.5vw,22px)}.selection-preview-status{font-size:13px;font-weight:700;margin:4px 0;color:#526579}
 .current-call-circle{width:94px;height:94px;margin:12px auto;border-radius:50%;background:#080808;color:#fff;display:flex;align-items:center;justify-content:center;font-size:42px;font-weight:900;box-shadow:0 4px 12px #0003}
 @media(max-width:360px){main{padding:10px 8px 22px}.board{gap:3px;padding:5px}.cell{border-radius:6px}.player-card{padding:5px}.player-card .cell{font-size:10px}.player-card .letter{font-size:11px;min-height:19px}button{padding:11px 10px}.current-call-circle{width:82px;height:82px;font-size:36px}}
-.app-window{width:100%}.app-window[hidden]{display:none!important}#selectionPattern{margin:8px 0;padding:12px;border-radius:10px;background:#fff8df;color:#352b13;font-weight:700}#window2 .panel{margin-top:0}
+.app-window{width:100%}.app-window[hidden]{display:none!important}#playerAutoStartCountdown{margin:0 0 12px;padding:13px;border:2px solid #d6a72b;border-radius:12px;background:#fff3c4;color:#543b00;font-weight:800;text-align:center;font-size:16px;box-shadow:0 3px 10px #9a6b151c}#playerAutoStartCountdown[hidden]{display:none!important}#selectionPattern{margin:8px 0;padding:12px;border-radius:10px;background:#fff8df;color:#352b13;font-weight:700}#window2 .panel{margin-top:0}
 </style>
 <meta name="theme-color" content="#10243a">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -52,6 +52,7 @@ footer{text-align:center;color:#77879a;font-size:11px;padding:8px 12px 20px}
 <body>
 <header><h1>ELIAS BINGO</h1><p>የተጫዋች ካርድ</p></header>
 <main>
+<div id="playerAutoStartCountdown" hidden aria-live="polite"></div>
 <section id="window1" class="app-window">
 <section class="panel"><h2>1. Player Login</h2>
   <div style="display:grid;gap:8px;margin-bottom:12px">
@@ -249,6 +250,21 @@ function renderWalletPanel(){
  });
 }
 function showPlayerWindow(which){["window1","window2","window3"].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=id!==which;});}
+let playerAutoStartRoom=null,playerAutoStartTimer=null;
+function updatePlayerAutoStartCountdown(room=playerAutoStartRoom){
+ const banner=document.getElementById("playerAutoStartCountdown");
+ if(!banner)return;
+ playerAutoStartRoom=room;
+ if(!room||room.autoStartEnabled!==true||Number(room.autoStartCompletedAt)>0){banner.hidden=true;return;}
+ const count=Object.keys(room.players||{}).length;
+ if(count<2){banner.hidden=false;banner.textContent="AUTO GAME START • Waiting for the second player ("+count+"/2 joined).";return;}
+ const startedAt=Number(room.autoStartStartedAt)||0;
+ if(!startedAt){banner.hidden=false;banner.textContent="AUTO GAME START • Preparing the 80-second countdown…";return;}
+ const remaining=Math.max(0,Math.ceil((startedAt+80000-Date.now())/1000));
+ banner.hidden=false;
+ banner.textContent=remaining>0?"🎱 GAME STARTS IN "+remaining+" SECONDS":"🎱 GAME STARTING NOW…";
+}
+if(!playerAutoStartTimer)playerAutoStartTimer=setInterval(()=>updatePlayerAutoStartCountdown(),1000);
 function numberLabel(n){return "BINGO"[Math.floor((Number(n)-1)/15)]+"-"+n;}
 function showCalledNumbers(){
   const number=calledNumbers.length?Number(calledNumbers[calledNumbers.length-1]):null;
@@ -305,7 +321,7 @@ function connectToGame(options={}){
     if(message.type==="ROOM_STATE"&&message.data){
       playerReconnectAttempts=0;
       calledNumbers=Array.isArray(message.data.calledNumbers)?message.data.calledNumbers:[];
-      currentGameRound=Number(message.data.gameRound)||0;
+      currentGameRound=Number(message.data.gameRound)||0;updatePlayerAutoStartCountdown(message.data);
       const roundGameId=gameInput.value.trim(),roundKey="eliasBingoRoundV1:"+roundGameId,incomingRound=Number(message.data.gameRound)||0,previousRound=localStorage.getItem(roundKey);
       if(previousRound!==null&&Number(previousRound)!==incomingRound){saved={};save();}
       localStorage.setItem(roundKey,String(incomingRound));
