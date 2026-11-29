@@ -259,7 +259,7 @@ function updatePlayerAutoStartCountdown(room=playerAutoStartRoom){
  playerAutoStartRoom=room;
  if(!room||room.autoStartEnabled!==true||Number(room.autoStartCompletedAt)>0){banner.hidden=true;return;}
  const count=Object.keys(room.players||{}).length;
- if(count<2){banner.hidden=false;banner.textContent="AUTO GAME START • Waiting for the second player ("+count+"/2 joined).";return;}
+ if(count<2){banner.hidden=false;banner.textContent="AUTO GAME START • Waiting for two wallet card purchases ("+count+"/2 players purchased).";return;}
  const startedAt=Number(room.autoStartStartedAt)||0;
  if(!startedAt){banner.hidden=false;banner.textContent="AUTO GAME START • Preparing the 80-second countdown…";return;}
  const remaining=Math.max(0,Math.ceil((startedAt+80000-Date.now())/1000));
