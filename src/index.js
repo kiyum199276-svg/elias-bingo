@@ -424,7 +424,7 @@ export class BingoRoom {
       if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
       this.roomState.autoStartEnabled = data.enabled === true;
       this.roomState.autoStartCompletedAt = 0;
-      this.roomState.autoStartStartedAt = this.roomState.autoStartEnabled && Object.keys(this.roomState.players || {}).length ? Date.now() : 0;
+      this.roomState.autoStartStartedAt = this.roomState.autoStartEnabled && Object.keys(this.roomState.players || {}).length >= 2 ? Date.now() : 0;
       await this.saveState();
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"AUTO_START_CONFIG_SAVED",enabled:this.roomState.autoStartEnabled}));
