@@ -191,7 +191,6 @@ const calledNumbersEl=document.getElementById("calledNumbers");
 let roomSocket=null,playerReconnectTimer=null,playerReconnectAttempts=0,playerSessionPhone="";
  // Require the player to enter phone number and password whenever this page is opened.
  sessionStorage.removeItem("eliasBingoPlayerPhoneV1");
-    sessionStorage.removeItem("eliasBingoPlayerPhoneV1");
 let calledNumbers=[];
 let currentGameRound=0;
 let winningPattern="";
@@ -290,7 +289,7 @@ function connectToGame(options={}){
   if(!resume&&password.length<8){connectionStatus.textContent="Password must be at least 8 characters.";return;}
   if(playerReconnectTimer){clearTimeout(playerReconnectTimer);playerReconnectTimer=null;}
   const previous=roomSocket;roomSocket=null;if(previous)try{previous.close()}catch(e){}
-  if(!resume){playerSessionPhone="";localStorage.removeItem("eliasBingoPlayerPhoneV1");}
+  if(!resume){playerSessionPhone="";sessionStorage.removeItem("eliasBingoPlayerPhoneV1");}
   connectionStatus.textContent=resume?"Restoring your player session…":"Connecting to game…";
   let ws;try{ws=new WebSocket(SERVER_URL+encodeURIComponent(gameId));}catch(e){connectionStatus.textContent="Connection failed.";if(resume)schedulePlayerReconnect();return;}
   roomSocket=ws;gameInput.value=gameId;
@@ -305,8 +304,8 @@ function connectToGame(options={}){
     if(roomSocket!==ws)return;
     let message;try{message=JSON.parse(event.data)}catch(e){return}
     if(message.type==="PLAYER_AUTH_OK"){
-      playerReconnectAttempts=0;playerId=message.playerId;localStorage.setItem(PLAYER_ID_KEY,playerId);
-      if(message.playerToken){playerToken=String(message.playerToken);localStorage.setItem(PLAYER_TOKEN_KEY,playerToken);}
+      playerReconnectAttempts=0;playerId=message.playerId;sessionStorage.setItem(PLAYER_ID_KEY,playerId);
+      if(message.playerToken){playerToken=String(message.playerToken);sessionStorage.setItem(PLAYER_TOKEN_KEY,playerToken);}
       playerSessionPhone=message.phone||phone;sessionStorage.setItem("eliasBingoPlayerPhoneV1",playerSessionPhone);
       phoneInput.value=playerSessionPhone;
       document.getElementById("passwordChangePanel").hidden=!message.mustChangePassword;
