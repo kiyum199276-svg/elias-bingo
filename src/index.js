@@ -686,8 +686,18 @@ export class BingoRoom {
           else if(bank==="coopayebirr"||bank==="kaafiebirr")verifyBody.referenceNumber=reference;
           else verifyBody.reference=reference;
           const waitMs=bank==="telebirr"?8000:5000;
-          const response=await fetch("https://verify.et/api/verify?waitMs="+waitMs,{method:"POST",headers:{"Content-Type":"application/json","x-api-key":this.env.VERIFY_ET_API_KEY,"Idempotency-Key":"elias-bingo-"+id},body:JSON.stringify(verifyBody)});
-          const result=await response.json().catch(()=>({}));
+          const verifyUrl="https://verify.et/api/verify?waitMs="+waitMs;
+          const verifyHeaders={"Content-Type":"application/json","x-api-key":this.env.VERIFY_ET_API_KEY,"Idempotency-Key":"elias-bingo-"+id};
+          const verifyPayload=JSON.stringify(verifyBody);
+          let response=await fetch(verifyUrl,{method:"POST",headers:verifyHeaders,body:verifyPayload});
+          let result=await response.json().catch(()=>({}));
+          const retryCode=String(result.error?.code||result.error?.type||result.code||"").toLowerCase();
+          if(response.status===503||retryCode==="upstream_unavailable"){
+            const retryAfter=Math.max(1,Math.min(5,Number(response.headers.get("Retry-After"))||5));
+            await new Promise(resolve=>setTimeout(resolve,retryAfter*1000));
+            response=await fetch(verifyUrl,{method:"POST",headers:verifyHeaders,body:verifyPayload});
+            result=await response.json().catch(()=>({}));
+          }
           deposit.verifyRequestId=String(result.requestId||result.data?.[0]?.requestId||"");
           if(response.status===202||result.status==="queued"||result.processingStatus==="queued"){
             deposit.verificationStatus="queued";
@@ -705,8 +715,9 @@ export class BingoRoom {
             const item=Array.isArray(result.data)?result.data[0]:result.data;
             const match=item?.settlementAccountMatch,confirmedBefore=item?.confirmationHistory?.confirmedBefore;
             const verified=!!(item&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)===amount&&String(item.currency||"").toUpperCase()==="ETB"&&confirmedBefore===false);
-            const returnedReference=String(item?.referenceNumber||item?.receiptNumber||"").trim();
-            const referenceMatches=!returnedReference||returnedReference.toUpperCase()===normalizedReference;
+            const returnedReference=String(item?.referenceNumber||item?.receiptNumber||item?.transactionNumber||"").trim();
+            const referenceKey=value=>{const raw=String(value||"").trim().toUpperCase();try{const parsed=new URL(raw);return decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop()||raw).toUpperCase();}catch{return raw;}};
+            const referenceMatches=!returnedReference||referenceKey(returnedReference)===referenceKey(normalizedReference);
             if(verified&&referenceMatches){
               const usedTransaction=Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==id&&d.status==="approved"&&String(d.verifiedTransactionReference||d.reference||"").toUpperCase()===(returnedReference||reference).toUpperCase());
               if(!usedTransaction){
@@ -718,7 +729,13 @@ export class BingoRoom {
               deposit.verificationMessage=!item?"Verify.et returned no completed transaction result.":!match?.matched||match?.ambiguous?"Receiving account could not be matched with certainty.":Number(item.amount)!==amount?"Verified amount does not match the requested amount.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":confirmedBefore!==false?"Transaction is not confirmed as a first-time confirmation.":!referenceMatches?"Returned reference does not match the submitted reference.":"Verification did not satisfy all automatic-credit checks.";
             }
           }else{
-            deposit.verificationStatus="failed";deposit.verificationMessage=String(result.error||result.message||"Verify.et could not verify this transaction.").slice(0,240);
+            const errorCode=String(result.error?.code||result.code||"").toLowerCase();
+            if(response.status===503||errorCode==="upstream_unavailable"){
+              deposit.verificationStatus="manual_review";
+              deposit.verificationMessage="Verify.et could not reach the bank after one safe retry. This is a temporary provider outage; check the receipt in the receiving account and use Admin review. No wallet credit was made.";
+            }else{
+              deposit.verificationStatus="failed";deposit.verificationMessage=String(result.error?.message||result.error||result.message||"Verify.et could not verify this transaction.").slice(0,240);
+            }
           }
           }
         }catch(error){
