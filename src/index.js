@@ -565,8 +565,18 @@ export class BingoRoom {
         deposit.verificationMessage="Verify.et API key is not configured. Manual review is required.";
       }else{
         try{
-          const verifyBody={bank:receivingAccount.provider,reference,referenceNumber:reference,transactionNumber:reference,receiptNumber:reference,settlementAccount:receivingAccount.accountNumber,waitMs:5000};
-          const response=await fetch("https://verify.et/api/verify",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":this.env.VERIFY_ET_API_KEY},body:JSON.stringify(verifyBody)});
+          const bankMap={"Telebirr":"telebirr","CBE":"cbe","CBE Birr":"cbebirr","Coopay E-Birr":"coopayebirr","Kaafi E-Birr":"kaafiebirr"};
+          const bank=bankMap[receivingAccount.provider],senderPhone=String(data.senderPhone||"").trim().slice(0,30);
+          if(!bank)throw new Error("Unsupported Verify.et provider.");
+          if(bank==="cbebirr"&&!senderPhone){deposit.verificationStatus="manual_review";deposit.verificationMessage="CBE Birr verification requires the sender's phone number. Enter it with the deposit details."; }
+          else{
+          const verifyBody={bank,settlementAccount:receivingAccount.accountNumber};
+          if(bank==="telebirr")verifyBody.transactionNumber=reference;
+          else if(bank==="cbebirr"){verifyBody.receiptNumber=reference;verifyBody.phone=senderPhone;}
+          else if(bank==="coopayebirr"||bank==="kaafiebirr")verifyBody.referenceNumber=reference;
+          else verifyBody.reference=reference;
+          const waitMs=bank==="telebirr"?8000:5000;
+          const response=await fetch("https://verify.et/api/verify?waitMs="+waitMs,{method:"POST",headers:{"Content-Type":"application/json","x-api-key":this.env.VERIFY_ET_API_KEY,"Idempotency-Key":"elias-bingo-"+id},body:JSON.stringify(verifyBody)});
           const result=await response.json().catch(()=>({}));
           deposit.verifyRequestId=String(result.requestId||result.data?.[0]?.requestId||"");
           if(response.status===202||result.status==="queued"||result.processingStatus==="queued"){
@@ -575,7 +585,7 @@ export class BingoRoom {
           }else if(response.ok){
             const item=Array.isArray(result.data)?result.data[0]:result.data;
             const match=item?.settlementAccountMatch,confirmedBefore=item?.confirmationHistory?.confirmedBefore;
-            const verified=!!(item&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&Number(item.amount)===amount&&String(item.currency||"").toUpperCase()==="ETB"&&confirmedBefore===false);
+            const verified=!!(item&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)===amount&&String(item.currency||"").toUpperCase()==="ETB"&&confirmedBefore===false);
             const returnedReference=String(item?.referenceNumber||item?.receiptNumber||"").trim();
             const referenceMatches=!returnedReference||returnedReference.toUpperCase()===normalizedReference;
             if(verified&&referenceMatches){
@@ -590,6 +600,7 @@ export class BingoRoom {
             }
           }else{
             deposit.verificationStatus="failed";deposit.verificationMessage=String(result.error||result.message||"Verify.et could not verify this transaction.").slice(0,240);
+          }
           }
         }catch(error){
           deposit.verificationStatus="manual_review";deposit.verificationMessage="Verification service could not be reached. Manual review is required.";
