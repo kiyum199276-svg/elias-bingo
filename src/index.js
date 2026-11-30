@@ -95,6 +95,23 @@ async function verifyAdminSession(token, secret, gameId) {
   const payload=await readSignedPayload(token,secret);
   return payload && payload.role==="admin" && payload.gameId===gameId && payload.phone && payload.exp>Date.now() ? payload : null;
 }
+async function verifyEtWebhookRequest(request, rawBody, secret) {
+  if (!secret) return false;
+  const timestamp = request.headers.get("X-Webhook-Timestamp") || "";
+  const parsedTime = Date.parse(timestamp);
+  if (!Number.isFinite(parsedTime) || Math.abs(Date.now() - parsedTime) > 5 * 60 * 1000) return false;
+  const header = request.headers.get("X-Webhook-Signature") || "";
+  const supplied = header.split(/[ ,]+/).filter(Boolean).map(value => value.replace(/^sha256=/i,"").toLowerCase()).filter(value => /^[a-f0-9]{64}$/.test(value));
+  if (!supplied.length) return false;
+  const key = await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const signed = await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(timestamp+"."+rawBody));
+  const expected = Array.from(new Uint8Array(signed),b=>b.toString(16).padStart(2,"0")).join("");
+  return supplied.some(value => {
+    let diff = value.length ^ expected.length;
+    for (let i=0;i<64;i++) diff |= value.charCodeAt(i) ^ expected.charCodeAt(i);
+    return diff === 0;
+  });
+}
 function ownerJson(data,status=200) {
   return new Response(status===204?null:JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":OWNER_ORIGIN,"Access-Control-Allow-Headers":"Authorization, Content-Type","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Vary":"Origin"}});
 }
@@ -102,6 +119,21 @@ function ownerJson(data,status=200) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/webhooks/verify-et" && request.method === "POST") {
+      const rawBody = await request.text();
+      if (!await verifyEtWebhookRequest(request,rawBody,env.VERIFY_ET_WEBHOOK_SECRET)) return new Response("Invalid webhook signature",{status:401});
+      if (request.headers.get("X-Webhook-Test") === "true") return new Response(null,{status:204});
+      let event={};try{event=JSON.parse(rawBody)}catch{return new Response("Invalid JSON",{status:400});}
+      if (event.event !== "verification.completed" || !event.requestId) return new Response(null,{status:204});
+      const registryId=env.OWNER_REGISTRY.idFromName("global");
+      const lookup=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/verify-map-get?requestId="+encodeURIComponent(String(event.requestId)));
+      const mapping=await lookup.json().catch(()=>null);
+      if (!lookup.ok || !mapping?.gameId || !mapping?.depositId) return new Response("Verification request mapping is not ready",{status:503});
+      const roomId=env.BINGO_ROOMS.idFromName(String(mapping.gameId));
+      const delivered=await env.BINGO_ROOMS.get(roomId).fetch("https://room/verify-et-completed",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId:String(event.requestId),eventId:String(event.id||""),depositId:String(mapping.depositId)})});
+      if (!delivered.ok) return new Response("Could not process verification result",{status:503});
+      return new Response(null,{status:204});
+    }
     if (url.pathname.startsWith("/owner/") || url.pathname === "/admin/login" || request.method === "OPTIONS") {
       if (request.method === "OPTIONS") return ownerJson({},204);
       if (url.pathname === "/admin/login" && request.method === "POST") {
@@ -270,6 +302,44 @@ export class BingoRoom {
       const salt=randomHex(16);account.salt=salt;account.passwordHash=await hashPassword(temporaryPassword,salt);account.iterations=PASSWORD_ITERATIONS;account.mustChangePassword=true;account.passwordResetAt=Date.now();
       await this.ctx.storage.put(key,account);
       return new Response(JSON.stringify({ok:true,message:"Player password reset. The player must change the temporary password after logging in."}),{headers:{"Content-Type":"application/json"}});
+    }
+    if (requestUrl.pathname === "/verify-et-completed" && request.method === "POST") {
+      let body={};try{body=await request.json()}catch{}
+      const requestId=String(body.requestId||""),depositId=String(body.depositId||"");
+      const deposit=this.roomState.deposits?.[depositId];
+      if(!requestId||!deposit||deposit.verifyRequestId!==requestId)return new Response("Deposit mapping mismatch",{status:409});
+      if(deposit.status==="approved"&&deposit.creditedToWallet)return new Response(JSON.stringify({ok:true,duplicate:true}));
+      if(deposit.status!=="pending"||deposit.verificationStatus!=="queued")return new Response("Deposit is not awaiting verification",{status:409});
+      if(!this.env.VERIFY_ET_API_KEY)return new Response("Verify.et API key is not configured",{status:503});
+      let response,result;
+      try{
+        response=await fetch("https://verify.et/api/verify/"+encodeURIComponent(requestId),{headers:{"x-api-key":this.env.VERIFY_ET_API_KEY}});
+        result=await response.json();
+      }catch{return new Response("Could not retrieve canonical verification result",{status:503});}
+      if(!response.ok)return new Response("Verify.et status lookup failed",{status:503});
+      const item=result?.data&& !Array.isArray(result.data)?result.data:(Array.isArray(result?.data)?result.data[0]:null);
+      const match=item?.settlementAccountMatch,confirmedBefore=item?.confirmationHistory?.confirmedBefore;
+      const normalizedReference=String(deposit.reference||"").trim().toUpperCase();
+      const returnedReference=String(item?.referenceNumber||item?.receiptNumber||item?.transactionNumber||"").trim();
+      const referenceMatches=!returnedReference||returnedReference.toUpperCase()===normalizedReference;
+      const verified=!!(item&&item.processingStatus==="completed"&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)===Number(deposit.amount)&&String(item.currency||"").toUpperCase()==="ETB"&&confirmedBefore===false);
+      if(verified&&referenceMatches){
+        const used=Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==depositId&&d.status==="approved"&&String(d.verifiedTransactionReference||d.reference||"").toUpperCase()===(returnedReference||deposit.reference).toUpperCase());
+        if(used){deposit.status="rejected";deposit.verificationStatus="duplicate";deposit.verificationMessage="This verified transaction was already credited.";}
+        else{
+          const player=this.roomState.players?.[deposit.playerId];
+          if(!player)return new Response("Deposit player no longer exists",{status:503});
+          deposit.status="approved";deposit.verificationStatus="verified";deposit.verifiedAt=Date.now();deposit.verifiedTransactionReference=returnedReference||deposit.reference;
+          deposit.verifyResult={bank:item.bank||deposit.method,amount:Number(item.amount),currency:item.currency,receiverAccount:item.receiverAccount||"",settlementAccountMatch:match};
+          player.depositApproved=true;player.walletBalance=(Number(player.walletBalance)||0)+Number(deposit.amount);deposit.creditedToWallet=true;deposit.creditedAt=Date.now();
+        }
+      }else{
+        deposit.verificationStatus="manual_review";
+        deposit.verificationMessage=!item?"Verify.et returned no completed transaction result.":!match?.matched||match?.ambiguous?"Receiving account could not be matched with certainty.":Number(item.amount)!==Number(deposit.amount)?"Verified amount does not match the requested amount.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":confirmedBefore!==false?"Transaction is not confirmed as a first-time confirmation.":!referenceMatches?"Returned reference does not match the submitted reference.":"Verification did not satisfy all automatic-credit checks.";
+      }
+      deposit.webhookProcessedAt=Date.now();
+      await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      return new Response(JSON.stringify({ok:true,status:deposit.status,verificationStatus:deposit.verificationStatus}),{headers:{"Content-Type":"application/json"}});
     }
     if (requestUrl.pathname === "/owner-snapshot" && request.method === "GET") {
       const players=Object.entries(this.roomState.players||{}).map(([playerId,p])=>({
@@ -583,6 +653,10 @@ export class BingoRoom {
           if(response.status===202||result.status==="queued"||result.processingStatus==="queued"){
             deposit.verificationStatus="queued";
             deposit.verificationMessage="Verification is queued. Wallet credit is waiting for complete receiver-match evidence.";
+            if(deposit.verifyRequestId){
+              const registryId=this.env.OWNER_REGISTRY.idFromName("global");
+              await this.env.OWNER_REGISTRY.get(registryId).fetch("https://registry/verify-map-save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId:deposit.verifyRequestId,gameId:this.roomState.gameId,depositId:id,createdAt:Date.now()})});
+            }
           }else if(response.ok){
             const item=Array.isArray(result.data)?result.data[0]:result.data;
             const match=item?.settlementAccountMatch,confirmedBefore=item?.confirmationHistory?.confirmedBefore;
@@ -1065,10 +1139,22 @@ export class BingoRoom {
 }
 
 export class OwnerRegistry {
-  constructor(ctx,env) { this.ctx=ctx; this.env=env; this.ready=this.ctx.blockConcurrencyWhile(async()=>{this.games=await this.ctx.storage.get("games")||{};this.admins=await this.ctx.storage.get("admins")||{};this.adminFailures=await this.ctx.storage.get("adminFailures")||{};this.receivingAccounts=await this.ctx.storage.get("receivingAccounts")||{};}); }
+  constructor(ctx,env) { this.ctx=ctx; this.env=env; this.ready=this.ctx.blockConcurrencyWhile(async()=>{this.games=await this.ctx.storage.get("games")||{};this.admins=await this.ctx.storage.get("admins")||{};this.adminFailures=await this.ctx.storage.get("adminFailures")||{};this.receivingAccounts=await this.ctx.storage.get("receivingAccounts")||{};this.verifyRequests=await this.ctx.storage.get("verifyRequests")||{};}); }
   async fetch(request) {
     await this.ready;
     const url=new URL(request.url);
+    if(url.pathname==="/verify-map-save" && request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const requestId=String(body.requestId||""),gameId=String(body.gameId||""),depositId=String(body.depositId||"");
+      if(!requestId||!depositId||!/^[A-Za-z0-9_-]{3,80}$/.test(gameId))return new Response("Invalid verification mapping",{status:400});
+      this.verifyRequests[requestId]={requestId,gameId,depositId,createdAt:Number(body.createdAt)||Date.now()};
+      await this.ctx.storage.put("verifyRequests",this.verifyRequests);
+      return new Response(JSON.stringify({ok:true}));
+    }
+    if(url.pathname==="/verify-map-get" && request.method==="GET"){
+      const mapping=this.verifyRequests[String(url.searchParams.get("requestId")||"")];
+      return mapping?new Response(JSON.stringify(mapping),{headers:{"Content-Type":"application/json"}}):new Response("Not found",{status:404});
+    }
     if(url.pathname==="/receiving-list" && request.method==="GET"){
       const accounts=Object.values(this.receivingAccounts||{}).map(a=>({...a,accountNumber:String(a.accountNumber||"")}));
       return new Response(JSON.stringify({accounts}),{headers:{"Content-Type":"application/json"}});
