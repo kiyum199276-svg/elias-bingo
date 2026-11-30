@@ -127,8 +127,12 @@ export default {
       if (event.event !== "verification.completed" || !event.requestId) return new Response(null,{status:204});
       const registryId=env.OWNER_REGISTRY.idFromName("global");
       const lookup=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/verify-map-get?requestId="+encodeURIComponent(String(event.requestId)));
-      const mapping=await lookup.json().catch(()=>null);
-      if (!lookup.ok || !mapping?.gameId || !mapping?.depositId) return new Response("Webhook mapping missing for requestId "+String(event.requestId),{status:503});
+      let mapping=await lookup.json().catch(()=>null);
+      if (!lookup.ok || !mapping?.gameId || !mapping?.depositId) {
+        const recovered=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/verify-map-recover?requestId="+encodeURIComponent(String(event.requestId)));
+        mapping=await recovered.json().catch(()=>null);
+        if (!recovered.ok || !mapping?.gameId || !mapping?.depositId) return new Response("Webhook mapping missing; recovery searched registered game rooms for requestId "+String(event.requestId),{status:503});
+      }
       const roomId=env.BINGO_ROOMS.idFromName(String(mapping.gameId));
       const delivered=await env.BINGO_ROOMS.get(roomId).fetch("https://room/verify-et-completed",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId:String(event.requestId),eventId:String(event.id||""),depositId:String(mapping.depositId)})});
       if (!delivered.ok) {
@@ -305,6 +309,12 @@ export class BingoRoom {
       const salt=randomHex(16);account.salt=salt;account.passwordHash=await hashPassword(temporaryPassword,salt);account.iterations=PASSWORD_ITERATIONS;account.mustChangePassword=true;account.passwordResetAt=Date.now();
       await this.ctx.storage.put(key,account);
       return new Response(JSON.stringify({ok:true,message:"Player password reset. The player must change the temporary password after logging in."}),{headers:{"Content-Type":"application/json"}});
+    }
+    if (requestUrl.pathname === "/verify-map-find" && request.method === "GET") {
+      const requestId=String(requestUrl.searchParams.get("requestId")||"");
+      const entry=Object.values(this.roomState.deposits||{}).find(d=>d&&String(d.verifyRequestId||"")===requestId);
+      if(!entry)return new Response("Not found",{status:404});
+      return new Response(JSON.stringify({requestId,gameId:String(this.roomState.gameId||""),depositId:String(entry.id||"")}),{headers:{"Content-Type":"application/json"}});
     }
     if (requestUrl.pathname === "/verify-et-completed" && request.method === "POST") {
       let body={};try{body=await request.json()}catch{}
@@ -661,7 +671,12 @@ export class BingoRoom {
             deposit.verificationMessage="Verification is queued. Wallet credit is waiting for complete receiver-match evidence.";
             if(deposit.verifyRequestId){
               const registryId=this.env.OWNER_REGISTRY.idFromName("global");
-              await this.env.OWNER_REGISTRY.get(registryId).fetch("https://registry/verify-map-save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId:deposit.verifyRequestId,gameId:this.roomState.gameId,depositId:id,createdAt:Date.now()})});
+              const mapResponse=await this.env.OWNER_REGISTRY.get(registryId).fetch("https://registry/verify-map-save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId:deposit.verifyRequestId,gameId:this.roomState.gameId,depositId:id,createdAt:Date.now()})});
+              if(!mapResponse.ok){
+                const detail=(await mapResponse.text().catch(()=>"")).slice(0,160);
+                deposit.verificationStatus="manual_review";
+                deposit.verificationMessage="Verification completed submission, but webhook mapping save failed: "+mapResponse.status+" "+detail;
+              }
             }
           }else if(response.ok){
             const item=Array.isArray(result.data)?result.data[0]:result.data;
@@ -1160,6 +1175,23 @@ export class OwnerRegistry {
     if(url.pathname==="/verify-map-get" && request.method==="GET"){
       const mapping=this.verifyRequests[String(url.searchParams.get("requestId")||"")];
       return mapping?new Response(JSON.stringify(mapping),{headers:{"Content-Type":"application/json"}}):new Response("Not found",{status:404});
+    }
+    if(url.pathname==="/verify-map-recover" && request.method==="GET"){
+      const requestId=String(url.searchParams.get("requestId")||"");
+      if(!requestId)return new Response("Missing requestId",{status:400});
+      for(const gameId of Object.keys(this.games||{})){
+        try{
+          const roomId=this.env.BINGO_ROOMS.idFromName(gameId);
+          const response=await this.env.BINGO_ROOMS.get(roomId).fetch("https://room/verify-map-find?requestId="+encodeURIComponent(requestId));
+          if(!response.ok)continue;
+          const mapping=await response.json();
+          if(!mapping?.gameId||!mapping?.depositId)continue;
+          this.verifyRequests[requestId]={...mapping,createdAt:Date.now(),recovered:true};
+          await this.ctx.storage.put("verifyRequests",this.verifyRequests);
+          return new Response(JSON.stringify(this.verifyRequests[requestId]),{headers:{"Content-Type":"application/json"}});
+        }catch{}
+      }
+      return new Response("Not found",{status:404});
     }
     if(url.pathname==="/receiving-list" && request.method==="GET"){
       const accounts=Object.values(this.receivingAccounts||{}).map(a=>({...a,accountNumber:String(a.accountNumber||"")}));
