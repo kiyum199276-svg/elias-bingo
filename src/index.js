@@ -753,14 +753,13 @@ export class BingoRoom {
       if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
       const id = String(data.depositId || "");
       const deposit = this.roomState.deposits && this.roomState.deposits[id];
-      const decision = data.decision === "approved" ? "approved" : data.decision === "rejected" ? "rejected" : "";
-      if (!deposit || deposit.status !== "pending" || !decision) { sender.send(JSON.stringify({type:"ERROR",message:"Deposit request is not pending"})); return; }
-      deposit.status = decision;
-      deposit.verificationStatus = decision === "approved" ? (deposit.verificationStatus === "verified" ? "verified" : "manual_approved") : "rejected";
+      const decision = data.decision === "rejected" ? "rejected" : "";
+      if (!deposit || deposit.status !== "pending" || !decision) { sender.send(JSON.stringify({type:"ERROR",message:"Only pending deposits can be rejected manually. Successful deposits must be credited by automatic verification."})); return; }
+      deposit.status = "rejected";
+      deposit.verificationStatus = "rejected";
       deposit.reviewedAt = Date.now();
       const player = this.roomState.players[deposit.playerId];
-      if (player && decision === "approved") { player.depositApproved = true; player.walletBalance = (Number(player.walletBalance)||0) + Number(deposit.amount||0); deposit.creditedToWallet = true; }
-      if (player && decision === "rejected") player.depositApproved = false;
+      if (player) player.depositApproved = false;
       await this.saveState();
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
       return;
