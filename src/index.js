@@ -530,8 +530,9 @@ export class BingoRoom {
       const currency = "ETB";
       const method = ["Telebirr","CBE Birr","E-Birr"].includes(data.method) ? data.method : "Telebirr";
       const account = String(data.account || "").trim().slice(0, 100);
-      if (enabled && !account) {
-        sender.send(JSON.stringify({type:"ERROR",message:"Enter the payment account before enabling deposits."})); return;
+      if(enabled)await this.refreshReceivingAccounts();
+      if (enabled && !account && !(this.roomState.availableReceivingAccounts||[]).length) {
+        sender.send(JSON.stringify({type:"ERROR",message:"Add at least one active receiving account in the Owner dashboard before enabling deposits."})); return;
       }
       this.roomState.depositConfig = {enabled,amount:0,currency,method,account};
       await this.saveState();
