@@ -605,13 +605,10 @@ export class BingoRoom {
       for(const claim of sameGroup){claim.status="confirmed";claim.prizeAmount=share;claim.prizePool=totalPrize;claim.winnerCount=winnerIds.length;claim.currency="ETB";claim.paymentMethod=depositOn?"wallet":"cash";claim.paidInCash=!depositOn;claim.paidAt=settledAt;claim.confirmedAt=settledAt;}
       if(!Array.isArray(this.roomState.winnerHistory))this.roomState.winnerHistory=[];
       this.roomState.winnerHistory.push({gameRound:Number(first.gameRound)||0,pattern:first.patternName||first.pattern||"",calledNumbers:first.calledNumbers||[],winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players[id]?.name||"Player"),salesTotal:pool,prizePool:totalPrize,sharePerWinner:share,paymentMethod:depositOn?"wallet":"cash",paidInCash:!depositOn,paidAt:settledAt,settledAt});
-      this.roomState.gameRound=(Number(this.roomState.gameRound)||0)+1;
-      this.roomState.autoStartCompletedAt=0;
-      this.roomState.autoStartStartedAt=0;
-      this.roomState.calledNumbers=[];this.roomState.roundSalesTotal=0;this.roomState.cards={};
-      for(const player of Object.values(this.roomState.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;}
-      await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
-      sender.send(JSON.stringify({type:"ROUND_WINNERS_SETTLED",winnerCount:winnerIds.length,prizePool:totalPrize,sharePerWinner:share,paymentMethod:depositOn?"wallet":"cash",gameRound:this.roomState.gameRound}));
+      this.roomState.winnerDisplay={gameRound:Number(first.gameRound)||0,winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players[id]?.name||"Player"),pattern:first.patternName||first.pattern||"",prizePool:totalPrize,sharePerWinner:share,currency:"ETB",confirmedAt:settledAt,expiresAt:settledAt+7000};
+      this.roomState.winnerRoundPending=true;
+      await this.saveState();await this.ctx.storage.setAlarm(settledAt+7000);this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      sender.send(JSON.stringify({type:"ROUND_WINNERS_SETTLED",winnerCount:winnerIds.length,prizePool:totalPrize,sharePerWinner:share,paymentMethod:depositOn?"wallet":"cash",gameRound:Number(first.gameRound)||0,displaySeconds:7}));
       return;
     }
     if (data.type === "ADMIN_CONFIRM_WINNER") {
@@ -821,6 +818,16 @@ export class BingoRoom {
   broadcast(data) {
     const message = JSON.stringify(data);
     for (const socket of this.ctx.getWebSockets()) { try { socket.send(message); } catch {} }
+  }
+  async alarm() {
+    await this.ready;
+    if (!this.roomState.winnerRoundPending) return;
+    this.roomState.gameRound=(Number(this.roomState.gameRound)||0)+1;
+    this.roomState.autoStartCompletedAt=0;this.roomState.autoStartStartedAt=0;
+    this.roomState.calledNumbers=[];this.roomState.roundSalesTotal=0;this.roomState.cards={};
+    this.roomState.winnerRoundPending=false;this.roomState.winnerDisplay=null;this.roomState.claims={};
+    for(const player of Object.values(this.roomState.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;}
+    await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
   }
   webSocketClose() {}
   webSocketError() {}
