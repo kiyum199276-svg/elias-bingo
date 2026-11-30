@@ -202,7 +202,7 @@ function installPage2Panel(){
  const requests=d.getElementById("remoteCardRequests");
  requests.addEventListener("click",ev=>{const btn=ev.target.closest("button[data-card-action]");if(!btn||!socket||socket.readyState!==WebSocket.OPEN)return;socket.send(JSON.stringify({type:btn.dataset.cardAction,playerId:btn.dataset.playerId,cardNumber:Number(btn.dataset.cardNumber)}));btn.disabled=true;btn.textContent="Sending…";});
  const claims=d.getElementById("publicWinnerContent");
- claims.addEventListener("click",ev=>{const btn=ev.target.closest("button[data-confirm-group]");if(!btn||!socket||socket.readyState!==WebSocket.OPEN)return;if(!confirm("Confirm all valid pending winners for this same called-number set? The 80% prize pool will be split equally between distinct winning players, and the next round will start."))return;socket.send(JSON.stringify({type:"ADMIN_CONFIRM_WINNER_GROUP",claimId:btn.dataset.confirmGroup}));btn.disabled=true;btn.textContent="Paying winners and restarting…";});
+ claims.addEventListener("click",ev=>{const btn=ev.target.closest("button[data-confirm-group]");if(!btn)return;btn.disabled=true;btn.textContent="Automatic verification and payment is in progress…";});
  const withdrawals=d.getElementById("remoteWithdrawals");
  withdrawals.addEventListener("click",ev=>{const btn=ev.target.closest("button[data-withdrawal-action]");if(!btn||!socket||socket.readyState!==WebSocket.OPEN)return;socket.send(JSON.stringify({type:btn.dataset.withdrawalAction,withdrawalId:btn.dataset.withdrawalId,decision:btn.dataset.decision}));btn.disabled=true;btn.textContent="Sending…";});
  const deposits=d.getElementById("remoteDepositRequests");
@@ -543,7 +543,7 @@ function renderWinnerClaims(room){
   const cardSection=d.createElement("section");
   cardSection.style.cssText="border:1px solid #d6a72b;border-radius:10px;padding:10px;margin:10px 0;background:#fff";
   const label=d.createElement("div");label.className="claim-meta";
-  const statusText=verdict==="winner"?"🏆 VALID BINGO — awaiting Admin confirmation":verdict==="passed"?"⏰ PASSED BINGO — winning number was already passed":"✕ REJECTED — winning pattern is incomplete";
+  const statusText=verdict==="winner"?"🏆 VALID BINGO — automatically confirming":verdict==="passed"?"⏰ PASSED BINGO — winning number was already passed":"✕ REJECTED — winning pattern is incomplete";
   label.textContent=(claim.playerName||"Player")+" • Card "+claim.cardNumber+" • "+statusText;
   cardSection.appendChild(label);
   const pattern=d.createElement("div");pattern.className="claim-note";
