@@ -84,6 +84,8 @@ footer{text-align:center;color:#77879a;font-size:11px;padding:8px 12px 20px}
 <section class="panel" id="depositPanel" style="margin-top:12px" hidden>
   <strong>Deposit / የቅድሚያ ክፍያ</strong>
   <div id="depositDetails" class="help"></div>
+  <label for="depositReceivingAccount" class="help" style="display:block;margin-top:8px">Choose where you sent the payment</label>
+  <select id="depositReceivingAccount" style="width:100%;margin-top:6px;padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px"><option value="">Loading receiving accounts…</option></select>
   <input id="depositAmount" type="number" min="50" max="5000" step="0.01" placeholder="Deposit amount (50–5,000 ETB)" style="width:100%;margin-top:10px;padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
   <input id="depositReference" placeholder="Payment Transaction ID / Reference" style="width:100%;margin-top:10px;padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
   <button id="submitDeposit" type="button" style="width:100%;margin-top:8px">Submit payment reference</button>
@@ -273,6 +275,16 @@ if(!playerId){playerId=(crypto.randomUUID?crypto.randomUUID():"p"+Date.now()+Mat
 let playerToken=localStorage.getItem(PLAYER_TOKEN_KEY);
 if(!playerToken){const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);playerToken=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");localStorage.setItem(PLAYER_TOKEN_KEY,playerToken)}
 try{gameInput.value=localStorage.getItem("eliasBingoGameIdV1")||"";nameInput.value=localStorage.getItem("eliasBingoPlayerNameV1")||"";document.getElementById("resumePlayerBtn").hidden=!(localStorage.getItem("eliasBingoPlayerPhoneV1")&&localStorage.getItem(PLAYER_TOKEN_KEY)&&localStorage.getItem(PLAYER_ID_KEY));}catch(e){}
+function amountPlaceholderText(){return "50–5,000 ETB to the selected account."}
+function renderDepositReceivingAccounts(){
+ const select=document.getElementById("depositReceivingAccount");if(!select)return;
+ const accounts=Array.isArray(latestRoomState&&latestRoomState.availableReceivingAccounts)?latestRoomState.availableReceivingAccounts:[];
+ const previous=select.value;select.innerHTML="";
+ if(!accounts.length){const option=document.createElement("option");option.value="";option.textContent="No active receiving accounts. Contact the Admin.";select.appendChild(option);select.disabled=true;return;}
+ select.disabled=false;
+ accounts.forEach(account=>{const option=document.createElement("option");option.value=account.id;option.textContent=account.provider+" • "+account.label+" • "+account.accountNumber;select.appendChild(option);});
+ if(accounts.some(a=>a.id===previous))select.value=previous;
+}
 function renderDepositPanel(){
  const panel=document.getElementById("depositPanel"),details=document.getElementById("depositDetails"),status=document.getElementById("depositStatus"),input=document.getElementById("depositReference"),button=document.getElementById("submitDeposit");
  const isOn=!!depositConfig.enabled;panel.hidden=!isOn;document.getElementById("walletPanel").hidden=!isOn;document.querySelector(".controls").hidden=false;document.getElementById("selectedCards").hidden=false;document.getElementById("cardPurchaseInfo").hidden=false;document.getElementById("purchaseCardsBtn").hidden=false;
@@ -280,7 +292,7 @@ function renderDepositPanel(){
  panel.hidden=false;
  if(!depositConfig.enabled){details.textContent="No deposit is required for this game.";status.textContent="You can purchase cards after adding wallet balance.";input.hidden=true;button.hidden=true;return;}
  input.hidden=false;button.hidden=false;
- details.textContent="Choose an amount from 50 to 5,000 ETB. Pay using "+depositConfig.method+" to account: "+depositConfig.account+". After paying, enter your amount and transaction reference below.";
+ renderDepositReceivingAccounts();details.textContent="Choose an active Owner-registered receiving account below. Pay "+amountPlaceholderText()+" then enter your amount and transaction reference.";
  if(myDeposit){status.textContent="Latest deposit: "+myDeposit.amount+" ETB • "+myDeposit.status.toUpperCase()+" • Reference: "+myDeposit.reference+". You can submit another deposit using a new reference number.";}
  input.disabled=false;button.disabled=false;
 }
@@ -407,7 +419,7 @@ function connectToGame(options={}){
       winningPatternMode=message.data.patternMode==="manual"?"manual":"auto";
       winningPatternName=typeof message.data.patternName==="string"?message.data.patternName:"";
       const patternView=document.getElementById("selectionPattern");if(patternView)patternView.textContent="Game Pattern: "+(winningPatternName||PATTERN_NAMES[winningPattern]||winningPattern||"Waiting for Admin");
-      depositConfig=message.data.depositConfig||{enabled:false};cardPrice=Number(message.data.cardPrice)||0;roomCards=message.data.cards||{};
+      latestRoomState=message.data;depositConfig=message.data.depositConfig||{enabled:false};cardPrice=Number(message.data.cardPrice)||0;roomCards=message.data.cards||{};renderDepositReceivingAccounts();
       document.getElementById("cardPurchaseInfo").textContent="Game Amount (1 card): "+(cardPrice>0?cardPrice.toFixed(2)+" ETB":"Not set by Admin")+" • Selected total: "+(cardPrice>0?(cardPrice*selectedCards.length).toFixed(2)+" ETB":"—")+" • "+(depositConfig.enabled?"Wallet payment":"Cash payment to Admin; Admin approval required");
       document.getElementById("purchaseCardsBtn").textContent=depositConfig.enabled?"Buy with Wallet":"Send Cash Request to Admin";
       const allDeposits=message.data.deposits||{};
@@ -431,7 +443,7 @@ function connectToGame(options={}){
     if(message.type==="CARD_REQUEST_RESULT"){pendingCards=Array.isArray(message.pendingCards)?message.pendingCards:[];approvedCards=Array.isArray(message.approvedCards)?message.approvedCards:[];const unavailable=Array.isArray(message.unavailable)?message.unavailable:[];connectionStatus.textContent=unavailable.length?"Unavailable cards: "+unavailable.join(", "):"Card request received.";render();}
     if(message.type==="DEPOSIT_REQUEST_RECEIVED"){
       const refInput=document.getElementById("depositReference"),amountInput=document.getElementById("depositAmount");if(refInput)refInput.value="";if(amountInput)amountInput.value="";
-      document.getElementById("depositStatus").textContent="Deposit request submitted. Admin approval is required before the amount is credited to your wallet.";
+      document.getElementById("depositStatus").textContent=message.status==="approved"?"Payment verified automatically. Your wallet has been credited.":("Deposit submitted • "+(message.verificationStatus||"pending").replaceAll("_"," ") + (message.message?" • "+message.message:""));
     }
     if(message.type==="ERROR"){
       const errorText=message.message||"Error",isLoginError=/Phone number or password is incorrect|Enter your phone number and password|Enter Game ID, phone number and password|Password must be at least 8 characters|Saved player session/i.test(errorText);
@@ -480,7 +492,8 @@ document.getElementById("submitDeposit").addEventListener("click",()=>{
  if(!roomSocket||roomSocket.readyState!==WebSocket.OPEN){alert("Connect to the game first.");return;}
  if(!Number.isFinite(amount)||amount<50||amount>5000){document.getElementById("depositStatus").textContent="Deposit amount must be between 50 and 5,000 ETB.";return;}
  if(reference.length<3){document.getElementById("depositStatus").textContent="Enter your payment transaction reference.";return;}
- roomSocket.send(JSON.stringify({type:"DEPOSIT_REQUEST",playerId,amount,reference}));
+ const accountId=document.getElementById("depositReceivingAccount").value;if(!accountId){document.getElementById("depositStatus").textContent="Choose an active receiving account first.";return;}
+ roomSocket.send(JSON.stringify({type:"DEPOSIT_REQUEST",playerId,amount,reference,accountId}));
  document.getElementById("depositStatus").textContent="Sending payment reference…";
 });
 
