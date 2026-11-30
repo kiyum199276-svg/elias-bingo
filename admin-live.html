@@ -157,8 +157,7 @@ function processAutoStartRoom(room){
  if(alreadyStarted){stopAutoStartCountdown();autoStartTriggered=true;setAutoStartStatus("A game is already in progress.");return;}
  if(cardCount<=1){stopAutoStartCountdown();autoStartStartAtSeen=0;setAutoStartStatus("ON • Waiting for 2 wallet-purchased cards ("+cardCount+" purchased).");return;}
  if(autoStartTriggered)return;
- const hasMultiCardPurchase=Object.values(room.players||{}).some(p=>Array.isArray(p.cardPurchases)&&p.cardPurchases.some(x=>x&&x.paymentMethod==="wallet"&&Number(x.gameRound)===roundNumber&&Array.isArray(x.cards)&&x.cards.length>=2));
- if(hasMultiCardPurchase){setAutoStartStatus("2 or more cards bought together. Starting game now.");launchAutoGame();return;}if(!enabled){stopAutoStartCountdown();autoStartStartAtSeen=0;autoStartTriggered=false;setAutoStartStatus("OFF • Admin starts manually unless a player buys 2+ cards together.");return;}
+ if(!enabled){stopAutoStartCountdown();autoStartStartAtSeen=0;autoStartTriggered=false;setAutoStartStatus("OFF • Turn on Auto Game Start to start after 2+ wallet-purchased cards.");return;}
  const startedAt=Number(room.autoStartStartedAt)||autoStartStartAtSeen||Date.now();
  if(!autoStartDeadline||autoStartStartAtSeen!==startedAt){stopAutoStartCountdown();autoStartStartAtSeen=startedAt;autoStartDeadline=startedAt+80000;}
  const update=()=>{const remaining=Math.max(0,Math.ceil((autoStartDeadline-Date.now())/1000));setAutoStartStatus("ON • Game starts automatically in "+remaining+" seconds.");if(remaining<=0)launchAutoGame();};
