@@ -621,6 +621,7 @@ export class BingoRoom {
       const decision = data.decision === "approved" ? "approved" : data.decision === "rejected" ? "rejected" : "";
       if (!deposit || deposit.status !== "pending" || !decision) { sender.send(JSON.stringify({type:"ERROR",message:"Deposit request is not pending"})); return; }
       deposit.status = decision;
+      deposit.verificationStatus = decision === "approved" ? (deposit.verificationStatus === "verified" ? "verified" : "manual_approved") : "rejected";
       deposit.reviewedAt = Date.now();
       const player = this.roomState.players[deposit.playerId];
       if (player && decision === "approved") { player.depositApproved = true; player.walletBalance = (Number(player.walletBalance)||0) + Number(deposit.amount||0); deposit.creditedToWallet = true; }
