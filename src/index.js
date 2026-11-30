@@ -333,6 +333,12 @@ export class BingoRoom {
       this.roomState.gameRound = (Number(this.roomState.gameRound) || 0) + 1;
       this.roomState.autoStartCompletedAt = 0;
       this.roomState.autoStartStartedAt = 0;
+      this.roomState.gameStarted = false;
+      this.roomState.gameStartedAt = 0;
+      this.roomState.gameStartedBy = "";
+      this.roomState.winnerRoundPending = false;
+      this.roomState.winnerDisplay = null;
+      await this.ctx.storage.deleteAlarm();
       this.roomState.roundSalesTotal = 0;
       this.roomState.calledNumbers = [];
       this.roomState.cards = {};
