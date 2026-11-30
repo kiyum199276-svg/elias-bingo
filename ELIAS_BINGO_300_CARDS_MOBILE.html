@@ -86,6 +86,7 @@ footer{text-align:center;color:#77879a;font-size:11px;padding:8px 12px 20px}
   <div id="depositDetails" class="help"></div>
   <label for="depositReceivingAccount" class="help" style="display:block;margin-top:8px">Choose where you sent the payment</label>
   <select id="depositReceivingAccount" style="width:100%;margin-top:6px;padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px"><option value="">Loading receiving accounts…</option></select>
+  <input id="depositSenderPhone" type="tel" inputmode="tel" placeholder="Sender phone number (required for CBE Birr)" style="width:100%;margin-top:8px;padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
   <input id="depositAmount" type="number" min="50" max="5000" step="0.01" placeholder="Deposit amount (50–5,000 ETB)" style="width:100%;margin-top:10px;padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
   <input id="depositReference" placeholder="Payment Transaction ID / Reference" style="width:100%;margin-top:10px;padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
   <button id="submitDeposit" type="button" style="width:100%;margin-top:8px">Submit payment reference</button>
@@ -276,6 +277,7 @@ let playerToken=localStorage.getItem(PLAYER_TOKEN_KEY);
 if(!playerToken){const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);playerToken=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");localStorage.setItem(PLAYER_TOKEN_KEY,playerToken)}
 try{gameInput.value=localStorage.getItem("eliasBingoGameIdV1")||"";nameInput.value=localStorage.getItem("eliasBingoPlayerNameV1")||"";document.getElementById("resumePlayerBtn").hidden=!(localStorage.getItem("eliasBingoPlayerPhoneV1")&&localStorage.getItem(PLAYER_TOKEN_KEY)&&localStorage.getItem(PLAYER_ID_KEY));}catch(e){}
 function amountPlaceholderText(){return "50–5,000 ETB to the selected account."}
+function updateDepositProviderFields(){const select=document.getElementById("depositReceivingAccount"),phone=document.getElementById("depositSenderPhone"),ref=document.getElementById("depositReference");const account=(latestRoomState&&latestRoomState.availableReceivingAccounts||[]).find(a=>a.id===select.value);const provider=account&&account.provider;phone.hidden=provider!=="CBE Birr";phone.required=provider==="CBE Birr";ref.placeholder=provider==="Coopay E-Birr"?"Coopay receipt URL or case-sensitive receipt token (SMS Ref alone cannot be verified)":provider==="Kaafi E-Birr"?"Kaafi E-Birr reference or receipt URL":"Payment transaction ID / reference";}
 function renderDepositReceivingAccounts(){
  const select=document.getElementById("depositReceivingAccount");if(!select)return;
  const accounts=Array.isArray(latestRoomState&&latestRoomState.availableReceivingAccounts)?latestRoomState.availableReceivingAccounts:[];
@@ -284,6 +286,7 @@ function renderDepositReceivingAccounts(){
  select.disabled=false;
  accounts.forEach(account=>{const option=document.createElement("option");option.value=account.id;option.textContent=account.provider+" • "+account.label+" • "+account.accountNumber;select.appendChild(option);});
  if(accounts.some(a=>a.id===previous))select.value=previous;
+ updateDepositProviderFields();
 }
 function renderDepositPanel(){
  const panel=document.getElementById("depositPanel"),details=document.getElementById("depositDetails"),status=document.getElementById("depositStatus"),input=document.getElementById("depositReference"),button=document.getElementById("submitDeposit");
@@ -487,13 +490,15 @@ document.getElementById("purchaseCardsBtn").addEventListener("click",()=>{
  roomSocket.send(JSON.stringify({type:"PLAYER_PURCHASE_CARDS",playerId,cards:selectedCards}));
  setTimeout(()=>{document.getElementById("purchaseCardsBtn").disabled=false;},1500);
 });
+document.getElementById("depositReceivingAccount").addEventListener("change",updateDepositProviderFields);
 document.getElementById("submitDeposit").addEventListener("click",()=>{
  const amount=Number(document.getElementById("depositAmount").value),reference=document.getElementById("depositReference").value.trim();
  if(!roomSocket||roomSocket.readyState!==WebSocket.OPEN){alert("Connect to the game first.");return;}
  if(!Number.isFinite(amount)||amount<50||amount>5000){document.getElementById("depositStatus").textContent="Deposit amount must be between 50 and 5,000 ETB.";return;}
  if(reference.length<3){document.getElementById("depositStatus").textContent="Enter your payment transaction reference.";return;}
  const accountId=document.getElementById("depositReceivingAccount").value;if(!accountId){document.getElementById("depositStatus").textContent="Choose an active receiving account first.";return;}
- roomSocket.send(JSON.stringify({type:"DEPOSIT_REQUEST",playerId,amount,reference,accountId}));
+ const senderPhone=document.getElementById("depositSenderPhone").value.trim();const chosen=(latestRoomState&&latestRoomState.availableReceivingAccounts||[]).find(a=>a.id===accountId);if(chosen&&chosen.provider==="CBE Birr"&&!senderPhone){document.getElementById("depositStatus").textContent="Enter the sender phone number for CBE Birr verification.";return;}
+ roomSocket.send(JSON.stringify({type:"DEPOSIT_REQUEST",playerId,amount,reference,accountId,senderPhone}));
  document.getElementById("depositStatus").textContent="Sending payment reference…";
 });
 
