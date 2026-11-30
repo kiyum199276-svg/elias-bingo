@@ -217,7 +217,7 @@ export class BingoRoom {
       this.roomState = await this.ctx.storage.get("roomState");
       this.adminToken = await this.ctx.storage.get("adminToken") || null;
       if (!this.roomState) {
-        this.roomState = { gameId: null, status: "waiting", calledNumbers: [], pattern: "", patternName: "", patternMode: "auto", autoStartEnabled: false, autoStartStartedAt: 0, autoStartCompletedAt: 0, depositConfig: {enabled:false,amount:0,currency:"ETB",method:"Telebirr",account:""}, deposits: {}, players: {}, cards: {}, updatedAt: Date.now() };
+        this.roomState = { gameId: null, status: "waiting", calledNumbers: [], pattern: "", patternName: "", patternMode: "auto", autoStartEnabled: true, autoStartStartedAt: 0, autoStartCompletedAt: 0, depositConfig: {enabled:false,amount:0,currency:"ETB",method:"Telebirr",account:""}, deposits: {}, players: {}, cards: {}, updatedAt: Date.now() };
         await this.ctx.storage.put("roomState", this.roomState);
       }
       if (!this.roomState.players) this.roomState.players = {};
@@ -430,6 +430,7 @@ export class BingoRoom {
       let role = null;
       try { role = sender.deserializeAttachment()?.role; } catch {}
       if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
+      if(this.roomState.gameStarted&&this.roomState.gameStartedBy==="server"){sender.send(JSON.stringify({type:"ROOM_STATE",data:this.roomState}));return;}
       const nums = Array.isArray(data.calledNumbers) ? data.calledNumbers.map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 75).slice(-75) : [];
       const previousCalledNumbers = Array.isArray(this.roomState.calledNumbers) ? this.roomState.calledNumbers : [];
       const startingNextRound = previousCalledNumbers.length > 0 && nums.length === 0;
@@ -882,19 +883,14 @@ export class BingoRoom {
     this.roomState.autoStartReason=String(reason||"server");
     this.roomState.autoStartCompletedAt=now;
     this.roomState.autoStartStartedAt=0;
-    await this.ctx.storage.deleteAlarm();
     await this.saveState();
+    await this.ctx.storage.setAlarm(now+5000);
     this.broadcast({type:"ROOM_STATE",data:this.roomState});
     return true;
   }
   async markAutoStartFirstPlayerJoin() {
     const cardCount=this.getAutoStartWalletCardCount();
     if(this.roomState.gameStarted||Number(this.roomState.autoStartCompletedAt)||this.roomState.winnerRoundPending)return;
-    const round=Number(this.roomState.gameRound)||0;
-    const hasMultiCardPurchase=Object.values(this.roomState.players||{}).some(player=>
-      Array.isArray(player.cardPurchases)&&player.cardPurchases.some(p=>p&&p.paymentMethod==="wallet"&&Number(p.gameRound)===round&&Array.isArray(p.cards)&&p.cards.length>=2)
-    );
-    if(hasMultiCardPurchase){await this.startAutomaticGame("multi-card-purchase");return;}
     if(!this.roomState.autoStartEnabled||cardCount<=1){
       this.roomState.autoStartStartedAt=0;
       await this.ctx.storage.deleteAlarm();
@@ -902,11 +898,46 @@ export class BingoRoom {
     }
     if(!Number(this.roomState.autoStartStartedAt))this.roomState.autoStartStartedAt=Date.now();
     await this.ctx.storage.setAlarm(Number(this.roomState.autoStartStartedAt)+80000);
+    await this.saveState();
   }
   async saveState() { this.roomState.updatedAt = Date.now(); await this.ctx.storage.put("roomState", this.roomState); }
   broadcast(data) {
     const message = JSON.stringify(data);
     for (const socket of this.ctx.getWebSockets()) { try { socket.send(message); } catch {} }
+  }
+  async settleAutomaticWinnerCards() {
+    const round=Number(this.roomState.gameRound)||0;
+    const called=[...(this.roomState.calledNumbers||[])];
+    const pattern=String(this.roomState.pattern||"");
+    if(!called.length||!pattern||this.roomState.winnerRoundPending)return false;
+    if(!this.roomState.claims)this.roomState.claims={};
+    const existing=new Set(Object.values(this.roomState.claims).filter(c=>c&&Number(c.gameRound)===round).map(c=>String(c.playerId)+"|"+Number(c.cardNumber)));
+    for(const [playerId,player] of Object.entries(this.roomState.players||{})){
+      for(const rawCard of (Array.isArray(player.approvedCards)?player.approvedCards:[])){
+        const cardNumber=Number(rawCard),key=playerId+"|"+cardNumber,card=BINGO_CARD_DATA[String(cardNumber)];
+        if(existing.has(key)||!card||!verifyServerBingoCard(card,called,pattern))continue;
+        const claimId=crypto.randomUUID();
+        this.roomState.claims[claimId]={claimId,playerId,playerName:player.name||"Player",cardNumber,cardValues:card,calledNumbers:called,pattern,patternName:this.roomState.patternName||pattern,gameRound:round,status:"pending",serverVerified:true,serverVerdict:"winner",automatic:true,claimedAt:Date.now()};
+        existing.add(key);
+      }
+    }
+    const group=Object.values(this.roomState.claims).filter(c=>c&&c.status==="pending"&&Number(c.gameRound)===round&&String(c.pattern||"")===pattern&&JSON.stringify(c.calledNumbers||[])===JSON.stringify(called));
+    const winnerIds=[...new Set(group.map(c=>c.playerId))];
+    if(!winnerIds.length)return false;
+    const sales=Number(this.roomState.roundSalesTotal)||0,prizePool=sales*.8;
+    if(!Number.isFinite(prizePool)||prizePool<=0)return false;
+    for(const id of winnerIds)if(!this.roomState.players[id])return false;
+    const share=prizePool/winnerIds.length,depositOn=!!this.roomState.depositConfig?.enabled,settledAt=Date.now();
+    if(depositOn)for(const id of winnerIds)this.roomState.players[id].walletBalance=(Number(this.roomState.players[id].walletBalance)||0)+share;
+    for(const claim of group){claim.status="confirmed";claim.prizeAmount=share;claim.prizePool=prizePool;claim.winnerCount=winnerIds.length;claim.currency="ETB";claim.paymentMethod=depositOn?"wallet":"cash";claim.paidInCash=!depositOn;claim.paidAt=settledAt;claim.confirmedAt=settledAt;}
+    if(!Array.isArray(this.roomState.winnerHistory))this.roomState.winnerHistory=[];
+    this.roomState.winnerHistory.push({gameRound:round,pattern:this.roomState.patternName||pattern,calledNumbers:called,winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players[id]?.name||"Player"),salesTotal:sales,prizePool,sharePerWinner:share,paymentMethod:depositOn?"wallet":"cash",paidInCash:!depositOn,paidAt:settledAt,settledAt,automatic:true});
+    this.roomState.winnerDisplay={gameRound:round,winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players[id]?.name||"Player"),pattern:this.roomState.patternName||pattern,prizePool,sharePerWinner:share,currency:"ETB",confirmedAt:settledAt,expiresAt:settledAt+7000};
+    this.roomState.winnerRoundPending=true;
+    await this.saveState();
+    await this.ctx.storage.setAlarm(settledAt+7000);
+    this.broadcast({type:"ROOM_STATE",data:this.roomState});
+    return true;
   }
   async alarm() {
     await this.ready;
@@ -918,6 +949,18 @@ export class BingoRoom {
       this.roomState.winnerRoundPending=false;this.roomState.winnerDisplay=null;this.roomState.claims={};
       for(const player of Object.values(this.roomState.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;}
       await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});return;
+    }
+    if(this.roomState.gameStarted&&this.roomState.gameStartedBy==="server"){
+      const called=new Set((this.roomState.calledNumbers||[]).map(Number));
+      const remaining=Array.from({length:75},(_,i)=>i+1).filter(n=>!called.has(n));
+      if(!remaining.length){await this.ctx.storage.deleteAlarm();return;}
+      const next=remaining[Math.floor(Math.random()*remaining.length)];
+      this.roomState.calledNumbers=[...(this.roomState.calledNumbers||[]),next];
+      await this.saveState();
+      this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      if(await this.settleAutomaticWinnerCards())return;
+      await this.ctx.storage.setAlarm(Date.now()+5000);
+      return;
     }
     const startedAt=Number(this.roomState.autoStartStartedAt)||0;
     if(!startedAt||this.roomState.gameStarted||Number(this.roomState.autoStartCompletedAt)||!this.roomState.autoStartEnabled)return;
