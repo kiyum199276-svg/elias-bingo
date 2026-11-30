@@ -136,6 +136,33 @@ export default {
       }
       const auth=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
       if (!env.OWNER_SESSION_SECRET || !await verifyOwnerToken(auth,env.OWNER_SESSION_SECRET)) return ownerJson({error:"Owner login required."},401);
+      if (url.pathname === "/owner/receiving-accounts" && request.method === "GET") {
+        const id=env.OWNER_REGISTRY.idFromName("global");
+        const response=await env.OWNER_REGISTRY.get(id).fetch("https://registry/receiving-list");
+        return ownerJson(await response.json(),response.status);
+      }
+      if (url.pathname === "/owner/receiving-accounts" && request.method === "POST") {
+        let body={};try{body=await request.json()}catch{}
+        const provider=String(body.provider||"").trim(),label=String(body.label||"").trim().slice(0,60),accountNumber=String(body.accountNumber||"").trim().slice(0,80);
+        if(!["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"].includes(provider)||!label||!accountNumber)return ownerJson({error:"Choose a supported provider and enter an account label and account number."},400);
+        const id=crypto.randomUUID();
+        const registryId=env.OWNER_REGISTRY.idFromName("global");
+        const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/receiving-save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,provider,label,accountNumber,active:true,createdAt:Date.now(),updatedAt:Date.now()})});
+        return ownerJson(await response.json(),response.status);
+      }
+      if (url.pathname === "/owner/receiving-accounts/update" && request.method === "POST") {
+        let body={};try{body=await request.json()}catch{}
+        const id=String(body.id||""),action=String(body.action||"");
+        if(!id||!["enable","disable","remove","edit"].includes(action))return ownerJson({error:"Invalid receiving-account update."},400);
+        const payload={id,action,updatedAt:Date.now()};
+        if(action==="edit"){
+          payload.provider=String(body.provider||"").trim();payload.label=String(body.label||"").trim().slice(0,60);payload.accountNumber=String(body.accountNumber||"").trim().slice(0,80);
+          if(!["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"].includes(payload.provider)||!payload.label||!payload.accountNumber)return ownerJson({error:"Enter a valid provider, label, and account number."},400);
+        }
+        const registryId=env.OWNER_REGISTRY.idFromName("global");
+        const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/receiving-update",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+        return ownerJson(await response.json(),response.status);
+      }
       if (url.pathname === "/owner/player-password-reset" && request.method === "POST") {
         let body={};try{body=await request.json()}catch{}
         const gameId=String(body.gameId||"").trim(),phone=normalizePhone(body.phone),temporaryPassword=String(body.temporaryPassword||"");
@@ -975,10 +1002,36 @@ export class BingoRoom {
 }
 
 export class OwnerRegistry {
-  constructor(ctx,env) { this.ctx=ctx; this.env=env; this.ready=this.ctx.blockConcurrencyWhile(async()=>{this.games=await this.ctx.storage.get("games")||{};this.admins=await this.ctx.storage.get("admins")||{};this.adminFailures=await this.ctx.storage.get("adminFailures")||{};}); }
+  constructor(ctx,env) { this.ctx=ctx; this.env=env; this.ready=this.ctx.blockConcurrencyWhile(async()=>{this.games=await this.ctx.storage.get("games")||{};this.admins=await this.ctx.storage.get("admins")||{};this.adminFailures=await this.ctx.storage.get("adminFailures")||{};this.receivingAccounts=await this.ctx.storage.get("receivingAccounts")||{};}); }
   async fetch(request) {
     await this.ready;
     const url=new URL(request.url);
+    if(url.pathname==="/receiving-list" && request.method==="GET"){
+      const accounts=Object.values(this.receivingAccounts||{}).map(a=>({...a,accountNumber:String(a.accountNumber||"")}));
+      return new Response(JSON.stringify({accounts}),{headers:{"Content-Type":"application/json"}});
+    }
+    if(url.pathname==="/receiving-save" && request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const id=String(body.id||"");
+      if(!id||this.receivingAccounts[id])return new Response(JSON.stringify({error:"Receiving account already exists or has an invalid ID."}),{status:409,headers:{"Content-Type":"application/json"}});
+      this.receivingAccounts[id]={id,provider:String(body.provider),label:String(body.label),accountNumber:String(body.accountNumber),active:true,createdAt:Number(body.createdAt)||Date.now(),updatedAt:Number(body.updatedAt)||Date.now()};
+      await this.ctx.storage.put("receivingAccounts",this.receivingAccounts);
+      return new Response(JSON.stringify({ok:true,message:"Receiving account added."}),{headers:{"Content-Type":"application/json"}});
+    }
+    if(url.pathname==="/receiving-update" && request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const account=this.receivingAccounts[String(body.id||"")];
+      if(!account)return new Response(JSON.stringify({error:"Receiving account not found."}),{status:404,headers:{"Content-Type":"application/json"}});
+      if(body.action==="enable")account.active=true;
+      else if(body.action==="disable")account.active=false;
+      else if(body.action==="remove")delete this.receivingAccounts[account.id];
+      else if(body.action==="edit"){
+        account.provider=String(body.provider);account.label=String(body.label);account.accountNumber=String(body.accountNumber);
+      }else return new Response(JSON.stringify({error:"Invalid receiving-account action."}),{status:400});
+      if(this.receivingAccounts[account.id])account.updatedAt=Number(body.updatedAt)||Date.now();
+      await this.ctx.storage.put("receivingAccounts",this.receivingAccounts);
+      return new Response(JSON.stringify({ok:true,message:"Receiving account updated."}),{headers:{"Content-Type":"application/json"}});
+    }
     if(url.pathname==="/admin-list" && request.method==="GET"){
       const admins=Object.values(this.admins).map(a=>({phone:a.phone,gameId:a.gameId,active:!!a.active,createdAt:a.createdAt,updatedAt:a.updatedAt,lastLoginAt:a.lastLoginAt||0}));
       return new Response(JSON.stringify({admins}),{headers:{"Content-Type":"application/json"}});
