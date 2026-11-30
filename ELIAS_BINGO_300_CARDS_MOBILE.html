@@ -88,7 +88,8 @@ footer{text-align:center;color:#77879a;font-size:11px;padding:8px 12px 20px}
   <select id="depositReceivingAccount" style="width:100%;margin-top:6px;padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px"><option value="">Loading receiving accounts…</option></select>
   <input id="depositSenderPhone" type="tel" inputmode="tel" placeholder="Sender phone number (required for CBE Birr)" style="width:100%;margin-top:8px;padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
   <input id="depositAmount" type="number" min="50" max="5000" step="0.01" placeholder="Deposit amount (50–5,000 ETB)" style="width:100%;margin-top:10px;padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
-  <input id="depositReference" placeholder="Payment Transaction ID / Reference" style="width:100%;margin-top:10px;padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
+  <input id="depositReference" placeholder="Transaction reference or receipt URL" style="width:100%;margin-top:10px;padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
+  <div class="help">Kaafi E-Birr: paste the full receipt link from your payment SMS, not only the SMS Ref number.</div>
   <button id="submitDeposit" type="button" style="width:100%;margin-top:8px">Submit payment reference</button>
   <div id="depositStatus" class="help">Connect to see deposit requirements.</div>
 </section>
