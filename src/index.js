@@ -120,26 +120,48 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/webhooks/verify-et" && request.method === "POST") {
-      const rawBody = await request.text();
-      if (!await verifyEtWebhookRequest(request,rawBody,env.VERIFY_ET_WEBHOOK_SECRET)) return new Response("Invalid webhook signature",{status:401});
-      if (request.headers.get("X-Webhook-Test") === "true") return new Response(null,{status:204});
-      let event={};try{event=JSON.parse(rawBody)}catch{return new Response("Invalid JSON",{status:400});}
-      if (event.event !== "verification.completed" || !event.requestId) return new Response(null,{status:204});
-      const registryId=env.OWNER_REGISTRY.idFromName("global");
-      const lookup=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/verify-map-get?requestId="+encodeURIComponent(String(event.requestId)));
-      let mapping=await lookup.json().catch(()=>null);
-      if (!lookup.ok || !mapping?.gameId || !mapping?.depositId) {
-        const recovered=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/verify-map-recover?requestId="+encodeURIComponent(String(event.requestId)));
-        mapping=await recovered.json().catch(()=>null);
-        if (!recovered.ok || !mapping?.gameId || !mapping?.depositId) return new Response("Webhook mapping missing; recovery searched registered game rooms for requestId "+String(event.requestId),{status:503});
+      const startedAt=Date.now();
+      let stage="read_body",requestId="";
+      try {
+        const rawBody = await request.text();
+        stage="signature";
+        if (!await verifyEtWebhookRequest(request,rawBody,env.VERIFY_ET_WEBHOOK_SECRET)) {
+          console.warn("verify-et webhook rejected",JSON.stringify({stage,elapsedMs:Date.now()-startedAt}));
+          return new Response("Invalid webhook signature",{status:401});
+        }
+        if (request.headers.get("X-Webhook-Test") === "true") return new Response(null,{status:204});
+        stage="parse_event";
+        let event={};try{event=JSON.parse(rawBody)}catch{return new Response("Invalid JSON",{status:400});}
+        if (event.event !== "verification.completed" || !event.requestId) return new Response(null,{status:204});
+        requestId=String(event.requestId);
+        stage="registry_lookup";
+        const registryId=env.OWNER_REGISTRY.idFromName("global");
+        const registry=env.OWNER_REGISTRY.get(registryId);
+        const lookup=await registry.fetch("https://registry/verify-map-get?requestId="+encodeURIComponent(requestId));
+        let mapping=await lookup.json().catch(()=>null);
+        if (!lookup.ok || !mapping?.gameId || !mapping?.depositId) {
+          stage="registry_recovery";
+          const recovered=await registry.fetch("https://registry/verify-map-recover?requestId="+encodeURIComponent(requestId));
+          mapping=await recovered.json().catch(()=>null);
+          if (!recovered.ok || !mapping?.gameId || !mapping?.depositId) {
+            console.error("verify-et webhook mapping missing",JSON.stringify({stage,requestId,lookupStatus:lookup.status,recoveryStatus:recovered.status,elapsedMs:Date.now()-startedAt}));
+            return new Response("Webhook mapping missing; recovery searched registered game rooms for requestId "+requestId,{status:503});
+          }
+        }
+        stage="room_process";
+        const roomId=env.BINGO_ROOMS.idFromName(String(mapping.gameId));
+        const delivered=await env.BINGO_ROOMS.get(roomId).fetch("https://room/verify-et-completed",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId,eventId:String(event.id||""),depositId:String(mapping.depositId)})});
+        if (!delivered.ok) {
+          const detail=(await delivered.text().catch(()=>"")).slice(0,300);
+          console.error("verify-et webhook room rejected",JSON.stringify({stage,requestId,gameId:String(mapping.gameId),httpStatus:delivered.status,detail,elapsedMs:Date.now()-startedAt}));
+          return new Response("Deposit processor HTTP "+delivered.status+": "+detail,{status:503});
+        }
+        console.log("verify-et webhook completed",JSON.stringify({stage,requestId,gameId:String(mapping.gameId),roomStatus:delivered.status,elapsedMs:Date.now()-startedAt}));
+        return new Response(null,{status:204});
+      } catch(error) {
+        console.error("verify-et webhook exception",JSON.stringify({stage,requestId,elapsedMs:Date.now()-startedAt,error:String(error?.stack||error)}));
+        return new Response("Webhook processing failed at "+stage,{status:503});
       }
-      const roomId=env.BINGO_ROOMS.idFromName(String(mapping.gameId));
-      const delivered=await env.BINGO_ROOMS.get(roomId).fetch("https://room/verify-et-completed",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId:String(event.requestId),eventId:String(event.id||""),depositId:String(mapping.depositId)})});
-      if (!delivered.ok) {
-        const detail=(await delivered.text().catch(()=>"")).slice(0,300);
-        return new Response("Deposit processor HTTP "+delivered.status+": "+detail,{status:503});
-      }
-      return new Response(null,{status:204});
     }
     if (url.pathname.startsWith("/owner/") || url.pathname === "/admin/login" || request.method === "OPTIONS") {
       if (request.method === "OPTIONS") return ownerJson({},204);
