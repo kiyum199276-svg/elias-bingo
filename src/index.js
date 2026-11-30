@@ -361,7 +361,7 @@ export class BingoRoom {
       const returnedReference=String(item?.referenceNumber||item?.receiptNumber||item?.transactionNumber||"").trim();
       const referenceKey=value=>{const raw=String(value||"").trim().toUpperCase();try{const url=new URL(raw);return decodeURIComponent(url.pathname.split("/").filter(Boolean).pop()||raw).toUpperCase();}catch{return raw;}};
       const referenceMatches=!returnedReference||referenceKey(returnedReference)===referenceKey(normalizedReference);
-      const verified=!!(item&&processingStatus==="completed"&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)>=Number(deposit.amount)&&String(item.currency||"").toUpperCase()==="ETB"&&confirmedBefore===false);
+      const verified=!!(item&&processingStatus==="completed"&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)===Number(deposit.amount)&&String(item.currency||"").toUpperCase()==="ETB"&&confirmedBefore===false);
       if(verified&&referenceMatches){
         const used=Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==depositId&&d.status==="approved"&&String(d.verifiedTransactionReference||d.reference||"").toUpperCase()===(returnedReference||deposit.reference).toUpperCase());
         if(used){deposit.status="rejected";deposit.verificationStatus="duplicate";deposit.verificationMessage="This verified transaction was already credited.";}
@@ -374,7 +374,7 @@ export class BingoRoom {
         }
       }else{
         deposit.verificationStatus="manual_review";
-        deposit.verificationMessage=!item?"Signed webhook did not include full transaction details.":processingStatus!=="completed"?"Verification result is not completed.":!match?.matched||match?.ambiguous?"Receiving account could not be matched with certainty.":Number(item.amount)<Number(deposit.amount)?"Verified amount does not match the requested amount.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":confirmedBefore!==false?"Transaction is not confirmed as a first-time confirmation.":!referenceMatches?"Returned reference does not match the submitted reference.":"Verification did not satisfy all automatic-credit checks.";
+        deposit.verificationMessage=!item?"Signed webhook did not include full transaction details.":processingStatus!=="completed"?"Verification result is not completed.":!match?.matched||match?.ambiguous?"Receiving account could not be matched with certainty.":Number(item.amount)!==Number(deposit.amount)?"Verified amount does not match the requested amount.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":confirmedBefore!==false?"Transaction is not confirmed as a first-time confirmation.":!referenceMatches?"Returned reference does not match the submitted reference.":"Verification did not satisfy all automatic-credit checks.";
       }
       deposit.webhookProcessedAt=Date.now();
       await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
@@ -714,7 +714,7 @@ export class BingoRoom {
           }else if(response.ok){
             const item=Array.isArray(result.data)?result.data[0]:result.data;
             const match=item?.settlementAccountMatch,confirmedBefore=item?.confirmationHistory?.confirmedBefore;
-            const verified=!!(item&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)>=amount&&String(item.currency||"").toUpperCase()==="ETB"&&confirmedBefore===false);
+            const verified=!!(item&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)===amount&&String(item.currency||"").toUpperCase()==="ETB"&&confirmedBefore===false);
             const returnedReference=String(item?.referenceNumber||item?.receiptNumber||item?.transactionNumber||"").trim();
             const referenceKey=value=>{const raw=String(value||"").trim().toUpperCase();try{const parsed=new URL(raw);return decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop()||raw).toUpperCase();}catch{return raw;}};
             const referenceMatches=!returnedReference||referenceKey(returnedReference)===referenceKey(normalizedReference);
@@ -726,7 +726,7 @@ export class BingoRoom {
               }else{deposit.verificationStatus="duplicate";deposit.verificationMessage="This verified transaction was already credited.";deposit.status="rejected";}
             }else{
               deposit.verificationStatus="manual_review";
-              deposit.verificationMessage=!item?"Verify.et returned no completed transaction result.":!match?.matched||match?.ambiguous?"Receiving account could not be matched with certainty.":Number(item.amount)<amount?"Verified amount does not match the requested amount.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":confirmedBefore!==false?"Transaction is not confirmed as a first-time confirmation.":!referenceMatches?"Returned reference does not match the submitted reference.":"Verification did not satisfy all automatic-credit checks.";
+              deposit.verificationMessage=!item?"Verify.et returned no completed transaction result.":!match?.matched||match?.ambiguous?"Receiving account could not be matched with certainty.":Number(item.amount)!==amount?"Verified amount does not match the requested amount.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":confirmedBefore!==false?"Transaction is not confirmed as a first-time confirmation.":!referenceMatches?"Returned reference does not match the submitted reference.":"Verification did not satisfy all automatic-credit checks.";
             }
           }else{
             const errorCode=String(result.error?.code||result.code||"").toLowerCase();
