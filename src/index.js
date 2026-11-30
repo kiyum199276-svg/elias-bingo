@@ -453,11 +453,14 @@ export class BingoRoom {
         this.roomState.claims = {};
       }
       if (!Number.isFinite(Number(this.roomState.gameRound))) this.roomState.gameRound = 0;
+      const canUpdatePattern = !this.roomState.gameStarted || startingNextRound;
       this.roomState.calledNumbers = [...new Set(nums)];
       if(nums.length){this.roomState.gameStarted=true;this.roomState.gameStartedAt=this.roomState.gameStartedAt||Date.now();}
-      this.roomState.pattern = typeof data.pattern === "string" ? data.pattern.slice(0, 32) : "";
-      this.roomState.patternMode = data.patternMode === "manual" ? "manual" : "auto";
-      this.roomState.patternName = typeof data.patternName === "string" ? data.patternName.slice(0, 80) : "";
+      if(canUpdatePattern){
+        this.roomState.pattern = typeof data.pattern === "string" ? data.pattern.slice(0, 32) : "";
+        this.roomState.patternMode = data.patternMode === "manual" ? "manual" : "auto";
+        this.roomState.patternName = typeof data.patternName === "string" ? data.patternName.slice(0, 80) : "";
+      }
       await this.saveState();
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
       return;
