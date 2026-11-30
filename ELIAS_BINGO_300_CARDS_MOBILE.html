@@ -298,7 +298,9 @@ function updatePlayerAutoStartCountdown(room=playerAutoStartRoom){
  const banner=document.getElementById("playerAutoStartCountdown");
  if(!banner)return;
  playerAutoStartRoom=room;
- if(!room||room.autoStartEnabled!==true||Number(room.autoStartCompletedAt)>0){banner.hidden=true;return;}
+ if(!room){banner.hidden=true;return;}
+ if(room.gameStarted===true||Number(room.autoStartCompletedAt)>0){banner.hidden=false;banner.textContent="🎱 GAME STARTED • New card purchases are closed.";return;}
+ if(room.autoStartEnabled!==true){banner.hidden=true;return;}
  const round=Number(room.gameRound)||0;
  const count=Object.values(room.players||{}).reduce((total,player)=>total+(Array.isArray(player.cardPurchases)?player.cardPurchases.reduce((n,p)=>n+(p&&p.paymentMethod==="wallet"&&Number(p.gameRound)===round&&Array.isArray(p.cards)?p.cards.length:0),0):0),0);
  if(count<=1){banner.hidden=false;banner.textContent="AUTO GAME START • Waiting for more than 1 wallet-purchased card ("+count+" card"+(count===1?"":"s")+" purchased).";return;}
