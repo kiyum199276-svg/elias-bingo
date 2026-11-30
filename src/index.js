@@ -128,10 +128,13 @@ export default {
       const registryId=env.OWNER_REGISTRY.idFromName("global");
       const lookup=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/verify-map-get?requestId="+encodeURIComponent(String(event.requestId)));
       const mapping=await lookup.json().catch(()=>null);
-      if (!lookup.ok || !mapping?.gameId || !mapping?.depositId) return new Response("Verification request mapping is not ready",{status:503});
+      if (!lookup.ok || !mapping?.gameId || !mapping?.depositId) return new Response("Webhook mapping missing for requestId "+String(event.requestId),{status:503});
       const roomId=env.BINGO_ROOMS.idFromName(String(mapping.gameId));
       const delivered=await env.BINGO_ROOMS.get(roomId).fetch("https://room/verify-et-completed",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId:String(event.requestId),eventId:String(event.id||""),depositId:String(mapping.depositId)})});
-      if (!delivered.ok) return new Response("Could not process verification result",{status:503});
+      if (!delivered.ok) {
+        const detail=(await delivered.text().catch(()=>"")).slice(0,300);
+        return new Response("Deposit processor HTTP "+delivered.status+": "+detail,{status:503});
+      }
       return new Response(null,{status:204});
     }
     if (url.pathname.startsWith("/owner/") || url.pathname === "/admin/login" || request.method === "OPTIONS") {
@@ -316,7 +319,10 @@ export class BingoRoom {
         response=await fetch("https://verify.et/api/verify/"+encodeURIComponent(requestId),{headers:{"x-api-key":this.env.VERIFY_ET_API_KEY}});
         result=await response.json();
       }catch{return new Response("Could not retrieve canonical verification result",{status:503});}
-      if(!response.ok)return new Response("Verify.et status lookup failed",{status:503});
+      if(!response.ok){
+        const detail=String(result?.message||result?.error?.message||result?.error?.code||"").slice(0,180);
+        return new Response("Verify.et status lookup HTTP "+response.status+(detail?": "+detail:""),{status:503});
+      }
       const item=result?.data&& !Array.isArray(result.data)?result.data:(Array.isArray(result?.data)?result.data[0]:null);
       const match=item?.settlementAccountMatch,confirmedBefore=item?.confirmationHistory?.confirmedBefore;
       const normalizedReference=String(deposit.reference||"").trim().toUpperCase();
