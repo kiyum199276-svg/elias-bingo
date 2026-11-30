@@ -356,7 +356,7 @@ function connectToGame(options={}){
       if(!message.mustChangePassword)showPlayerWindow("window2");
       if(message.mustChangePassword){document.getElementById("passwordChangePanel").scrollIntoView({behavior:"smooth",block:"center"});}
     }
-    if(message.type==="BINGO_CLAIM_RECEIVED"){connectionStatus.textContent="BINGO claim received for card "+message.cardNumber+". Wait for Admin confirmation.";}
+    if(message.type==="BINGO_CLAIM_RECEIVED"){connectionStatus.textContent=message.serverVerified?(message.verified?"Server verified your BINGO claim for card "+message.cardNumber+". Wait for prize confirmation.":"Server rejected the claim for card "+message.cardNumber+": "+(message.reason||"The card does not meet the winning pattern.")):"BINGO claim received for card "+message.cardNumber+". Wait for Admin confirmation.";}
     if(message.type==="PLAYER_PASSWORD_CHANGED"){
       document.getElementById("passwordChangePanel").hidden=true;
       document.getElementById("newPlayerPasswordInput").value="";
