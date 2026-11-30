@@ -301,6 +301,7 @@ export class BingoRoom {
     const pair = new WebSocketPair();
     const client = pair[0], server = pair[1];
     this.ctx.acceptWebSocket(server);
+    await this.refreshReceivingAccounts();
     server.send(JSON.stringify({ type: "ROOM_STATE", data: this.roomState }));
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -318,6 +319,7 @@ export class BingoRoom {
       if(!check.ok||!state.active||Number(state.authVersion)!==Number(currentAdmin.authVersion)){sender.send(JSON.stringify({type:"ERROR",message:"This Admin account is disabled or its password was reset. Sign in again."}));return;}
     }
     if (data.type === "GET_STATE") {
+      await this.refreshReceivingAccounts();
       sender.send(JSON.stringify({ type: "ROOM_STATE", data: this.roomState })); return;
     }
     if (data.type === "PING") { sender.send(JSON.stringify({ type: "PONG" })); return; }
@@ -540,22 +542,62 @@ export class BingoRoom {
     if (data.type === "DEPOSIT_REQUEST") {
       let identity = null; try { identity = sender.deserializeAttachment(); } catch {}
       if (identity?.role !== "player" || !identity.playerId) { sender.send(JSON.stringify({type:"ERROR",message:"Reconnect to the game before submitting a deposit"})); return; }
-      const playerId = identity.playerId;
-      const player = this.roomState.players[playerId];
+      const playerId = identity.playerId, player = this.roomState.players[playerId];
       const config = this.roomState.depositConfig || {enabled:false};
       const reference = String(data.reference || "").trim().slice(0, 100);
-      const amount = Number(data.amount);
+      const amount = Number(data.amount), accountId=String(data.accountId||"").trim();
       if (!player || !config.enabled) { sender.send(JSON.stringify({type:"ERROR",message:"Deposit is not enabled or player is not connected"})); return; }
       if (!Number.isFinite(amount) || amount < 50 || amount > 5000) { sender.send(JSON.stringify({type:"ERROR",message:"Deposit amount must be between 50 and 5,000 ETB."})); return; }
       if (reference.length < 3) { sender.send(JSON.stringify({type:"ERROR",message:"Enter a valid payment reference"})); return; }
+      await this.refreshReceivingAccounts();
+      const receivingAccount=(this.roomState.availableReceivingAccounts||[]).find(x=>x.id===accountId);
+      if(!receivingAccount){sender.send(JSON.stringify({type:"ERROR",message:"Choose an active receiving account registered by the Owner."}));return;}
       const normalizedReference = reference.toUpperCase();
       const duplicate = Object.values(this.roomState.deposits || {}).some(d => d && String(d.reference || "").trim().toUpperCase() === normalizedReference);
       if (duplicate) { sender.send(JSON.stringify({type:"ERROR",message:"This reference number has already been used. Please enter a different payment reference."})); return; }
-      const id = crypto.randomUUID();
-      this.roomState.deposits[id] = {id,playerId,playerName:player.name,reference,amount,currency:"ETB",method:config.method,status:"pending",createdAt:Date.now()};
+      const id = crypto.randomUUID(),createdAt=Date.now();
+      const deposit={id,playerId,playerName:player.name,reference,amount,currency:"ETB",method:receivingAccount.provider,receivingAccountId:receivingAccount.id,receivingAccount:{id:receivingAccount.id,provider:receivingAccount.provider,label:receivingAccount.label,accountNumber:receivingAccount.accountNumber},status:"pending",verificationStatus:"not_checked",createdAt};
+      this.roomState.deposits[id]=deposit;
+      await this.saveState();
+      sender.send(JSON.stringify({type:"DEPOSIT_VERIFICATION_STARTED",depositId:id,message:"Payment details received. Verifying transaction…"}));
+      if(!this.env.VERIFY_ET_API_KEY){
+        deposit.verificationStatus="manual_review";
+        deposit.verificationMessage="Verify.et API key is not configured. Manual review is required.";
+      }else{
+        try{
+          const verifyBody={bank:receivingAccount.provider,reference,referenceNumber:reference,transactionNumber:reference,receiptNumber:reference,settlementAccount:receivingAccount.accountNumber,waitMs:5000};
+          const response=await fetch("https://verify.et/api/verify",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":this.env.VERIFY_ET_API_KEY},body:JSON.stringify(verifyBody)});
+          const result=await response.json().catch(()=>({}));
+          deposit.verifyRequestId=String(result.requestId||result.data?.[0]?.requestId||"");
+          if(response.status===202||result.status==="queued"||result.processingStatus==="queued"){
+            deposit.verificationStatus="queued";
+            deposit.verificationMessage="Verification is queued. Wallet credit is waiting for complete receiver-match evidence.";
+          }else if(response.ok){
+            const item=Array.isArray(result.data)?result.data[0]:result.data;
+            const match=item?.settlementAccountMatch,confirmedBefore=item?.confirmationHistory?.confirmedBefore;
+            const verified=!!(item&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&Number(item.amount)===amount&&String(item.currency||"").toUpperCase()==="ETB"&&confirmedBefore===false);
+            const returnedReference=String(item?.referenceNumber||item?.receiptNumber||"").trim();
+            const referenceMatches=!returnedReference||returnedReference.toUpperCase()===normalizedReference;
+            if(verified&&referenceMatches){
+              const usedTransaction=Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==id&&d.status==="approved"&&String(d.verifiedTransactionReference||d.reference||"").toUpperCase()===(returnedReference||reference).toUpperCase());
+              if(!usedTransaction){
+                deposit.status="approved";deposit.verificationStatus="verified";deposit.verifiedAt=Date.now();deposit.verifiedTransactionReference=returnedReference||reference;deposit.verifyResult={bank:item.bank||receivingAccount.provider,amount:Number(item.amount),currency:item.currency,receiverAccount:item.receiverAccount||"",settlementAccountMatch:match};
+                player.depositApproved=true;player.walletBalance=(Number(player.walletBalance)||0)+amount;deposit.creditedToWallet=true;deposit.creditedAt=Date.now();
+              }else{deposit.verificationStatus="duplicate";deposit.verificationMessage="This verified transaction was already credited.";deposit.status="rejected";}
+            }else{
+              deposit.verificationStatus="manual_review";
+              deposit.verificationMessage=!item?"Verify.et returned no completed transaction result.":!match?.matched||match?.ambiguous?"Receiving account could not be matched with certainty.":Number(item.amount)!==amount?"Verified amount does not match the requested amount.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":confirmedBefore!==false?"Transaction is not confirmed as a first-time confirmation.":!referenceMatches?"Returned reference does not match the submitted reference.":"Verification did not satisfy all automatic-credit checks.";
+            }
+          }else{
+            deposit.verificationStatus="failed";deposit.verificationMessage=String(result.error||result.message||"Verify.et could not verify this transaction.").slice(0,240);
+          }
+        }catch(error){
+          deposit.verificationStatus="manual_review";deposit.verificationMessage="Verification service could not be reached. Manual review is required.";
+        }
+      }
       await this.saveState();
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
-      sender.send(JSON.stringify({type:"DEPOSIT_REQUEST_RECEIVED",depositId:id}));
+      sender.send(JSON.stringify({type:"DEPOSIT_REQUEST_RECEIVED",depositId:id,status:deposit.status,verificationStatus:deposit.verificationStatus,message:deposit.verificationMessage||""}));
       return;
     }
     if (data.type === "ADMIN_REVIEW_DEPOSIT") {
@@ -927,6 +969,14 @@ export class BingoRoom {
     if(!Number(this.roomState.autoStartStartedAt))this.roomState.autoStartStartedAt=Date.now();
     await this.ctx.storage.setAlarm(Number(this.roomState.autoStartStartedAt)+80000);
     await this.saveState();
+  }
+  async refreshReceivingAccounts() {
+    try{
+      const id=this.env.OWNER_REGISTRY.idFromName("global");
+      const response=await this.env.OWNER_REGISTRY.get(id).fetch("https://registry/receiving-list");
+      const data=await response.json();
+      this.roomState.availableReceivingAccounts=Array.isArray(data.accounts)?data.accounts.filter(a=>a&&a.active).map(a=>({id:String(a.id),provider:String(a.provider),label:String(a.label),accountNumber:String(a.accountNumber)})):[];
+    }catch{this.roomState.availableReceivingAccounts=[];}
   }
   async saveState() { this.roomState.updatedAt = Date.now(); await this.ctx.storage.put("roomState", this.roomState); }
   broadcast(data) {
