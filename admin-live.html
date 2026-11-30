@@ -150,7 +150,7 @@ function processAutoStartRoom(room){
  if(toggle&&d.activeElement!==toggle)toggle.checked=enabled;
  const round=String(Number(room.gameRound)||0);
  if(round!==autoStartRoundKey){stopAutoStartCountdown();autoStartRoundKey=round;autoStartStartAtSeen=0;autoStartTriggered=false;}
- if(!enabled){stopAutoStartCountdown();autoStartStartAtSeen=0;autoStartTriggered=false;setAutoStartStatus("OFF • Admin starts the game manually.");return;}
+ 
  if(Number(room.autoStartCompletedAt)>0){stopAutoStartCountdown();autoStartTriggered=true;setAutoStartStatus("Automatic start has already been completed for this round.");return;}
  const roundNumber=Number(room.gameRound)||0,cardCount=Object.values(room.players||{}).reduce((total,p)=>total+(Array.isArray(p.cardPurchases)?p.cardPurchases.reduce((n,x)=>n+(x&&x.paymentMethod==="wallet"&&Number(x.gameRound)===roundNumber&&Array.isArray(x.cards)?x.cards.length:0),0):0),0),win=d&&d.defaultView;let alreadyStarted=false;
  try{alreadyStarted=!!(win&&win.eval("!!s.gameStarted"));}catch{}
@@ -158,7 +158,7 @@ function processAutoStartRoom(room){
  if(cardCount<=1){stopAutoStartCountdown();autoStartStartAtSeen=0;setAutoStartStatus("ON • Waiting for 2 wallet-purchased cards ("+cardCount+" purchased).");return;}
  if(autoStartTriggered)return;
  const hasMultiCardPurchase=Object.values(room.players||{}).some(p=>Array.isArray(p.cardPurchases)&&p.cardPurchases.some(x=>x&&x.paymentMethod==="wallet"&&Number(x.gameRound)===roundNumber&&Array.isArray(x.cards)&&x.cards.length>=2));
- if(hasMultiCardPurchase){setAutoStartStatus("ON • 2 or more cards bought together. Starting game now.");launchAutoGame();return;}
+ if(hasMultiCardPurchase){setAutoStartStatus("2 or more cards bought together. Starting game now.");launchAutoGame();return;}if(!enabled){stopAutoStartCountdown();autoStartStartAtSeen=0;autoStartTriggered=false;setAutoStartStatus("OFF • Admin starts manually unless a player buys 2+ cards together.");return;}
  const startedAt=Number(room.autoStartStartedAt)||autoStartStartAtSeen||Date.now();
  if(!autoStartDeadline||autoStartStartAtSeen!==startedAt){stopAutoStartCountdown();autoStartStartAtSeen=startedAt;autoStartDeadline=startedAt+80000;}
  const update=()=>{const remaining=Math.max(0,Math.ceil((autoStartDeadline-Date.now())/1000));setAutoStartStatus("ON • Game starts automatically in "+remaining+" seconds.");if(remaining<=0)launchAutoGame();};
