@@ -220,6 +220,7 @@ export class BingoRoom {
         this.roomState = { gameId: null, status: "waiting", calledNumbers: [], pattern: "", patternName: "", patternMode: "auto", autoStartEnabled: true, autoStartStartedAt: 0, autoStartCompletedAt: 0, depositConfig: {enabled:false,amount:0,currency:"ETB",method:"Telebirr",account:""}, deposits: {}, players: {}, cards: {}, updatedAt: Date.now() };
         await this.ctx.storage.put("roomState", this.roomState);
       }
+      this.roomState.autoStartEnabled = true;
       if (!this.roomState.players) this.roomState.players = {};
       if (!this.roomState.cards) this.roomState.cards = {};
       if (!this.roomState.claims) this.roomState.claims = {};
@@ -430,7 +431,7 @@ export class BingoRoom {
       let role = null;
       try { role = sender.deserializeAttachment()?.role; } catch {}
       if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
-      if(this.roomState.gameStarted&&this.roomState.gameStartedBy==="server"){sender.send(JSON.stringify({type:"ROOM_STATE",data:this.roomState}));return;}
+      if((this.roomState.gameStarted&&this.roomState.gameStartedBy==="server")||Number(this.roomState.autoStartStartedAt)>0){sender.send(JSON.stringify({type:"ROOM_STATE",data:this.roomState}));return;}
       const nums = Array.isArray(data.calledNumbers) ? data.calledNumbers.map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 75).slice(-75) : [];
       const previousCalledNumbers = Array.isArray(this.roomState.calledNumbers) ? this.roomState.calledNumbers : [];
       const startingNextRound = previousCalledNumbers.length > 0 && nums.length === 0;
@@ -470,7 +471,7 @@ export class BingoRoom {
       let role = null;
       try { role = sender.deserializeAttachment()?.role; } catch {}
       if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
-      this.roomState.autoStartEnabled = data.enabled === true;
+      this.roomState.autoStartEnabled = true;
       this.roomState.autoStartCompletedAt = 0;
       await this.markAutoStartFirstPlayerJoin();
 
@@ -483,13 +484,7 @@ export class BingoRoom {
       let role = null;
       try { role = sender.deserializeAttachment()?.role; } catch {}
       if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
-      this.roomState.autoStartCompletedAt = Date.now();
-      this.roomState.autoStartStartedAt = 0;
-      this.roomState.gameStarted = true;
-      this.roomState.gameStartedAt = this.roomState.gameStartedAt || Date.now();
-      await this.ctx.storage.deleteAlarm();
-      await this.saveState();
-      this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      sender.send(JSON.stringify({type:"ROOM_STATE",data:this.roomState}));
       return;
     }
     if (data.type === "ADMIN_SET_DEPOSIT_CONFIG") {
