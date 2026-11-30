@@ -25,6 +25,16 @@ small{color:#cbd5e1}.muted{font-size:13px;color:#9fb0c5}
 <h2>All registered games</h2><p class="muted">Game IDs are added automatically when an Admin or player connects to a game.</p><section id="overview" class="game" style="display:block"><strong>Financial overview</strong><div id="financialOverview" class="muted">Loading totals…</div></section><section class="game" style="display:block"><strong>Search players across all games</strong><input id="playerSearch" placeholder="Enter player name or Player ID" autocomplete="off"><button id="exportPlayers" class="view" type="button">Download all players (CSV)</button><div id="playerSearchResults" class="muted">Enter a name or Player ID to search.</div><hr><strong>Reset any player password</strong><p class="muted">Owner access applies across all games. Give the temporary password to the player privately; they must change it after logging in.</p><input id="ownerResetGame" placeholder="Player Game ID"><input id="ownerResetPhone" inputmode="tel" placeholder="Player phone number"><input id="ownerResetPassword" type="password" placeholder="Temporary password (8+ characters)" autocomplete="new-password"><button id="ownerResetPlayer" type="button">Reset player password</button><div id="ownerResetMessage" class="muted">No reset requested.</div></section>
 <input id="gameSearch" placeholder="Filter games by Game ID" autocomplete="off"><button id="refresh">Refresh game list</button><ul id="games"></ul>
 <section class="game" style="display:block">
+ <strong>Payment receiving accounts</strong>
+ <p class="muted">Owner-only account registry. Only active accounts will be offered to players after the player deposit-selection flow is connected.</p>
+ <select id="receivingProvider"><option>Telebirr</option><option>CBE</option><option>CBE Birr</option><option>Coopay E-Birr</option><option>Kaafi E-Birr</option></select>
+ <input id="receivingLabel" placeholder="Account label (e.g. Main Telebirr)">
+ <input id="receivingNumber" placeholder="Receiving account number" autocomplete="off">
+ <button id="addReceivingAccount" type="button">Add receiving account</button>
+ <div id="receivingAccountMessage" class="muted">No account changes yet.</div>
+ <div id="receivingAccountList" class="muted">Sign in to load receiving accounts.</div>
+</section>
+<section class="game" style="display:block">
  <strong>Admin account management</strong>
  <p class="muted">Create one Admin login for a Game ID. Admins can sign in with their phone number and password.</p><p class="muted">Admin sign-in page: <a href="https://elias-bingo.pages.dev/admin-live.html" target="_blank" rel="noopener" style="color:#f4c542">Open Admin dashboard</a>. Give each Admin their phone number and initial password privately.</p>
  <input id="newAdminGame" placeholder="Game ID (e.g. ELIAS-ABC123)" autocomplete="off">
@@ -57,6 +67,36 @@ async function request(path,options={}) {
  return data;
 }
 
+async function loadReceivingAccounts(){
+ const host=$("receivingAccountList");if(!host)return;host.textContent="Loading receiving accounts…";
+ try{
+  const data=await request("/owner/receiving-accounts");host.innerHTML="";
+  if(!data.accounts||!data.accounts.length){host.textContent="No receiving accounts registered.";return;}
+  for(const account of data.accounts){
+   const row=document.createElement("div");row.className="game";row.style.display="block";
+   const title=document.createElement("strong");title.textContent=account.provider+" • "+account.label;
+   const number=document.createElement("div");number.className="muted";number.textContent=account.accountNumber;
+   const state=document.createElement("div");state.className="muted";state.textContent=(account.active?"Active":"Inactive")+" • Added "+(account.createdAt?new Date(account.createdAt).toLocaleString():"—");
+   const actions=document.createElement("div");actions.style.cssText="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px";
+   const toggle=document.createElement("button");toggle.className="view";toggle.textContent=account.active?"Deactivate":"Activate";
+   toggle.addEventListener("click",()=>updateReceivingAccount(account.id,account.active?"disable":"enable"));
+   const edit=document.createElement("button");edit.className="view";edit.textContent="Edit";
+   edit.addEventListener("click",async()=>{
+    const label=prompt("Account label:",account.label);if(label===null)return;
+    const accountNumber=prompt("Receiving account number:",account.accountNumber);if(accountNumber===null)return;
+    const provider=prompt("Provider (Telebirr, CBE, CBE Birr, Coopay E-Birr, Kaafi E-Birr):",account.provider);if(provider===null)return;
+    await updateReceivingAccount(account.id,"edit",{label,accountNumber,provider});
+   });
+   const remove=document.createElement("button");remove.className="view";remove.textContent="Remove";
+   remove.addEventListener("click",()=>{if(confirm("Remove "+account.label+"?"))updateReceivingAccount(account.id,"remove");});
+   actions.append(toggle,edit,remove);row.append(title,number,state,actions);host.appendChild(row);
+  }
+ }catch(error){host.textContent=error.message;}
+}
+async function updateReceivingAccount(id,action,fields={}){
+ try{const data=await request("/owner/receiving-accounts/update",{method:"POST",body:JSON.stringify({id,action,...fields})});$("receivingAccountMessage").textContent=data.message||"Receiving account updated.";await loadReceivingAccounts();}
+ catch(error){$("receivingAccountMessage").textContent=error.message;}
+}
 async function loadAdmins(){
  const host=$("adminList");host.textContent="Loading Admin accounts…";
  try{
@@ -127,7 +167,7 @@ $("loginButton").addEventListener("click",async()=>{
  showError("");$("loginButton").disabled=true;
  try{
   const data=await request("/owner/login",{method:"POST",body:JSON.stringify({phone:$("phone").value,password:$("password").value})});
-  token=data.token;$("login").style.display="none";$("dashboard").style.display="block";$("password").value="";await loadGames();await loadAdmins();
+  token=data.token;$("login").style.display="none";$("dashboard").style.display="block";$("password").value="";await loadGames();await loadAdmins();await loadReceivingAccounts();
  }catch(error){showError(error.message)}
  finally{$("loginButton").disabled=false}
 });
@@ -211,6 +251,15 @@ $("createAdmin").addEventListener("click",async()=>{
  finally{$("createAdmin").disabled=false}
 });
 $("refreshAdmins").addEventListener("click",loadAdmins);
+$("addReceivingAccount").addEventListener("click",async()=>{
+ const provider=$("receivingProvider").value,label=$("receivingLabel").value.trim(),accountNumber=$("receivingNumber").value.trim();
+ if(!label||!accountNumber){$("receivingAccountMessage").textContent="Enter an account label and receiving account number.";return;}
+ $("addReceivingAccount").disabled=true;
+ try{const data=await request("/owner/receiving-accounts",{method:"POST",body:JSON.stringify({provider,label,accountNumber})});$("receivingAccountMessage").textContent=data.message||"Receiving account added.";$("receivingLabel").value="";$("receivingNumber").value="";await loadReceivingAccounts();}
+ catch(error){$("receivingAccountMessage").textContent=error.message;}
+ finally{$("addReceivingAccount").disabled=false;}
+});
+
 $("ownerResetPlayer").addEventListener("click",async()=>{
  const gameId=$("ownerResetGame").value.trim(),phone=$("ownerResetPhone").value.trim(),temporaryPassword=$("ownerResetPassword").value;
  if(!gameId||!phone||temporaryPassword.length<8){$("ownerResetMessage").textContent="Enter the Game ID, player's phone number, and a temporary password of at least 8 characters.";return;}
