@@ -114,7 +114,7 @@ function connect(){
     status.textContent="🏆 BINGO CLAIM • "+m.playerName+" • Card "+m.cardNumber+" • Check all winners for this call.";
     if(latestRoomState){if(!latestRoomState.claims)latestRoomState.claims={};latestRoomState.claims[m.claimId]={claimId:m.claimId,playerId:m.playerId,playerName:m.playerName,cardNumber:m.cardNumber,cardValues:m.cardValues,calledNumbers:m.calledNumbers||[],pattern:m.pattern||"",patternName:m.patternName||"",gameRound:Number(m.gameRound)||0,status:"pending",claimedAt:m.claimedAt||Date.now()};renderWinnerClaims(latestRoomState);}
    }
-  if(m.type==="ROUND_WINNERS_SETTLED")status.textContent="🏆 "+m.winnerCount+" winner(s) "+(m.paymentMethod==="cash"?"paid in cash":"credited to wallets")+" • "+Number(m.prizePool).toFixed(2)+" ETB total; each "+Number(m.sharePerWinner).toFixed(2)+" ETB. New round started.";
+  if(m.type==="ROUND_WINNERS_SETTLED")status.textContent="🏆 "+m.winnerCount+" winner(s) confirmed • "+Number(m.prizePool).toFixed(2)+" ETB total; each "+Number(m.sharePerWinner).toFixed(2)+" ETB. Winner card shown to all players for 7 seconds.";
   if(m.type==="MANUAL_PAPER_PLAYER_REGISTERED"){status.textContent=m.playerName+" registered on paper card "+m.cardNumber+" • "+Number(m.total).toFixed(2)+" ETB cash sale.";}
  if(m.type==="MANUAL_PAPER_WINNER_ADDED"){const d=getAdminDoc(),button=d&&d.getElementById("addManualPaperWinner"),card=d&&d.getElementById("manualPaperWinnerCard"),note=d&&d.getElementById("manualPaperWinnerStatus");if(button)button.disabled=false;if(card)card.value="";if(note)note.textContent=m.playerName+" • Card "+m.cardNumber+" submitted as a paper winner for Admin verification.";}
    if(m.type==="ERROR"){
@@ -128,7 +128,7 @@ function connect(){
 }
 const PATTERN_NAMES={"six":"6 Any Line","five":"5 Any Line","four":"4 Any Line","6lines":"6 Any Line","5lines":"5 Any Line","4lines":"4 Any Line","2v2h":"2 Up + 2 Row","3v3h":"3 Up + 3 Row","different":"4 Different Lines","blackout":"Fully Black / Blackout","fourcorners":"Four Corners","xpattern":"X Pattern","plus":"Plus / Cross","topbottom":"Top + Bottom","frame":"Outside Frame","innerbox":"Inner Box","postage":"Postage Stamp"};
 let page1CardPriceInitialized=false;
-const reviewedClaimIds=new Set(),playedClaimSoundIds=new Set();
+const reviewedClaimIds=new Set(),playedClaimSoundIds=new Set(),autoSettledGroupKeys=new Set();
 function getAdminDoc(){try{return document.getElementById("adminFrame").contentDocument}catch(e){return null}}
 function stopAutoStartCountdown(){if(autoStartCountdownTimer){clearInterval(autoStartCountdownTimer);autoStartCountdownTimer=null;}autoStartDeadline=0;}
 function acknowledgeAutoStart(){if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:"ADMIN_AUTO_START_COMPLETED"}));}
@@ -155,8 +155,10 @@ function processAutoStartRoom(room){
  const roundNumber=Number(room.gameRound)||0,cardCount=Object.values(room.players||{}).reduce((total,p)=>total+(Array.isArray(p.cardPurchases)?p.cardPurchases.reduce((n,x)=>n+(x&&x.paymentMethod==="wallet"&&Number(x.gameRound)===roundNumber&&Array.isArray(x.cards)?x.cards.length:0),0):0),0),win=d&&d.defaultView;let alreadyStarted=false;
  try{alreadyStarted=!!(win&&win.eval("!!s.gameStarted"));}catch{}
  if(alreadyStarted){stopAutoStartCountdown();autoStartTriggered=true;setAutoStartStatus("A game is already in progress.");return;}
- if(cardCount<=1){stopAutoStartCountdown();autoStartStartAtSeen=0;setAutoStartStatus("ON • Waiting for more than 1 wallet-purchased card ("+cardCount+" card"+(cardCount===1?"":"s")+" purchased).");return;}
+ if(cardCount<=1){stopAutoStartCountdown();autoStartStartAtSeen=0;setAutoStartStatus("ON • Waiting for 2 wallet-purchased cards ("+cardCount+" purchased).");return;}
  if(autoStartTriggered)return;
+ const hasMultiCardPurchase=Object.values(room.players||{}).some(p=>Array.isArray(p.cardPurchases)&&p.cardPurchases.some(x=>x&&x.paymentMethod==="wallet"&&Number(x.gameRound)===roundNumber&&Array.isArray(x.cards)&&x.cards.length>=2));
+ if(hasMultiCardPurchase){setAutoStartStatus("ON • 2 or more cards bought together. Starting game now.");launchAutoGame();return;}
  const startedAt=Number(room.autoStartStartedAt)||autoStartStartAtSeen||Date.now();
  if(!autoStartDeadline||autoStartStartAtSeen!==startedAt){stopAutoStartCountdown();autoStartStartAtSeen=startedAt;autoStartDeadline=startedAt+80000;}
  const update=()=>{const remaining=Math.max(0,Math.ceil((autoStartDeadline-Date.now())/1000));setAutoStartStatus("ON • Game starts automatically in "+remaining+" seconds.");if(remaining<=0)launchAutoGame();};
@@ -577,10 +579,15 @@ function renderWinnerClaims(room){
   note.textContent="Valid claim group • "+players.length+" distinct winner(s) • 80% prize pool: "+pool.toFixed(2)+" ETB • Each: "+share.toFixed(2)+" ETB";
   body.appendChild(note);
   const confirm=d.createElement("button");confirm.type="button";
-  confirm.textContent="Confirm all "+group.length+" valid claim(s) • Pay "+share.toFixed(2)+" ETB each • Start next round";
+  confirm.textContent="Auto-confirm valid claim(s) • Pay "+share.toFixed(2)+" ETB each • Start next round";
   confirm.dataset.confirmGroup=group[0].claimId;confirm.disabled=pool<=0;
   confirm.style.cssText="display:block;margin:8px 0 14px;padding:10px 12px;background:#16865d;color:white;border:0;border-radius:6px;font-weight:bold";
   body.appendChild(confirm);
+  const groupKey=String(Number(group[0].gameRound)||0)+"|"+String(group[0].pattern||"")+"|"+JSON.stringify(group[0].calledNumbers||[]);
+  if(!autoSettledGroupKeys.has(groupKey)&&socket&&socket.readyState===WebSocket.OPEN&&group.every(c=>classifyPlayerClaim(c,d)==="winner")){
+   autoSettledGroupKeys.add(groupKey);
+   setTimeout(()=>{if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:"ADMIN_CONFIRM_WINNER_GROUP",claimId:group[0].claimId}));},350);
+  }
  }
 }
 function showClaimInAdminPage(m){
