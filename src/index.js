@@ -321,8 +321,14 @@ export class BingoRoom {
       const requestId=String(body.requestId||""),depositId=String(body.depositId||"");
       const deposit=this.roomState.deposits?.[depositId];
       if(!requestId||!deposit||deposit.verifyRequestId!==requestId)return new Response("Deposit mapping mismatch",{status:409});
-      if(deposit.status==="approved"&&deposit.creditedToWallet)return new Response(JSON.stringify({ok:true,duplicate:true}));
-      if(deposit.status!=="pending"||deposit.verificationStatus!=="queued")return new Response("Deposit is not awaiting verification",{status:409});
+      if(deposit.status==="approved"&&deposit.creditedToWallet)return new Response(JSON.stringify({ok:true,duplicate:true}),{headers:{"Content-Type":"application/json"}});
+      // The POST /api/verify request may already have returned a completed result
+      // and processed it before Verify.et sends its completed webhook. A webhook
+      // for a deposit that is no longer queued is an acknowledgement-only duplicate;
+      // never turn it into a retryable 503 or credit the wallet a second time.
+      if(deposit.status!=="pending"||deposit.verificationStatus!=="queued"){
+        return new Response(JSON.stringify({ok:true,skipped:true,reason:"Deposit was already handled by the immediate verification response.",status:deposit.status,verificationStatus:deposit.verificationStatus}),{headers:{"Content-Type":"application/json"}});
+      }
       if(!this.env.VERIFY_ET_API_KEY)return new Response("Verify.et API key is not configured",{status:503});
       let response,result;
       try{
