@@ -401,15 +401,15 @@ function renderDepositSettings(room){
  d.getElementById("depositConfigStatus").textContent=cfg.enabled?"ON • Players may deposit 50–5,000 ETB • "+cfg.method+" • Account: "+cfg.account:"Deposits are OFF. Existing cash-payment and joining rules remain unchanged.";
  const root=d.getElementById("remoteDepositRequests");root.innerHTML="";
  const deposits=room.deposits||{};let count=0;
- Object.values(deposits).forEach(dep=>{
-  if(!dep||dep.status!=="pending")return;count++;
+ Object.values(deposits).sort((a,b)=>(Number(b&&b.createdAt)||0)-(Number(a&&a.createdAt)||0)).slice(0,40).forEach(dep=>{
+  if(!dep)return;count++;
   const row=d.createElement("div");row.style.cssText="border:1px solid #d7dce5;border-radius:8px;padding:8px;margin:6px 0";
-  const label=d.createElement("div");label.textContent=(dep.playerName||"Player")+" • "+dep.amount+" "+dep.currency+" • "+dep.method+" • Ref: "+dep.reference;row.appendChild(label);const verify=d.createElement("div");verify.className="claim-note";verify.textContent="Verification: "+(dep.verificationStatus||"manual / not checked").replaceAll("_"," ")+" • Receiver: "+(dep.receivingAccount&&dep.receivingAccount.label||"Legacy account")+" • "+(dep.receivingAccount&&dep.receivingAccount.accountNumber||"");row.appendChild(verify);if(dep.verificationMessage){const note=d.createElement("div");note.className="claim-note";note.textContent=dep.verificationMessage;row.appendChild(note);}
+  const label=d.createElement("div");label.textContent=(dep.playerName||"Player")+" • "+dep.amount+" "+dep.currency+" • "+dep.method+" • Ref: "+dep.reference+" • "+String(dep.status||"pending").toUpperCase();row.appendChild(label);const verify=d.createElement("div");verify.className="claim-note";verify.textContent="Verification: "+(dep.verificationStatus||"manual / not checked").replaceAll("_"," ")+" • Receiver: "+(dep.receivingAccount&&dep.receivingAccount.label||"Legacy account")+" • "+(dep.receivingAccount&&dep.receivingAccount.accountNumber||"");row.appendChild(verify);if(dep.verificationMessage){const note=d.createElement("div");note.className="claim-note";note.textContent=dep.verificationMessage;row.appendChild(note);}
   const copy=d.createElement("button");copy.type="button";copy.textContent="Copy reference";copy.dataset.depositCopy=String(dep.reference||"");copy.style.cssText="margin:7px 6px 0 0;padding:8px 10px;border:0;border-radius:6px;background:#2563eb;color:white;font-weight:bold";row.appendChild(copy);
-  ["approved","rejected"].forEach(decision=>{const btn=d.createElement("button");btn.type="button";btn.textContent=decision==="approved"?"Approve payment":"Reject";btn.dataset.depositDecision=decision;btn.dataset.depositId=dep.id;btn.style.cssText="margin:7px 6px 0 0;padding:8px 10px;border:0;border-radius:6px;background:"+(decision==="approved"?"#16865d":"#b42318")+";color:white;font-weight:bold";row.appendChild(btn);});
+  if(dep.status==="pending")["approved","rejected"].forEach(decision=>{const btn=d.createElement("button");btn.type="button";btn.textContent=decision==="approved"?"Approve after checking":"Reject";btn.dataset.depositDecision=decision;btn.dataset.depositId=dep.id;btn.style.cssText="margin:7px 6px 0 0;padding:8px 10px;border:0;border-radius:6px;background:"+(decision==="approved"?"#16865d":"#b42318")+";color:white;font-weight:bold";row.appendChild(btn);});
   root.appendChild(row);
  });
- if(!count)root.textContent="No pending deposit requests.";
+ if(!count)root.textContent="No deposit requests yet.";
 }
 function renderCardGrid(room){
  if(!installPage2Panel())return;
