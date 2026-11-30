@@ -150,7 +150,7 @@ export default {
         }
         stage="room_process";
         const roomId=env.BINGO_ROOMS.idFromName(String(mapping.gameId));
-        const delivered=await env.BINGO_ROOMS.get(roomId).fetch("https://room/verify-et-completed",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId,eventId:String(event.id||""),depositId:String(mapping.depositId)})});
+        const delivered=await env.BINGO_ROOMS.get(roomId).fetch("https://room/verify-et-completed",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId,eventId:String(event.id||""),depositId:String(mapping.depositId),verificationData:event.data&&typeof event.data==="object"?event.data:null,verification:event.verification&&typeof event.verification==="object"?event.verification:null})});
         if (!delivered.ok) {
           const detail=(await delivered.text().catch(()=>"")).slice(0,300);
           console.error("verify-et webhook room rejected",JSON.stringify({stage,requestId,gameId:String(mapping.gameId),httpStatus:delivered.status,detail,elapsedMs:Date.now()-startedAt}));
@@ -351,22 +351,17 @@ export class BingoRoom {
       if(deposit.status!=="pending"||deposit.verificationStatus!=="queued"){
         return new Response(JSON.stringify({ok:true,skipped:true,reason:"Deposit was already handled by the immediate verification response.",status:deposit.status,verificationStatus:deposit.verificationStatus}),{headers:{"Content-Type":"application/json"}});
       }
-      if(!this.env.VERIFY_ET_API_KEY)return new Response("Verify.et API key is not configured",{status:503});
-      let response,result;
-      try{
-        response=await fetch("https://verify.et/api/verify/"+encodeURIComponent(requestId),{headers:{"x-api-key":this.env.VERIFY_ET_API_KEY}});
-        result=await response.json();
-      }catch{return new Response("Could not retrieve canonical verification result",{status:503});}
-      if(!response.ok){
-        const detail=String(result?.message||result?.error?.message||result?.error?.code||"").slice(0,180);
-        return new Response("Verify.et status lookup HTTP "+response.status+(detail?": "+detail:""),{status:503});
-      }
-      const item=result?.data&& !Array.isArray(result.data)?result.data:(Array.isArray(result?.data)?result.data[0]:null);
+      // Use the signed completed-webhook transaction payload. The GET status
+      // endpoint only returns request status metadata, not amount, receiver match,
+      // or confirmation history, so it cannot safely authorize a wallet credit.
+      const item=body.verificationData&&typeof body.verificationData==="object"?body.verificationData:null;
       const match=item?.settlementAccountMatch,confirmedBefore=item?.confirmationHistory?.confirmedBefore;
+      const processingStatus=String(item?.processingStatus||body.verification?.processingStatus||"").toLowerCase();
       const normalizedReference=String(deposit.reference||"").trim().toUpperCase();
       const returnedReference=String(item?.referenceNumber||item?.receiptNumber||item?.transactionNumber||"").trim();
-      const referenceMatches=!returnedReference||returnedReference.toUpperCase()===normalizedReference;
-      const verified=!!(item&&item.processingStatus==="completed"&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)===Number(deposit.amount)&&String(item.currency||"").toUpperCase()==="ETB"&&confirmedBefore===false);
+      const referenceKey=value=>{const raw=String(value||"").trim().toUpperCase();try{const url=new URL(raw);return decodeURIComponent(url.pathname.split("/").filter(Boolean).pop()||raw).toUpperCase();}catch{return raw;}};
+      const referenceMatches=!returnedReference||referenceKey(returnedReference)===referenceKey(normalizedReference);
+      const verified=!!(item&&processingStatus==="completed"&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)===Number(deposit.amount)&&String(item.currency||"").toUpperCase()==="ETB"&&confirmedBefore===false);
       if(verified&&referenceMatches){
         const used=Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==depositId&&d.status==="approved"&&String(d.verifiedTransactionReference||d.reference||"").toUpperCase()===(returnedReference||deposit.reference).toUpperCase());
         if(used){deposit.status="rejected";deposit.verificationStatus="duplicate";deposit.verificationMessage="This verified transaction was already credited.";}
@@ -379,7 +374,7 @@ export class BingoRoom {
         }
       }else{
         deposit.verificationStatus="manual_review";
-        deposit.verificationMessage=!item?"Verify.et returned no completed transaction result.":!match?.matched||match?.ambiguous?"Receiving account could not be matched with certainty.":Number(item.amount)!==Number(deposit.amount)?"Verified amount does not match the requested amount.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":confirmedBefore!==false?"Transaction is not confirmed as a first-time confirmation.":!referenceMatches?"Returned reference does not match the submitted reference.":"Verification did not satisfy all automatic-credit checks.";
+        deposit.verificationMessage=!item?"Signed webhook did not include full transaction details.":processingStatus!=="completed"?"Verification result is not completed.":!match?.matched||match?.ambiguous?"Receiving account could not be matched with certainty.":Number(item.amount)!==Number(deposit.amount)?"Verified amount does not match the requested amount.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":confirmedBefore!==false?"Transaction is not confirmed as a first-time confirmation.":!referenceMatches?"Returned reference does not match the submitted reference.":"Verification did not satisfy all automatic-credit checks.";
       }
       deposit.webhookProcessedAt=Date.now();
       await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
