@@ -309,6 +309,10 @@ export class BingoRoom {
     this.ready = this.ctx.blockConcurrencyWhile(async () => {
       this.roomState = await this.ctx.storage.get("roomState");
       this.adminToken = await this.ctx.storage.get("adminToken") || null;
+      if (!this.roomState) {
+        this.roomState = { gameId: null, status: "waiting", calledNumbers: [], pattern: "", patternName: "", patternMode: "auto", autoStartEnabled: true, autoStartStartedAt: 0, autoStartCompletedAt: 0, depositConfig: {enabled:false,amount:0,currency:"ETB",method:"Telebirr",account:""}, deposits: {}, players: {}, cards: {}, passwordResetRequests: {}, updatedAt: Date.now() };
+        await this.ctx.storage.put("roomState", this.roomState);
+      }
       // Independent game-round storage. Player accounts, wallets and financial records remain in roomState.
       this.gameRooms = await this.ctx.storage.get("gameRooms");
       if (!this.gameRooms || typeof this.gameRooms !== "object") {
@@ -367,10 +371,6 @@ export class BingoRoom {
         await this.ctx.storage.put("gameRoomsSchemaVersion", 1);
       }
 
-      if (!this.roomState) {
-        this.roomState = { gameId: null, status: "waiting", calledNumbers: [], pattern: "", patternName: "", patternMode: "auto", autoStartEnabled: true, autoStartStartedAt: 0, autoStartCompletedAt: 0, depositConfig: {enabled:false,amount:0,currency:"ETB",method:"Telebirr",account:""}, deposits: {}, players: {}, cards: {}, passwordResetRequests: {}, updatedAt: Date.now() };
-        await this.ctx.storage.put("roomState", this.roomState);
-      }
       // Per-option automatic scheduling is managed by gameRooms, not the legacy root state.
       if (!this.roomState.players) this.roomState.players = {};
       if (!this.roomState.cards) this.roomState.cards = {};
