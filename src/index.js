@@ -383,7 +383,7 @@ export class BingoRoom {
       this.pruneFinancialHistory();
       if (!Number.isFinite(Number(this.roomState.cardPrice))) this.roomState.cardPrice = 0;
       if (!Number.isFinite(Number(this.roomState.roundSalesTotal))) this.roomState.roundSalesTotal = 0;
-      if (Object.values(this.roomState.deposits || {}).some(d => d && d.status === "pending" && d.verificationStatus === "queued" && d.verifyRequestId)) await this.scheduleCombinedRoomAlarm();
+      await this.scheduleCombinedRoomAlarm();
     });
   }
 
