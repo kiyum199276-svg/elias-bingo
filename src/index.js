@@ -930,6 +930,7 @@ export class BingoRoom {
       const previous=Array.isArray(game.calledNumbers)?game.calledNumbers:[];
       if(previous.length&&!nums.length){
         game.gameRound=(Number(game.gameRound)||1)+1;game.roundSalesTotal=0;game.cards={};game.claims={};
+        game.gameStarted=false;game.gameStartedAt=0;game.gameStartedBy="";game.winnerRoundPending=false;game.winnerDisplay=null;
         for(const player of Object.values(game.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;player.cardPurchases=[];}
       }
       game.calledNumbers=[...new Set(nums)];
