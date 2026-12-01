@@ -184,7 +184,7 @@ function launchAutoGame(){
  finally{autoStartLaunching=false;}
 }
 function processAutoStartRoom(room){
- if(!room)return;const d=getAdminDoc(),toggle=d&&d.getElementById("autoGameStartEnabled"),enabled=room.autoStartEnabled===true;
+ if(!room)return;if(room.gameOptionId==="manual"||room.controlMode==="admin"){stopAutoStartCountdown();setAutoStartStatus("Manual game • Admin controls the start and number calling.");return;}const d=getAdminDoc(),toggle=d&&d.getElementById("autoGameStartEnabled"),enabled=room.autoStartEnabled===true;
  if(toggle){toggle.checked=true;toggle.disabled=true;}
  const round=String(Number(room.gameRound)||0);
  if(round!==autoStartRoundKey){stopAutoStartCountdown();autoStartRoundKey=round;autoStartStartAtSeen=0;autoStartTriggered=false;}
