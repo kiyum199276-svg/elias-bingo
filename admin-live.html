@@ -96,6 +96,9 @@ function renderAdminDepositPanel(room){
  const pending=deposits.filter(d=>String(d.status||"").toLowerCase()==="pending").length;
  const toggle=document.getElementById("toggleDeposits");
  if(toggle)toggle.textContent="Deposits ("+pending+" pending)";
+ // Automatically expose pending deposits as soon as the server broadcasts them.
+ const panel=document.getElementById("adminDepositsPanel");
+ if(panel&&pending>0)panel.hidden=false;
  const root=document.getElementById("adminDepositList");if(!root)return;
  root.innerHTML="";
  if(!deposits.length){root.textContent="No deposit requests received yet.";return;}
