@@ -342,6 +342,23 @@ export class BingoRoom {
             selectedCard: player.selectedCard ?? null
           };
         }
+        // Stop the legacy single-round engine after its state has been copied into auto-20.
+        this.roomState.autoStartEnabled = false;
+        this.roomState.autoStartStartedAt = 0;
+        this.roomState.autoStartCompletedAt = 0;
+        this.roomState.gameStarted = false;
+        this.roomState.gameStartedAt = 0;
+        this.roomState.gameStartedBy = "";
+        this.roomState.calledNumbers = [];
+        this.roomState.roundSalesTotal = 0;
+        this.roomState.cards = {};
+        this.roomState.claims = {};
+        this.roomState.winnerRoundPending = false;
+        this.roomState.winnerDisplay = null;
+        for (const player of Object.values(this.roomState.players || {})) {
+          player.approvedCards = []; player.pendingCards = []; player.selectedCards = []; player.selectedCard = null;
+        }
+        await this.ctx.storage.put("roomState", this.roomState);
         await this.ctx.storage.put("gameRooms", this.gameRooms);
         await this.ctx.storage.put("gameRoomsSchemaVersion", 1);
       }
@@ -783,6 +800,7 @@ export class BingoRoom {
       await this.saveGameRooms();
       sender.send(JSON.stringify({type:"CARD_PRICE_SAVED",price,gameOptionId:"manual"})); return;
     }
+    if (data.type === "PLAYER_PURCHASE_CARDS") { sender.send(JSON.stringify({type:"ERROR",message:"Select a game option before purchasing cards."})); return; }
     if (data.type === "PLAYER_PURCHASE_CARDS") {
       let identity = null; try { identity = sender.deserializeAttachment(); } catch {}
       if (identity?.role !== "player" || !identity.playerId) { sender.send(JSON.stringify({type:"ERROR",message:"Reconnect to the game before purchasing"})); return; }
