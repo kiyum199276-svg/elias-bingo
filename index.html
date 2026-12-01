@@ -2,56 +2,26 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#10243a">
   <title>ELIAS BINGO</title>
+  <meta http-equiv="refresh" content="0;url=ELIAS_BINGO_300_CARDS_MOBILE.html">
   <style>
-    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#101827;color:#fff;font-family:Arial,sans-serif;padding:24px}
-    main{width:min(100%,420px);text-align:center;background:#1d2a3d;padding:32px 24px;border-radius:18px}
-    h1{margin:0 0 10px}p{color:#cbd5e1;margin:0 0 26px}
-    a{display:block;padding:16px;margin:12px 0;border-radius:10px;background:#2563eb;color:#fff;text-decoration:none;font-weight:700}
-    a:last-child{background:#0f766e}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;background:#101827;color:#fff;font-family:Arial,sans-serif;padding:20px}
+    main{width:min(100%,360px);text-align:center;background:#1d2a3d;padding:22px 18px;border-radius:16px}
+    a{display:inline-block;margin-top:10px;padding:9px 12px;border-radius:8px;background:#f4c542;color:#17243a;text-decoration:none;font-weight:700;font-size:13px}
+    p{color:#cbd5e1;font-size:13px}
   </style>
-<meta name="theme-color" content="#10243a">
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/icons/elias-bingo.svg" type="image/svg+xml">
 </head>
 <body>
   <main>
     <h1>ELIAS BINGO</h1>
-    <p>Choose where you want to go.</p>
-    <a href="register.html">PLAYER REGISTRATION / CREATE ACCOUNT</a>
-    <a href="ELIAS_BINGO_300_CARDS_MOBILE.html">PLAYER LOGIN / GAME</a>
-    <a href="admin-live.html">ADMIN PAGE</a>
-    <a href="owner.html">OWNER DASHBOARD</a>
+    <p>Opening player login…</p>
+    <a href="ELIAS_BINGO_300_CARDS_MOBILE.html">Continue to Login</a>
   </main>
-<script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("/service-worker.js").catch(() => {}));
-}
-let eliasInstallPrompt = null;
-window.addEventListener("beforeinstallprompt", event => {
-  event.preventDefault();
-  eliasInstallPrompt = event;
-  if (!document.getElementById("eliasInstallButton")) {
-    const button = document.createElement("button");
-    button.id = "eliasInstallButton";
-    button.type = "button";
-    button.textContent = "Install ELIAS BINGO";
-    button.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:99999;padding:12px 16px;border:0;border-radius:999px;background:#f4c542;color:#17243a;font-weight:700;box-shadow:0 3px 14px #0005";
-    button.addEventListener("click", async () => {
-      if (!eliasInstallPrompt) return;
-      eliasInstallPrompt.prompt();
-      await eliasInstallPrompt.userChoice;
-      eliasInstallPrompt = null;
-      button.remove();
-    });
-    document.body.appendChild(button);
-  }
-});
-window.addEventListener("appinstalled", () => {
-  eliasInstallPrompt = null;
-  document.getElementById("eliasInstallButton")?.remove();
-});
-</script>
+  <script>
+    window.location.replace("ELIAS_BINGO_300_CARDS_MOBILE.html");
+  </script>
 </body>
 </html>
