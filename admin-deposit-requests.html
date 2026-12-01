@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ELIAS BINGO — Deposit Requests</title>
 <style>
+#loginScreen{max-width:420px;margin:8vh auto;background:#fff;border:1px solid #cbd5e1;border-radius:14px;padding:22px;box-shadow:0 12px 32px #0004}#loginScreen h2{margin:0 0 14px;color:#17243a}#loginScreen input{display:block;width:100%;padding:13px;margin:10px 0;border:1px solid #94a3b8;border-radius:8px;font-size:16px}#loginStatus{display:block;margin-top:10px;color:#475569;font-size:13px;line-height:1.4}#dashboard[hidden],#loginScreen[hidden]{display:none}
 *{box-sizing:border-box}body{margin:0;padding:18px;font-family:Arial,sans-serif;background:#101827;color:#17243a}
 header{background:#17263b;color:#fff;padding:16px;border-radius:12px;margin-bottom:16px}
 h1{font-size:22px;margin:0 0 8px}#status{font-size:13px;color:#dbeafe}
@@ -20,19 +21,22 @@ button{padding:10px 14px;border:0;border-radius:8px;background:#f4c542;color:#17
 </style>
 </head>
 <body>
-<header><h1>ELIAS BINGO — Deposit Requests</h1><div id="status">Connecting to your Admin session…</div></header>
+<section id="loginScreen"><h2>Admin Login Required</h2><form id="loginForm"><input id="adminPhone" type="tel" inputmode="tel" autocomplete="username" placeholder="Registered Admin phone number" required><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Admin password" required><button id="loginButton" type="submit">Sign in to view deposits</button></form><span id="loginStatus">Enter your registered Admin phone number and password.</span></section>
+<div id="dashboard" hidden>
+<header><h1>ELIAS BINGO — Deposit Requests</h1><div id="status">Authenticating Admin…</div></header>
 <div class="summary">
  <div class="stat"><strong id="total">0</strong><span>Total requests</span></div>
  <div class="stat"><strong id="pending">0</strong><span>Pending</span></div>
  <div class="stat"><strong id="approved">0</strong><span>Approved</span></div>
  <div class="stat"><strong id="rejected">0</strong><span>Rejected</span></div>
 </div>
-<div style="margin:0 0 14px"><button id="refresh" type="button">Refresh now</button> <button id="back" type="button">Back to Admin</button></div>
+<div style="margin:0 0 14px"><button id="refresh" type="button">Refresh now</button> <button id="back" type="button">Back to Admin</button> <button id="logout" type="button">Log out</button></div>
 <div id="depositList"><div class="notice">Waiting for deposit data…</div></div>
+</div>
 <script>
 "use strict";
+const API="https://elias-bingo.elum199276kk.workers.dev";
 const SERVER="wss://elias-bingo.elum199276kk.workers.dev/room/";
-const SESSION_KEY="eliasBingoAdminAccountSession";
 const statusEl=document.getElementById("status");
 let socket=null,refreshTimer=null,reconnectTimer=null,session=null;
 function setStatus(t){statusEl.textContent=t;}
@@ -58,15 +62,11 @@ function showDeposits(room){
   root.appendChild(card);
  });
 }
-function disconnect(){if(refreshTimer)clearInterval(refreshTimer);if(reconnectTimer)clearTimeout(reconnectTimer);if(socket){try{socket.close()}catch{}socket=null;}}
+function disconnect(){if(refreshTimer)clearInterval(refreshTimer);refreshTimer=null;if(reconnectTimer)clearTimeout(reconnectTimer);reconnectTimer=null;if(socket){try{socket.close()}catch{}socket=null;}}
+function showLogin(message){disconnect();session=null;document.getElementById("dashboard").hidden=true;document.getElementById("loginScreen").hidden=false;if(message)document.getElementById("loginStatus").textContent=message;}
 function connect(){
+ if(!session||!session.token||!session.gameId||Date.now()>=session.expiresAt){showLogin("Your Admin session expired. Sign in again.");return;}
  disconnect();
- try{session=JSON.parse(localStorage.getItem(SESSION_KEY)||"null");}catch{session=null;}
- if(!session||!session.token||!session.gameId||!session.expiresAt||Date.now()>=session.expiresAt){
-  setStatus("Admin session not found or expired. Sign in on the main Admin page first.");
-  document.getElementById("depositList").innerHTML='<div class="notice">Open admin-live.html, sign in, then open this page again.</div>';
-  return;
- }
  const ws=new WebSocket(SERVER+encodeURIComponent(session.gameId));socket=ws;
  ws.addEventListener("open",()=>{if(socket!==ws)return;ws.send(JSON.stringify({type:"ADMIN_AUTH",token:session.token}));});
  ws.addEventListener("message",e=>{
@@ -77,15 +77,33 @@ function connect(){
    if(refreshTimer)clearInterval(refreshTimer);
    refreshTimer=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},5000);
   }else if(m.type==="ROOM_STATE"&&m.data){showDeposits(m.data);}
-  else if(m.type==="ERROR"){setStatus("Admin connection error: "+(m.message||"Access denied"));}
+  else if(m.type==="ERROR"){setStatus("Admin connection error: "+(m.message||"Access denied"));if(/invalid|expired|unauthor/i.test(m.message||""))showLogin("Admin authentication failed. Please sign in again.");}
  });
  ws.addEventListener("close",()=>{if(socket!==ws)return;setStatus("Disconnected. Reconnecting…");reconnectTimer=setTimeout(connect,3000);});
  ws.addEventListener("error",()=>{if(socket===ws)setStatus("Connection error. Retrying…");});
 }
+document.getElementById("loginForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const phone=document.getElementById("adminPhone").value.trim();
+ const password=document.getElementById("adminPassword").value;
+ const button=document.getElementById("loginButton");
+ if(!phone||!password)return;
+ button.disabled=true;document.getElementById("loginStatus").textContent="Verifying Admin credentials…";
+ try{
+  const response=await fetch(API+"/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,password})});
+  const data=await response.json().catch(()=>({error:"Invalid server response."}));
+  if(!response.ok||!data.token||!data.gameId)throw new Error(data.error||"Admin login failed.");
+  session={token:data.token,gameId:data.gameId,expiresAt:Date.now()+Number(data.expiresIn||28800)*1000};
+  document.getElementById("adminPassword").value="";
+  document.getElementById("loginScreen").hidden=true;document.getElementById("dashboard").hidden=false;
+  setStatus("Signing in to Game ID "+session.gameId+"…");connect();
+ }catch(err){document.getElementById("loginStatus").textContent=err.message||"Admin login failed. Check your phone number and password.";}
+ finally{button.disabled=false;}
+});
 document.getElementById("refresh").addEventListener("click",()=>{if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:"GET_STATE"}));else connect();});
 document.getElementById("back").addEventListener("click",()=>{location.href="admin-live.html";});
-window.addEventListener("storage",e=>{if(e.key===SESSION_KEY)connect();});
-connect();
+document.getElementById("logout").addEventListener("click",()=>{showLogin("You have logged out. Sign in again to view deposit requests.");document.getElementById("adminPhone").value="";});
+showLogin();
 </script>
 </body>
 </html>
