@@ -16,6 +16,10 @@ iframe{display:none;width:100%;height:calc(100vh - 62px);border:0;background:#ff
 .loginCard input{display:block;width:100%;margin:10px 0;padding:14px;background:#0b1424;color:white;border:1px solid #52648f}
 .loginCard button{width:100%;margin:12px 0 4px;padding:14px;background:#f4c542;color:#17243a}
 #status{display:block;text-align:center;margin-top:14px;line-height:1.5}
+#adminDepositsPanel{position:fixed;z-index:1000;top:72px;right:10px;left:10px;max-height:70vh;overflow:auto;background:#fff;color:#17243a;border:2px solid #d6a72b;border-radius:12px;padding:12px;box-shadow:0 12px 35px #0008}
+#adminDepositsPanel[hidden]{display:none}
+.admin-deposit-row{border:1px solid #cbd5e1;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
+.admin-deposit-meta{font-size:13px;color:#475569;margin-top:5px}
 @media(max-width:520px){#bar{gap:6px}#bar strong{width:100%}input{flex:1;min-width:110px}#status{width:100%}iframe{height:calc(100vh - 106px)}.loginCard{padding:26px 18px}}
 #bar[hidden]+iframe{height:100vh}
 </style><meta name="theme-color" content="#10243a">
@@ -23,7 +27,8 @@ iframe{display:none;width:100%;height:calc(100vh - 62px);border:0;background:#ff
 <link rel="icon" href="/icons/elias-bingo.svg" type="image/svg+xml">
 </head><body>
 <section id="loginScreen"><div class="loginCard"><div class="loginBrand">🎱 ELIAS BINGO</div><div class="loginSubtitle">LIVE ROOM • ADMIN ACCESS</div><h2>Admin Login</h2><input id="adminPhone" inputmode="tel" placeholder="Admin phone number" autocomplete="username"><input id="adminPassword" type="password" placeholder="Admin password" autocomplete="current-password"><button id="adminLogin" type="button">LOGIN TO BINGO</button><span id="status">Sign in with your registered Admin phone number and password.</span></div></section>
-<div id="bar" hidden><strong>ELIAS BINGO LIVE ROOM</strong><input id="gameId" readonly aria-label="Game ID"><button id="newRoom">Create permanent Game ID</button><button id="copy">Copy ID</button><button id="resetRound" type="button">Reset Game &amp; Release Cards</button></div>
+<div id="bar" hidden><strong>ELIAS BINGO LIVE ROOM</strong><input id="gameId" readonly aria-label="Game ID"><button id="newRoom">Create permanent Game ID</button><button id="copy">Copy ID</button><button id="toggleDeposits" type="button">Deposits (0)</button><button id="resetRound" type="button">Reset Game &amp; Release Cards</button></div>
+<section id="adminDepositsPanel" hidden><div style="display:flex;align-items:center;justify-content:space-between;gap:10px"><h2 style="margin:0">Deposit Requests</h2><button id="closeDeposits" type="button">Close</button></div><div id="adminDepositList" style="margin-top:10px">Waiting for deposit data…</div></section>
 <iframe id="adminFrame" src="ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html" title="ELIAS BINGO Admin"></iframe>
 <script>
 "use strict";
@@ -32,6 +37,7 @@ const API="https://elias-bingo.elum199276kk.workers.dev";
 const input=document.getElementById("gameId"),status=document.getElementById("status");
 let socket=null,token="",lastSent="",timer=null,heartbeat=null,reconnectTimer=null,reconnectAttempts=0,adminFrameReady=false,latestRoomState=null;
 let autoStartCountdownTimer=null,autoStartDeadline=0,autoStartRoundKey="",autoStartStartAtSeen=0,autoStartTriggered=false,autoStartLaunching=false;
+let depositRefreshTimer=null;
 // Restore the registered Admin login after refresh while its server token remains valid.
 const savedId=localStorage.getItem("eliasBingoAdminRoomId");
 const savedToken=localStorage.getItem("eliasBingoAdminRoomToken");
@@ -85,6 +91,41 @@ function createRoom(){
  token=(crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).repeat(4))+Math.random().toString(36);
  input.value=id;localStorage.setItem("eliasBingoAdminRoomId",id);localStorage.setItem("eliasBingoAdminRoomToken",token);document.getElementById("newRoom").disabled=true;document.getElementById("newRoom").textContent="Permanent Game ID";connect();
 }
+function renderAdminDepositPanel(room){
+ const deposits=Object.values(room&&room.deposits||{}).filter(Boolean).sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
+ const pending=deposits.filter(d=>String(d.status||"").toLowerCase()==="pending").length;
+ const toggle=document.getElementById("toggleDeposits");
+ if(toggle)toggle.textContent="Deposits ("+pending+" pending)";
+ const root=document.getElementById("adminDepositList");if(!root)return;
+ root.innerHTML="";
+ if(!deposits.length){root.textContent="No deposit requests received yet.";return;}
+ deposits.slice(0,100).forEach(dep=>{
+  const row=document.createElement("article");row.className="admin-deposit-row";
+  const title=document.createElement("strong");
+  title.textContent=(dep.playerName||"Player")+" • "+Number(dep.amount||0).toFixed(2)+" "+(dep.currency||"ETB");
+  row.appendChild(title);
+  const statusLine=document.createElement("div");statusLine.className="admin-deposit-meta";
+  statusLine.textContent="Status: "+String(dep.status||"pending").toUpperCase()+" • Verification: "+String(dep.verificationStatus||"not_checked").replaceAll("_"," ").toUpperCase();
+  row.appendChild(statusLine);
+  const details=document.createElement("div");details.className="admin-deposit-meta";
+  details.textContent="Method: "+(dep.method||"—")+" • Reference: "+(dep.reference||"—");
+  row.appendChild(details);
+  const receiver=document.createElement("div");receiver.className="admin-deposit-meta";
+  receiver.textContent="Receiving account: "+((dep.receivingAccount&&dep.receivingAccount.label)||"—")+" • "+((dep.receivingAccount&&dep.receivingAccount.accountNumber)||"");
+  row.appendChild(receiver);
+  const date=document.createElement("div");date.className="admin-deposit-meta";
+  date.textContent="Submitted: "+(Number(dep.createdAt)?new Date(Number(dep.createdAt)).toLocaleString():"—");
+  row.appendChild(date);
+  if(dep.verificationMessage){const note=document.createElement("div");note.className="admin-deposit-meta";note.textContent="Verification note: "+String(dep.verificationMessage);row.appendChild(note);}
+  root.appendChild(row);
+ });
+}
+document.getElementById("toggleDeposits").addEventListener("click",()=>{
+ const panel=document.getElementById("adminDepositsPanel");
+ panel.hidden=!panel.hidden;
+ if(!panel.hidden&&latestRoomState)renderAdminDepositPanel(latestRoomState);
+});
+document.getElementById("closeDeposits").addEventListener("click",()=>{document.getElementById("adminDepositsPanel").hidden=true;});
 function connect(){
  if(!input.value||!token)return;
  if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null;}
@@ -94,9 +135,10 @@ function connect(){
  const ws=new WebSocket(SERVER+encodeURIComponent(input.value));socket=ws;
  ws.addEventListener("open",()=>{if(socket!==ws)return;reconnectAttempts=0;ws.send(JSON.stringify({type:"ADMIN_AUTH",token}));heartbeat=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)try{ws.send(JSON.stringify({type:"PING"}));}catch{}},15000);status.textContent="Connected. Share Game ID: "+input.value;});
  ws.addEventListener("message",e=>{if(socket!==ws)return;let m;try{m=JSON.parse(e.data)}catch{return}
-  if(m.type==="ADMIN_AUTH_OK"){document.getElementById("loginScreen").hidden=true;document.getElementById("bar").hidden=false;document.getElementById("bar").appendChild(status);status.textContent="Admin connected • Game ID: "+input.value;document.getElementById("adminFrame").style.display="block";ws.send(JSON.stringify({type:"GET_STATE"}));sync();}
+  if(m.type==="ADMIN_AUTH_OK"){document.getElementById("loginScreen").hidden=true;document.getElementById("bar").hidden=false;document.getElementById("bar").appendChild(status);status.textContent="Admin connected • Game ID: "+input.value;document.getElementById("adminFrame").style.display="block";ws.send(JSON.stringify({type:"GET_STATE"}));if(depositRefreshTimer)clearInterval(depositRefreshTimer);depositRefreshTimer=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},5000);sync();}
   if(m.type==="ROOM_STATE"&&m.data){
     latestRoomState=m.data;
+    renderAdminDepositPanel(m.data);
     const roundKey="eliasBingoAdminRound:"+input.value,previousRound=localStorage.getItem(roundKey),incomingRound=String(Number(m.data.gameRound)||0);
     if(previousRound!==null&&previousRound!==incomingRound){
      try{const raw=localStorage.getItem("eliasBingoAdminV3");if(raw){const state=JSON.parse(raw);state.called=[];state.active=[];state.winners=[];state.blocked=[];state.latestWinner=null;state.latestWinnerDraw=[];state.gameStarted=false;state.patternPrepared=false;localStorage.setItem("eliasBingoAdminV3",JSON.stringify(state));}}catch{}
@@ -123,7 +165,7 @@ function connect(){
     if(/disabled|password was reset|invalid admin|admin key rejected|session expired/i.test(m.message||"")){clearAdminAccountSession();token="";}
    }
  });
- ws.addEventListener("close",()=>{if(socket!==ws)return;if(heartbeat){clearInterval(heartbeat);heartbeat=null;}status.textContent="Disconnected. Reconnecting automatically…";const delay=Math.min(15000,1000*Math.pow(2,reconnectAttempts++));if(!reconnectTimer)reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(token&&input.value)connect();},delay);});
+ ws.addEventListener("close",()=>{if(socket!==ws)return;if(depositRefreshTimer){clearInterval(depositRefreshTimer);depositRefreshTimer=null;}if(heartbeat){clearInterval(heartbeat);heartbeat=null;}status.textContent="Disconnected. Reconnecting automatically…";const delay=Math.min(15000,1000*Math.pow(2,reconnectAttempts++));if(!reconnectTimer)reconnectTimer=setTimeout(()=>{reconnectTimer=null;if(token&&input.value)connect();},delay);});
  ws.addEventListener("error",()=>{if(socket===ws)status.textContent="Connection interrupted. Reconnecting…";});
 }
 const PATTERN_NAMES={"six":"6 Any Line","five":"5 Any Line","four":"4 Any Line","6lines":"6 Any Line","5lines":"5 Any Line","4lines":"4 Any Line","2v2h":"2 Up + 2 Row","3v3h":"3 Up + 3 Row","different":"4 Different Lines","blackout":"Fully Black / Blackout","fourcorners":"Four Corners","xpattern":"X Pattern","plus":"Plus / Cross","topbottom":"Top + Bottom","frame":"Outside Frame","innerbox":"Inner Box","postage":"Postage Stamp"};
