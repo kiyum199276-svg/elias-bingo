@@ -783,6 +783,18 @@ export class BingoRoom {
       sender.send(JSON.stringify({type:"ADMIN_AUTH_OK"}));
       return;
     }
+    if (data.type === "ADMIN_MANUAL_START") {
+      const identity=sender.deserializeAttachment()||{};
+      if(identity.role!=="admin"||identity.gameOptionId!=="manual"){sender.send(JSON.stringify({type:"ERROR",message:"Admin must select the Manual Game first."}));return;}
+      const game=this.gameRooms.manual;
+      const approvedCount=Object.values(game.players||{}).reduce((n,p)=>n+(p.approvedCards||[]).length,0);
+      if(!(Number(game.cardPrice)>0)||approvedCount<1){sender.send(JSON.stringify({type:"ERROR",message:"Set the manual card price and approve at least one card before starting."}));return;}
+      if(game.gameStarted){sender.send(JSON.stringify({type:"ERROR",message:"The manual game is already started."}));return;}
+      if(!game.pattern){game.pattern="6lines";game.patternName="6 Any Line";}
+      game.patternMode="manual";game.gameStarted=true;game.gameStartedAt=Date.now();game.gameStartedBy="admin";game.updatedAt=Date.now();
+      await this.saveGameRooms();await this.broadcastGameRoom("manual");
+      sender.send(JSON.stringify({type:"MANUAL_GAME_STARTED",gameRound:game.gameRound}));return;
+    }
     if (data.type === "ADMIN_START_NEW_ROUND" && (() => { try { return sender.deserializeAttachment()?.gameOptionId === "manual"; } catch { return false; } })()) {
       const identity=sender.deserializeAttachment()||{};
       if(identity.role!=="admin"){sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"}));return;}
@@ -918,7 +930,7 @@ export class BingoRoom {
         for(const player of Object.values(game.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;player.cardPurchases=[];}
       }
       game.calledNumbers=[...new Set(nums)];
-      game.gameStarted=nums.length>0;game.gameStartedAt=game.gameStarted?(game.gameStartedAt||Date.now()):0;
+      game.gameStarted=nums.length>0||data.gameStarted===true;game.gameStartedAt=game.gameStarted?(game.gameStartedAt||Date.now()):0;
       game.gameStartedBy=game.gameStarted?"admin":"";
       if(!game.gameStarted){game.pattern=typeof data.pattern==="string"?data.pattern.slice(0,32):"";game.patternMode="manual";game.patternName=typeof data.patternName==="string"?data.patternName.slice(0,80):"";}
       game.updatedAt=Date.now();await this.saveGameRooms();await this.broadcastGameRoom("manual");return;
