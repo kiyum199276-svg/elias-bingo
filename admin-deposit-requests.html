@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ELIAS BINGO — Deposit Requests</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:18px;font-family:Arial,sans-serif;background:#101827;color:#17243a}
+header{background:#17263b;color:#fff;padding:16px;border-radius:12px;margin-bottom:16px}
+h1{font-size:22px;margin:0 0 8px}#status{font-size:13px;color:#dbeafe}
+.summary{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.stat{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:12px;min-width:130px}
+.stat strong{display:block;font-size:22px}.stat span{font-size:12px;color:#64748b}
+#depositList{display:grid;gap:10px}
+.deposit{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:14px;overflow-wrap:anywhere}
+.deposit h2{font-size:17px;margin:0 0 8px}.meta{font-size:13px;color:#475569;margin:5px 0;line-height:1.45}
+.status{font-weight:bold}.pending{color:#a16207}.approved{color:#15803d}.rejected{color:#b91c1c}
+button{padding:10px 14px;border:0;border-radius:8px;background:#f4c542;color:#17243a;font-weight:bold;cursor:pointer}
+.notice{background:#fff7ed;border:1px solid #fdba74;padding:14px;border-radius:10px}
+</style>
+</head>
+<body>
+<header><h1>ELIAS BINGO — Deposit Requests</h1><div id="status">Connecting to your Admin session…</div></header>
+<div class="summary">
+ <div class="stat"><strong id="total">0</strong><span>Total requests</span></div>
+ <div class="stat"><strong id="pending">0</strong><span>Pending</span></div>
+ <div class="stat"><strong id="approved">0</strong><span>Approved</span></div>
+ <div class="stat"><strong id="rejected">0</strong><span>Rejected</span></div>
+</div>
+<div style="margin:0 0 14px"><button id="refresh" type="button">Refresh now</button> <button id="back" type="button">Back to Admin</button></div>
+<div id="depositList"><div class="notice">Waiting for deposit data…</div></div>
+<script>
+"use strict";
+const SERVER="wss://elias-bingo.elum199276kk.workers.dev/room/";
+const SESSION_KEY="eliasBingoAdminAccountSession";
+const statusEl=document.getElementById("status");
+let socket=null,refreshTimer=null,reconnectTimer=null,session=null;
+function setStatus(t){statusEl.textContent=t;}
+function showDeposits(room){
+ const deposits=Object.values(room&&room.deposits||{}).filter(Boolean).sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
+ const count=x=>deposits.filter(d=>String(d.status||"pending").toLowerCase()===x).length;
+ document.getElementById("total").textContent=deposits.length;
+ document.getElementById("pending").textContent=count("pending");
+ document.getElementById("approved").textContent=count("approved");
+ document.getElementById("rejected").textContent=count("rejected");
+ const root=document.getElementById("depositList");root.replaceChildren();
+ if(!deposits.length){root.innerHTML='<div class="notice">No deposit requests have been received for this Game ID.</div>';return;}
+ deposits.forEach(dep=>{
+  const card=document.createElement("article");card.className="deposit";
+  const title=document.createElement("h2");title.textContent=(dep.playerName||"Player")+" • "+Number(dep.amount||0).toFixed(2)+" "+(dep.currency||"ETB");card.appendChild(title);
+  const st=document.createElement("div");st.className="meta status "+String(dep.status||"pending").toLowerCase();st.textContent="Status: "+String(dep.status||"PENDING").toUpperCase()+" • Verification: "+String(dep.verificationStatus||"NOT CHECKED").replaceAll("_"," ").toUpperCase();card.appendChild(st);
+  const line=(label,value)=>{const el=document.createElement("div");el.className="meta";el.textContent=label+": "+(value||"—");card.appendChild(el);};
+  line("Method",dep.method);line("Reference",dep.reference);
+  line("Receiving account",(dep.receivingAccount&&dep.receivingAccount.label)||"—");
+  line("Account number",(dep.receivingAccount&&dep.receivingAccount.accountNumber)||"—");
+  line("Submitted",Number(dep.createdAt)?new Date(Number(dep.createdAt)).toLocaleString():"—");
+  if(dep.verificationMessage)line("Verification note",dep.verificationMessage);
+  root.appendChild(card);
+ });
+}
+function disconnect(){if(refreshTimer)clearInterval(refreshTimer);if(reconnectTimer)clearTimeout(reconnectTimer);if(socket){try{socket.close()}catch{}socket=null;}}
+function connect(){
+ disconnect();
+ try{session=JSON.parse(localStorage.getItem(SESSION_KEY)||"null");}catch{session=null;}
+ if(!session||!session.token||!session.gameId||!session.expiresAt||Date.now()>=session.expiresAt){
+  setStatus("Admin session not found or expired. Sign in on the main Admin page first.");
+  document.getElementById("depositList").innerHTML='<div class="notice">Open admin-live.html, sign in, then open this page again.</div>';
+  return;
+ }
+ const ws=new WebSocket(SERVER+encodeURIComponent(session.gameId));socket=ws;
+ ws.addEventListener("open",()=>{if(socket!==ws)return;ws.send(JSON.stringify({type:"ADMIN_AUTH",token:session.token}));});
+ ws.addEventListener("message",e=>{
+  if(socket!==ws)return;let m;try{m=JSON.parse(e.data)}catch{return;}
+  if(m.type==="ADMIN_AUTH_OK"){
+   setStatus("Connected • Game ID: "+session.gameId+" • Live updates every 5 seconds");
+   ws.send(JSON.stringify({type:"GET_STATE"}));
+   if(refreshTimer)clearInterval(refreshTimer);
+   refreshTimer=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},5000);
+  }else if(m.type==="ROOM_STATE"&&m.data){showDeposits(m.data);}
+  else if(m.type==="ERROR"){setStatus("Admin connection error: "+(m.message||"Access denied"));}
+ });
+ ws.addEventListener("close",()=>{if(socket!==ws)return;setStatus("Disconnected. Reconnecting…");reconnectTimer=setTimeout(connect,3000);});
+ ws.addEventListener("error",()=>{if(socket===ws)setStatus("Connection error. Retrying…");});
+}
+document.getElementById("refresh").addEventListener("click",()=>{if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:"GET_STATE"}));else connect();});
+document.getElementById("back").addEventListener("click",()=>{location.href="admin-live.html";});
+window.addEventListener("storage",e=>{if(e.key===SESSION_KEY)connect();});
+connect();
+</script>
+</body>
+</html>
