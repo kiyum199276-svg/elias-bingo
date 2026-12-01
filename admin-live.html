@@ -30,7 +30,7 @@ iframe{display:none;width:100%;height:calc(100vh - 62px);border:0;background:#ff
 <link rel="icon" href="/icons/elias-bingo.svg" type="image/svg+xml">
 </head><body>
 <section id="loginScreen"><div class="loginCard"><div class="loginBrand">🎱 ELIAS BINGO</div><div class="loginSubtitle">LIVE ROOM • ADMIN ACCESS</div><h2>Admin Login</h2><input id="adminPhone" inputmode="tel" placeholder="Admin phone number" autocomplete="username"><input id="adminPassword" type="password" placeholder="Admin password" autocomplete="current-password"><button id="adminLogin" type="button">LOGIN TO BINGO</button><span id="status">Sign in with your registered Admin phone number and password.</span></div></section>
-<div id="bar" hidden><strong>ELIAS BINGO LIVE ROOM</strong><input id="gameId" readonly aria-label="Game ID"><button id="newRoom">Create permanent Game ID</button><button id="copy">Copy ID</button><select id="adminGameOption" aria-label="Admin game option" style="font-size:14px;padding:9px;border-radius:8px;border:0"><option value="manual">Manual Game</option></select><a href="admin-deposit-requests.html" target="_blank" rel="noopener" style="display:inline-block;padding:10px;border-radius:8px;background:#f4c542;color:#17243a;font-size:15px;font-weight:bold;text-decoration:none">Deposit History</a><button id="resetRound" type="button">Reset Game &amp; Release Cards</button></div>
+<div id="bar" hidden><strong>ELIAS BINGO LIVE ROOM</strong><input id="gameId" readonly aria-label="Game ID"><button id="newRoom">Create permanent Game ID</button><button id="copy">Copy ID</button><select id="adminGameOption" aria-label="Admin game option" style="font-size:14px;padding:9px;border-radius:8px;border:0"><option value="manual">Manual Game</option></select><input id="manualCardPrice" type="number" min="1" step="1" placeholder="ETB / card" aria-label="Manual game card price" style="width:95px;padding:9px"><button id="saveManualCardPrice" type="button">Save Price</button><a href="admin-deposit-requests.html" target="_blank" rel="noopener" style="display:inline-block;padding:10px;border-radius:8px;background:#f4c542;color:#17243a;font-size:15px;font-weight:bold;text-decoration:none">Deposit History</a><button id="resetRound" type="button">Reset Game &amp; Release Cards</button></div>
 <section id="passwordResetQueue" hidden aria-live="polite"></section>
 <iframe id="adminFrame" src="ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html" title="ELIAS BINGO Admin"></iframe>
 <script>
@@ -132,6 +132,7 @@ function connect(){
   if(m.type==="ADMIN_AUTH_OK"){document.getElementById("loginScreen").hidden=true;document.getElementById("bar").hidden=false;document.getElementById("bar").appendChild(status);status.textContent="Admin connected • Game ID: "+input.value;document.getElementById("adminFrame").style.display="block";ws.send(JSON.stringify({type:"GET_STATE"}));ws.send(JSON.stringify({type:"ADMIN_SELECT_GAME_OPTION",gameOptionId:"manual"}));if(depositRefreshTimer)clearInterval(depositRefreshTimer);depositRefreshTimer=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},5000);sync();}
   if(m.type==="ROOM_STATE"&&m.data){
     latestRoomState=m.data;
+    const manualPriceInput=document.getElementById("manualCardPrice");if(manualPriceInput&&Number(m.data.cardPrice)>0&&document.activeElement!==manualPriceInput)manualPriceInput.value=String(m.data.cardPrice);
      renderPasswordResetRequests(m.data);
     const roundKey="eliasBingoAdminRound:"+input.value,previousRound=localStorage.getItem(roundKey),incomingRound=String(Number(m.data.gameRound)||0);
     if(previousRound!==null&&previousRound!==incomingRound){
@@ -644,6 +645,13 @@ function sync(){
   status.textContent="Live • "+input.value+" • "+nums.length+" numbers called";
  }catch(e){status.textContent="Could not read Admin game state."}
 }
+document.getElementById("saveManualCardPrice").addEventListener("click",()=>{
+ if(!socket||socket.readyState!==WebSocket.OPEN){status.textContent="Connect Admin first.";return;}
+ const price=Number(document.getElementById("manualCardPrice").value);
+ if(!Number.isFinite(price)||price<=0){status.textContent="Enter a valid manual game price.";return;}
+ socket.send(JSON.stringify({type:"ADMIN_SET_CARD_PRICE",price}));
+ status.textContent="Saving manual game price…";
+});
 document.getElementById("resetRound").addEventListener("click",()=>{
  if(!socket||socket.readyState!==WebSocket.OPEN){status.textContent="Connect Admin first.";return;}
  if(!confirm("Reset this game round? All cards will become available to every player. Wallets and transaction history will stay safe."))return;
