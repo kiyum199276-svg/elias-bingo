@@ -313,6 +313,13 @@ export class BingoRoom {
       if (!this.roomState.cards) this.roomState.cards = {};
       if (!this.roomState.claims) this.roomState.claims = {};
       if (!this.roomState.withdrawals) this.roomState.withdrawals = {};
+      if (!this.roomState.usedDepositReferences) this.roomState.usedDepositReferences = {};
+      for (const deposit of Object.values(this.roomState.deposits || {})) {
+        const reference = String(deposit?.reference || "").trim().toUpperCase();
+        const verifiedReference = String(deposit?.verifiedTransactionReference || "").trim().toUpperCase();
+        if (reference) this.roomState.usedDepositReferences[reference] = true;
+        if (verifiedReference) this.roomState.usedDepositReferences[verifiedReference] = true;
+      }
       this.pruneFinancialHistory();
       if (!Number.isFinite(Number(this.roomState.cardPrice))) this.roomState.cardPrice = 0;
       if (!Number.isFinite(Number(this.roomState.roundSalesTotal))) this.roomState.roundSalesTotal = 0;
@@ -365,12 +372,15 @@ export class BingoRoom {
       const referenceMatches=!returnedReference||referenceKey(returnedReference)===referenceKey(normalizedReference);
       const verified=!!(item&&processingStatus==="completed"&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)===Number(deposit.amount)&&String(item.currency||"").toUpperCase()==="ETB"&&confirmedBefore===false);
       if(verified&&referenceMatches){
-        const used=Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==depositId&&d.status==="approved"&&String(d.verifiedTransactionReference||d.reference||"").toUpperCase()===(returnedReference||deposit.reference).toUpperCase());
+        this.roomState.usedDepositReferences = this.roomState.usedDepositReferences || {};
+        const usedReference=String(returnedReference||deposit.reference).trim().toUpperCase();
+        const used=!!this.roomState.usedDepositReferences[usedReference]&&usedReference!==String(deposit.reference||"").trim().toUpperCase() || Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==depositId&&d.status==="approved"&&String(d.verifiedTransactionReference||d.reference||"").trim().toUpperCase()===usedReference);
         if(used){deposit.status="rejected";deposit.verificationStatus="duplicate";deposit.verificationMessage="This verified transaction was already credited.";}
         else{
           const player=this.roomState.players?.[deposit.playerId];
           if(!player)return new Response("Deposit player no longer exists",{status:503});
           deposit.status="approved";deposit.verificationStatus="verified";deposit.verifiedAt=Date.now();deposit.verifiedTransactionReference=returnedReference||deposit.reference;
+          this.roomState.usedDepositReferences[usedReference] = true;
           deposit.verifyResult={bank:item.bank||deposit.method,amount:Number(item.amount),currency:item.currency,receiverAccount:item.receiverAccount||"",settlementAccountMatch:match};
           player.depositApproved=true;player.walletBalance=(Number(player.walletBalance)||0)+Number(deposit.amount);deposit.creditedToWallet=true;deposit.creditedAt=Date.now();
         }
@@ -665,8 +675,10 @@ export class BingoRoom {
       const receivingAccount=(this.roomState.availableReceivingAccounts||[]).find(x=>x.id===accountId);
       if(!receivingAccount){sender.send(JSON.stringify({type:"ERROR",message:"Choose an active receiving account registered by the Owner."}));return;}
       const normalizedReference = reference.toUpperCase();
-      const duplicate = Object.values(this.roomState.deposits || {}).some(d => d && String(d.reference || "").trim().toUpperCase() === normalizedReference);
+      this.roomState.usedDepositReferences = this.roomState.usedDepositReferences || {};
+      const duplicate = !!this.roomState.usedDepositReferences[normalizedReference] || Object.values(this.roomState.deposits || {}).some(d => d && String(d.reference || "").trim().toUpperCase() === normalizedReference);
       if (duplicate) { sender.send(JSON.stringify({type:"ERROR",message:"This reference number has already been used. Please enter a different payment reference."})); return; }
+      this.roomState.usedDepositReferences[normalizedReference] = true;
       const id = crypto.randomUUID(),createdAt=Date.now();
       const deposit={id,playerId,playerName:player.name,reference,amount,currency:"ETB",method:receivingAccount.provider,receivingAccountId:receivingAccount.id,receivingAccount:{id:receivingAccount.id,provider:receivingAccount.provider,label:receivingAccount.label,accountNumber:receivingAccount.accountNumber},status:"pending",verificationStatus:"not_checked",createdAt};
       this.roomState.deposits[id]=deposit;
