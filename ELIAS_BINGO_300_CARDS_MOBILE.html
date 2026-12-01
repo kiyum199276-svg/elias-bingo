@@ -527,6 +527,7 @@ function renderGameLobby(room=latestRoomState){
   const button=document.createElement("button");button.type="button";button.textContent=selectedGameOptionId===option.id?"SELECTED":"JOIN GAME";
   button.addEventListener("click",()=>{
    if(!roomSocket||roomSocket.readyState!==WebSocket.OPEN){document.getElementById("connectionStatus").textContent="Reconnect to select a game.";return;}
+   selectedCards=[];updateSelectedCards();
    selectedGameOptionId=option.id;
    roomSocket.send(JSON.stringify({type:"PLAYER_SELECT_GAME_OPTION",gameOptionId:option.id}));
    document.getElementById("connectionStatus").textContent="Opening "+option.price+" ETB game…";
@@ -684,7 +685,7 @@ function connectToGame(options={}){
        syncBingoVoice(message.data);
       calledNumbers=Array.isArray(message.data.calledNumbers)?message.data.calledNumbers:[];
       currentGameRound=Number(message.data.gameRound)||0;updatePlayerAutoStartCountdown(message.data);
-      const roundGameId=gameInput.value.trim(),roundKey="eliasBingoRoundV1:"+roundGameId,incomingRound=Number(message.data.gameRound)||0,previousRound=localStorage.getItem(roundKey);
+      const roundGameId=gameInput.value.trim(),roundKey="eliasBingoRoundV1:"+roundGameId+":"+String(selectedGameOptionId||"legacy"),incomingRound=Number(message.data.gameRound)||0,previousRound=localStorage.getItem(roundKey);
       if(previousRound!==null&&Number(previousRound)!==incomingRound){saved={};save();}
       localStorage.setItem(roundKey,String(incomingRound));
       winningPattern=typeof message.data.pattern==="string"?message.data.pattern:"";
