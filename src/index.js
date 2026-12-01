@@ -1695,10 +1695,10 @@ export class BingoRoom {
       return;
     }
     const startedAt=Number(this.roomState.autoStartStartedAt)||0;
-    if(!startedAt||this.roomState.gameStarted||Number(this.roomState.autoStartCompletedAt)||!this.roomState.autoStartEnabled)return;
+    if(!startedAt||this.roomState.gameStarted||Number(this.roomState.autoStartCompletedAt)||!this.roomState.autoStartEnabled){await this.scheduleCombinedRoomAlarm();return;}
     const deadline=startedAt+80000;
     if(Date.now()<deadline){await this.scheduleRoomAlarm(deadline);return;}
-    if(this.getAutoStartWalletCardCount()<=1){this.roomState.autoStartStartedAt=0;await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});return;}
+    if(this.getAutoStartWalletCardCount()<=1){this.roomState.autoStartStartedAt=0;await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});await this.scheduleCombinedRoomAlarm();return;}
     await this.startAutomaticGame("80-second-server-timer");
   }
   webSocketClose() {}
