@@ -391,12 +391,16 @@ export class BingoRoom {
   getGameOptionList() {
     return [5, 10, 20, 30, 50, 100, 200].map(price => {
       const game = this.gameRooms?.["auto-" + price];
+      const players=Object.values(game?.players||{}).filter(p=>(p.approvedCards||[]).length>0).length;
       return { id: "auto-" + price, price, controlMode: "automatic",
-        status: game?.status || "waiting", gameRound: Number(game?.gameRound) || 1 };
+        status: game?.gameStarted ? "live" : "waiting", gameRound: Number(game?.gameRound) || 1,
+        players, prizePool:(Number(game?.roundSalesTotal)||0)*0.8 };
     }).concat([{
       id: "manual", price: Number(this.gameRooms?.manual?.cardPrice) || 0,
-      controlMode: "admin", status: this.gameRooms?.manual?.status || "waiting",
-      gameRound: Number(this.gameRooms?.manual?.gameRound) || 1
+      controlMode: "admin", status: this.gameRooms?.manual?.gameStarted ? "live" : "waiting",
+      gameRound: Number(this.gameRooms?.manual?.gameRound) || 1,
+      players:Object.values(this.gameRooms?.manual?.players||{}).filter(p=>(p.approvedCards||[]).length>0).length,
+      prizePool:(Number(this.gameRooms?.manual?.roundSalesTotal)||0)*0.8
     }]);
   }
   async saveGameRooms() {
