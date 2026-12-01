@@ -656,7 +656,7 @@ function connectToGame(options={}){
       document.getElementById("passwordChangePanel").hidden=!message.mustChangePassword;
       passwordInput.value="";
       connectionStatus.textContent=message.mustChangePassword?"Password reset by Admin. Create a new password to continue.":"Player account connected.";
-      if(!message.mustChangePassword)showPlayerWindow("windowLobby");
+      if(!message.mustChangePassword){showPlayerWindow("windowLobby");try{ws.send(JSON.stringify({type:"GET_STATE"}));}catch(error){connectionStatus.textContent="Logged in, but could not request the latest game state.";}}
       if(message.mustChangePassword){document.getElementById("passwordChangePanel").scrollIntoView({behavior:"smooth",block:"center"});}
     }
     if(message.type==="BINGO_CLAIM_RECEIVED"){connectionStatus.textContent=message.serverVerified?(message.verified?"Server verified your BINGO claim for card "+message.cardNumber+". Wait for prize confirmation.":"Server rejected the claim for card "+message.cardNumber+": "+(message.reason||"The card does not meet the winning pattern.")):"BINGO claim received for card "+message.cardNumber+". Wait for Admin confirmation.";}
