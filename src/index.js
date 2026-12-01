@@ -484,6 +484,15 @@ export class BingoRoom {
         if(winnerCards.length){
           const winnerIds=[...new Set(winnerCards.map(x=>x.playerId))],sales=Number(game.roundSalesTotal)||0,prizePool=sales*.8,share=winnerIds.length?prizePool/winnerIds.length:0;
           if(prizePool>0){
+            if(!game.claims)game.claims={};
+            for(const winner of winnerCards){
+              const claimId=crypto.randomUUID(),card=BINGO_CARD_DATA[String(winner.cardNumber)];
+              game.claims[claimId]={claimId,playerId:winner.playerId,playerName:this.roomState.players?.[winner.playerId]?.name||"Player",
+                cardNumber:winner.cardNumber,cardValues:card,calledNumbers:[...game.calledNumbers],pattern:game.pattern,
+                patternName:names[game.pattern]||game.pattern,gameRound:Number(game.gameRound)||1,status:"confirmed",
+                serverVerified:true,serverVerdict:"winner",automatic:true,prizeAmount:share,prizePool,winnerCount:winnerIds.length,
+                paymentMethod:this.roomState.depositConfig?.enabled?"wallet":"cash",paidInCash:!this.roomState.depositConfig?.enabled,paidAt:now,claimedAt:now};
+            }
             if(this.roomState.depositConfig?.enabled)for(const id of winnerIds){const p=this.roomState.players?.[id];if(p)p.walletBalance=(Number(p.walletBalance)||0)+share;}
             game.winnerDisplay={gameRound:game.gameRound,winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players?.[id]?.name||"Player"),cards:winnerCards,pattern:names[game.pattern]||game.pattern,prizePool,sharePerWinner:share,currency:"ETB",confirmedAt:now,expiresAt:now+7000};
             if(!Array.isArray(game.winnerHistory))game.winnerHistory=[];
