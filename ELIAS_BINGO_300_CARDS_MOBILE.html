@@ -117,7 +117,7 @@ body:has(.bottom-nav:not([hidden])) main{padding-bottom:82px}
 <section id="window1" class="app-window">
 <section class="panel"><h2>1. Player Login</h2>
   <div style="display:grid;gap:8px;margin-bottom:12px">
-    <input id="gameIdInput" placeholder="Game ID / የጨዋታ መለያ" autocomplete="off" style="padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
+    <input id="gameIdInput" placeholder="Admin Game ID" autocomplete="off" style="padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
     <input id="playerPhoneInput" inputmode="tel" autocomplete="tel" placeholder="Phone number" style="padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
     <input id="playerPasswordInput" type="password" autocomplete="current-password" placeholder="Password (at least 8 characters)" style="padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
     <input id="playerNameInput" type="hidden">
@@ -272,7 +272,7 @@ function save(){try{localStorage.setItem(STORE_KEY,JSON.stringify(saved))}catch(
 document.getElementById("clearAllMarks").addEventListener("click",()=>{if(!confirm("Clear all your marked numbers on every card?"))return;saved={};save();render();});
 function updateGamePrizeInfo(room){if(!room)return;const approvedPlayers=new Set();Object.entries(room.cards||{}).forEach(([number,owner])=>{const card=Number(number),playerId=owner&&(typeof owner==="string"?owner:owner.playerId),state=owner&&typeof owner==="object"?String(owner.status||"approved"):"approved";if(Number.isInteger(card)&&card>=1&&card<=300&&playerId&&state==="approved")approvedPlayers.add(String(playerId));});Object.entries(room.players||{}).forEach(([id,player])=>{if(Array.isArray(player&&player.approvedCards)&&player.approvedCards.length)approvedPlayers.add(String(id));});const sales=Math.max(0,Number(room.roundSalesTotal)||0),prize=sales*.8,amountEl=document.getElementById("playerGameAmount"),winEl=document.getElementById("playerTotalWin"),playersEl=document.getElementById("playerGamePlayers"),selectionWin=document.getElementById("selectionTotalWin"),selectionPlayers=document.getElementById("selectionPlayers");if(amountEl)amountEl.textContent=sales.toFixed(2)+" ETB";if(winEl)winEl.textContent=prize.toFixed(2)+" ETB";if(playersEl)playersEl.textContent=String(approvedPlayers.size);if(selectionWin)selectionWin.textContent=prize.toFixed(2)+" ETB";if(selectionPlayers)selectionPlayers.textContent=String(approvedPlayers.size);}
 function updateSelectedCards(){const el=document.getElementById("selectedCards");el.textContent=selectedCards.length?"Selected cards: "+selectedCards.join(", "):"No cards added yet. Tap a card number, then SELECT.";const info=document.getElementById("cardPurchaseInfo");if(info)info.textContent="Game Amount (1 card): "+(cardPrice>0?cardPrice.toFixed(2)+" ETB":"Not set by Admin")+" • Selected total: "+(cardPrice>0?(cardPrice*selectedCards.length).toFixed(2)+" ETB":"—")+" • "+(depositConfig.enabled?"Wallet payment":"Cash payment to Admin; Admin approval required");const purchaseButton=document.getElementById("purchaseCardsBtn");if(purchaseButton)purchaseButton.textContent=depositConfig.enabled?"Buy with Wallet":"Send Cash Request to Admin";renderCardOptions();renderCardNumberGrid();renderSelectionPreview();}
-document.getElementById("addCardBtn").addEventListener("click",()=>{const n=Number(select.value)||1,owner=roomCards[String(n)],ownerId=owner&&(typeof owner==="string"?owner:owner.playerId);if(ownerId&&ownerId!==playerId){document.getElementById("purchaseStatus").textContent="Card "+n+" is unavailable. Please choose another card.";return;}if((approvedCards||[]).includes(n)||(pendingCards||[]).includes(n)){document.getElementById("purchaseStatus").textContent="Card "+n+" is already registered or waiting for Admin approval.";return;}if(!selectedCards.includes(n)){selectedCards.push(n);selectedCards.sort((a,b)=>a-b);updateSelectedCards();renderSelectionPreview();}else{alert("Card "+n+" is already selected.");}});
+document.getElementById("addCardBtn").addEventListener("click",()=>{const n=Number(select.value)||1,owner=roomCards[String(n)],ownerId=owner&&(typeof owner==="string"?owner:owner.playerId);if(ownerId&&ownerId!==playerId){document.getElementById("purchaseStatus").textContent="Card "+n+" is unavailable. Please choose another card.";return;}if((approvedCards||[]).includes(n)||(pendingCards||[]).includes(n)){document.getElementById("purchaseStatus").textContent="Card "+n+" is already registered or waiting for Admin approval.";return;}if(!selectedCards.includes(n)){if(depositConfig.enabled){const balance=Number(myPlayerRecord&&myPlayerRecord.walletBalance)||0,needed=cardPrice*(selectedCards.length+1);if(needed>balance){document.getElementById("purchaseStatus").textContent="Insufficient wallet balance. Add funds or select fewer cards.";return;}}selectedCards.push(n);selectedCards.sort((a,b)=>a-b);updateSelectedCards();renderSelectionPreview();}else{document.getElementById("purchaseStatus").textContent="Card "+n+" is already selected.";}});
 const PATTERN_NAMES={"6lines":"6 Any Line","5lines":"5 Any Line","4lines":"4 Any Line","2v2h":"2 Up + 2 Row","3v3h":"3 Up + 3 Row","different":"4 Different Lines","blackout":"Blackout","fourcorners":"Four Corners","xpattern":"X Pattern","plus":"Plus / Cross","topbottom":"Top + Bottom","frame":"Outside Frame","innerbox":"Inner Box","postage":"Postage Stamp"};
 const PATTERN_CELLS={"blackout":[...Array(25).keys()],"fourcorners":[0,4,20,24],"xpattern":[0,6,12,18,24,4,8,16,20],"plus":[2,7,10,11,12,13,14,17,22],"topbottom":[0,1,2,3,4,20,21,22,23,24],"frame":[0,1,2,3,4,5,9,10,14,15,19,20,21,22,23,24],"innerbox":[6,7,8,11,13,16,17,18]};
 function renderPatternBanner(){const el=document.getElementById("winningPattern");el.innerHTML="";if(!winningPattern){el.hidden=true;return;}el.hidden=false;el.append(document.createTextNode("Winning pattern: "+(winningPatternName||PATTERN_NAMES[winningPattern]||winningPattern)+" ("+(winningPatternMode==="auto"?"Auto":"Admin selected")+")"));const note=document.createElement("small");note.textContent=PATTERN_CELLS[winningPattern]?"Gold outlines show the target pattern on each card.":"Follow the pattern rule selected by the Admin.";el.appendChild(note);}
@@ -412,17 +412,17 @@ function positionSelectionPreview(){
 }
 function renderCardNumberGrid(){
  const grid=document.getElementById("cardNumberGrid");if(!grid)return;
- grid.innerHTML="";
+ const scrollTop=grid.scrollTop;grid.innerHTML="";
  for(let n=1;n<=300;n++){
   const owner=roomCards[String(n)],ownerId=owner&&(typeof owner==="string"?owner:owner.playerId);
-  const isOwned=ownerId===playerId,unavailable=!!ownerId&&!isOwned,chosen=selectedCards.includes(n);
+  const isOwned=ownerId===playerId||(approvedCards||[]).includes(n)||(pendingCards||[]).includes(n),unavailable=!!ownerId&&!isOwned,chosen=selectedCards.includes(n);
   const button=document.createElement("button");button.type="button";button.textContent=String(n);button.dataset.cardNumber=String(n);
-  button.className=unavailable?"unavailable":(isOwned?"owned":(chosen?"selected":""));
-  button.disabled=unavailable;
+  button.className=unavailable?"unavailable":(isOwned||chosen?"owned":"");button.disabled=unavailable;
   button.setAttribute("aria-label","Card "+n+(unavailable?", unavailable":isOwned?", already yours":chosen?", selected":", available"));
   button.addEventListener("click",()=>{if(unavailable)return;select.value=String(n);selectionPreviewOpen=true;renderSelectionPreview();});
   grid.appendChild(button);
  }
+ grid.scrollTop=scrollTop;
 }
 function renderSelectionPreview(){
  const n=Number(select.value)||1,values=DECK[String(n)],root=document.getElementById("selectionPreview"),boardRoot=document.getElementById("selectionCardPreview"),title=document.getElementById("selectionPreviewTitle"),statusEl=document.getElementById("selectionPreviewStatus");
@@ -563,6 +563,7 @@ function showPlayerWindow(which){
 function showWalletTab(tab){
  activeWalletTab=tab;
  showPlayerWindow("wallet");
+ ["Deposit","Withdraw","History"].forEach(label=>{const button=document.getElementById("walletTab"+label);if(button)button.classList.toggle("active",label.toLowerCase()===tab);});
 }
 function updatePlayerAutoStartCountdown(room=playerAutoStartRoom){
  const banner=document.getElementById("playerAutoStartCountdown");
@@ -802,7 +803,7 @@ window.addEventListener("beforeinstallprompt", event => {
     button.id = "eliasInstallButton";
     button.type = "button";
     button.textContent = "Install ELIAS BINGO";
-    button.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:99999;padding:12px 16px;border:0;border-radius:999px;background:#f4c542;color:#17243a;font-weight:700;box-shadow:0 3px 14px #0005";
+    button.style.cssText = "position:fixed;right:14px;bottom:74px;z-index:99999;padding:9px 12px;border:0;border-radius:999px;background:#f4c542;color:#17243a;font-weight:700;box-shadow:0 3px 14px #0005";
     button.addEventListener("click", async () => {
       if (!eliasInstallPrompt) return;
       eliasInstallPrompt.prompt();
