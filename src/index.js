@@ -324,20 +324,26 @@ export class BingoRoom {
       this.pruneFinancialHistory();
       if (!Number.isFinite(Number(this.roomState.cardPrice))) this.roomState.cardPrice = 0;
       if (!Number.isFinite(Number(this.roomState.roundSalesTotal))) this.roomState.roundSalesTotal = 0;
-      if (Object.values(this.roomState.deposits || {}).some(d => d && d.status === "pending" && d.verificationStatus === "queued" && d.verifyRequestId)) await this.scheduleRoomAlarm(Date.now()+15000);
+      if (Object.values(this.roomState.deposits || {}).some(d => d && d.status === "pending" && d.verificationStatus === "queued" && d.verifyRequestId)) await this.scheduleCombinedRoomAlarm();
     });
   }
 
 
   async scheduleRoomAlarm(requestedAt) {
-    let nextAt=Number(requestedAt)||Date.now()+60000;
+    await this.ctx.storage.put("roomTaskAlarmAt",Number(requestedAt)||Date.now()+60000);
+    await this.scheduleCombinedRoomAlarm();
+  }
+
+  async scheduleCombinedRoomAlarm() {
     const now=Date.now();
+    let nextAt=Number(await this.ctx.storage.get("roomTaskAlarmAt"))||0;
     for(const deposit of Object.values(this.roomState.deposits||{})){
       if(!deposit||deposit.status!=="pending"||deposit.verificationStatus!=="queued"||!deposit.verifyRequestId)continue;
       const pollAt=Number(deposit.nextVerifyPollAt)||now+15000;
-      nextAt=Math.min(nextAt,pollAt);
+      nextAt=nextAt?Math.min(nextAt,pollAt):pollAt;
     }
-    await this.ctx.storage.setAlarm(nextAt);
+    if(nextAt)await this.ctx.storage.setAlarm(nextAt);
+    else await this.ctx.storage.deleteAlarm();
   }
 
   async applyVerifyEtCompleted(requestId,depositId,item,processingStatus) {
@@ -405,7 +411,7 @@ export class BingoRoom {
       }
     }
     await this.saveState();
-    await this.scheduleRoomAlarm(now+15000);
+    await this.scheduleCombinedRoomAlarm();
   }
   async fetch(request) {
     await this.ready;
@@ -824,7 +830,7 @@ export class BingoRoom {
         }
       }
       await this.saveState();
-      if(deposit.verificationStatus==="queued")await this.scheduleRoomAlarm(Date.now()+15000);
+      if(deposit.verificationStatus==="queued")await this.scheduleCombinedRoomAlarm();
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"DEPOSIT_REQUEST_RECEIVED",depositId:id,status:deposit.status,verificationStatus:deposit.verificationStatus,message:deposit.verificationMessage||""}));
       return;
@@ -1307,7 +1313,14 @@ export class BingoRoom {
   }
   async alarm() {
     await this.ready;
+    const alarmNow=Date.now();
+    const taskAlarmAt=Number(await this.ctx.storage.get("roomTaskAlarmAt"))||0;
     await this.pollQueuedVerifyEtDeposits();
+    if(!taskAlarmAt||taskAlarmAt>alarmNow){
+      await this.scheduleCombinedRoomAlarm();
+      return;
+    }
+    await this.ctx.storage.delete("roomTaskAlarmAt");
     if(this.roomState.winnerRoundPending){
       this.roomState.gameRound=(Number(this.roomState.gameRound)||0)+1;
       this.roomState.autoStartCompletedAt=0;this.roomState.autoStartStartedAt=0;
@@ -1320,7 +1333,7 @@ export class BingoRoom {
     if(this.roomState.gameStarted&&this.roomState.gameStartedBy==="server"){
       const called=new Set((this.roomState.calledNumbers||[]).map(Number));
       const remaining=Array.from({length:75},(_,i)=>i+1).filter(n=>!called.has(n));
-      if(!remaining.length){await this.scheduleRoomAlarm(Date.now()+15000);return;}
+      if(!remaining.length){await this.scheduleCombinedRoomAlarm();return;}
       const next=remaining[Math.floor(Math.random()*remaining.length)];
       this.roomState.calledNumbers=[...(this.roomState.calledNumbers||[]),next];
       await this.saveState();
