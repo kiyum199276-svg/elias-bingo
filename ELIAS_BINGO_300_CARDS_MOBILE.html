@@ -524,7 +524,7 @@ function renderGameLobby(room=latestRoomState){
   const info=document.createElement("div"),heading=document.createElement("div");heading.className="game-room-price";heading.textContent=option.controlMode==="admin"?"Manual Game • "+Number(option.price).toFixed(0)+" ETB":Number(option.price).toFixed(0)+" ETB";
   const meta=document.createElement("div");meta.className="game-room-meta";meta.textContent=(option.controlMode==="admin"?"Admin controlled":"Automatic 24/7")+" • "+(Number(option.players)||0)+" players • Win "+(Number(option.prizePool)||0).toFixed(2)+" ETB";
   info.append(heading,meta);
-  const button=document.createElement("button");button.type="button";button.textContent=selectedGameOptionId===option.id?"SELECTED":"JOIN GAME";
+  const button=document.createElement("button");button.type="button";button.textContent=selectedGameOptionId===option.id?"SELECTED":option.status==="live"?"LIVE GAME":"JOIN GAME";
   button.addEventListener("click",()=>{
    if(!roomSocket||roomSocket.readyState!==WebSocket.OPEN){document.getElementById("connectionStatus").textContent="Reconnect to select a game.";return;}
    selectedCards=[];updateSelectedCards();
