@@ -436,7 +436,7 @@ export class BingoRoom {
     const game=this.gameRooms?.[optionId]; if(!game)return;
     const view={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
     for(const [pid,p] of Object.entries(view.players)){const gp=game.players?.[pid]||{};view.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null};}
-    for(const socket of this.ctx.getWebSockets()){try{const a=socket.deserializeAttachment()||{};if(a.gameOptionId===optionId)socket.send(JSON.stringify({type:"ROOM_STATE",data:view}));}catch{}}
+    for(const socket of this.ctx.getWebSockets()){try{const a=socket.deserializeAttachment()||{};if(a.gameOptionId===optionId)socket.send(JSON.stringify({type:"ROOM_STATE",data:view}));socket.send(JSON.stringify({type:"GAME_OPTIONS",options:this.getGameOptionList()}));}catch{}}
   }
   async processIndependentGameRooms(now=Date.now()) {
     let changed=false;
