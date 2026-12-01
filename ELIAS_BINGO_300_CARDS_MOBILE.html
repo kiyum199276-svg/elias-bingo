@@ -277,16 +277,14 @@ const PATTERN_NAMES={"6lines":"6 Any Line","5lines":"5 Any Line","4lines":"4 Any
 const PATTERN_CELLS={"blackout":[...Array(25).keys()],"fourcorners":[0,4,20,24],"xpattern":[0,6,12,18,24,4,8,16,20],"plus":[2,7,10,11,12,13,14,17,22],"topbottom":[0,1,2,3,4,20,21,22,23,24],"frame":[0,1,2,3,4,5,9,10,14,15,19,20,21,22,23,24],"innerbox":[6,7,8,11,13,16,17,18]};
 function renderPatternBanner(){const el=document.getElementById("winningPattern");el.innerHTML="";if(!winningPattern){el.hidden=true;return;}el.hidden=false;el.append(document.createTextNode("Winning pattern: "+(winningPatternName||PATTERN_NAMES[winningPattern]||winningPattern)+" ("+(winningPatternMode==="auto"?"Auto":"Admin selected")+")"));const note=document.createElement("small");note.textContent=PATTERN_CELLS[winningPattern]?"Gold outlines show the target pattern on each card.":"Follow the pattern rule selected by the Admin.";el.appendChild(note);}
 function renderAdminCallBoard(){
- const board=document.getElementById("adminCallBoard"),meta=document.getElementById("adminCallBoardMeta");if(!board||!meta)return;
- board.innerHTML="";const called=new Set(calledNumbers.map(Number)),latest=calledNumbers.length?Number(calledNumbers[calledNumbers.length-1]):0;
- for(let row=0;row<5;row++){
-  const head=document.createElement("div");head.className="admin-call-cell letter";head.textContent="BINGO"[row];board.appendChild(head);
-  for(let offset=1;offset<=15;offset++){
-   const n=row*15+offset,cell=document.createElement("div");cell.className="admin-call-cell"+(called.has(n)?" called":"")+(n===latest?" latest":"");cell.textContent=String(n);cell.setAttribute("aria-label","Number "+n+(called.has(n)?", called":""));
-   board.appendChild(cell);
+  const board=document.getElementById("adminCallBoard"),meta=document.getElementById("adminCallBoardMeta");if(!board||!meta)return;
+  board.innerHTML="";const called=new Set(calledNumbers.map(Number)),latest=calledNumbers.length?Number(calledNumbers[calledNumbers.length-1]):0;
+  for(let row=0;row<5;row++){
+    for(let offset=1;offset<=15;offset++){
+      const n=row*15+offset,cell=document.createElement("div");cell.className="admin-call-cell"+(called.has(n)?" called":"")+(n===latest?" latest":"");cell.textContent=String(n);cell.setAttribute("aria-label","Number "+n+(called.has(n)?", called":""));board.appendChild(cell);
+    }
   }
- }
- meta.textContent=called.size+" / 75 numbers called"+(latest?" • Latest: "+numberLabel(latest):"");
+  meta.textContent=called.size+" / 75 numbers called"+(latest?" • Latest: "+numberLabel(latest):"");
 }
 function renderWinnerCards(){
  const panel=document.getElementById("winnerCardsPanel"),container=document.getElementById("winnerCards");if(!panel||!container)return;
@@ -358,7 +356,9 @@ function render() {
   });
 }
 document.getElementById("showBtn").addEventListener("click",()=>{const status=document.getElementById("purchaseStatus");if(status&&/Phone number or password is incorrect|Enter your phone number and password/.test(status.textContent))status.textContent="";renderSelectionPreview();});
-select.addEventListener("change",renderSelectionPreview);
+select.addEventListener("change",()=>{selectionPreviewOpen=true;renderSelectionPreview();});
+document.getElementById("cardNumberGrid").addEventListener("scroll",positionSelectionPreview);
+document.getElementById("previewSelectBtn").addEventListener("click",()=>{document.getElementById("addCardBtn").click();selectionPreviewOpen=false;renderSelectionPreview();});
 document.getElementById("fullBtn").addEventListener("click",async()=>{
   try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();}catch(e){}
 });
@@ -653,13 +653,15 @@ function connectToGame(options={}){
       document.getElementById("passwordChangePanel").hidden=!message.mustChangePassword;
       passwordInput.value="";
       connectionStatus.textContent=message.mustChangePassword?"Password reset by Admin. Create a new password to continue.":"Player account connected.";
-      if(!message.mustChangePassword)showPlayerWindow("window2");
+      if(!message.mustChangePassword)showPlayerWindow("windowLobby");
       if(message.mustChangePassword){document.getElementById("passwordChangePanel").scrollIntoView({behavior:"smooth",block:"center"});}
     }
     if(message.type==="BINGO_CLAIM_RECEIVED"){connectionStatus.textContent=message.serverVerified?(message.verified?"Server verified your BINGO claim for card "+message.cardNumber+". Wait for prize confirmation.":"Server rejected the claim for card "+message.cardNumber+": "+(message.reason||"The card does not meet the winning pattern.")):"BINGO claim received for card "+message.cardNumber+". Wait for Admin confirmation.";}
     if(message.type==="PLAYER_PASSWORD_CHANGED"){
       document.getElementById("passwordChangePanel").hidden=true;
       document.getElementById("newPlayerPasswordInput").value="";
+      document.getElementById("profileNewPassword").value="";
+      document.getElementById("profilePasswordStatus").textContent="Password updated successfully.";
       connectionStatus.textContent="Password changed. Your account is ready.";
     }
     if(message.type==="ROOM_STATE"&&message.data){
@@ -679,16 +681,17 @@ function connectToGame(options={}){
       document.getElementById("cardPurchaseInfo").textContent="Game Amount (1 card): "+(cardPrice>0?cardPrice.toFixed(2)+" ETB":"Not set by Admin")+" • Selected total: "+(cardPrice>0?(cardPrice*selectedCards.length).toFixed(2)+" ETB":"—")+" • "+(depositConfig.enabled?"Wallet payment":"Cash payment to Admin; Admin approval required");
       document.getElementById("purchaseCardsBtn").textContent=depositConfig.enabled?"Buy with Wallet":"Send Cash Request to Admin";
       const allDeposits=message.data.deposits||{};
-      myDeposit=Object.values(allDeposits).filter(d=>d&&d.playerId===playerId).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))[0]||null;
+      myDeposits=Object.values(allDeposits).filter(d=>d&&d.playerId===playerId).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+      myDeposit=myDeposits[0]||null;
       renderDepositPanel();
       const me=message.data.players&&message.data.players[playerId];
       myPlayerRecord=me||{};
       if(me&&me.name){nameInput.value=me.name;}
       myWithdrawals=Object.values(message.data.withdrawals||{}).filter(x=>x&&x.playerId===playerId);
-      renderWalletPanel();
       approvedCards=me&&Array.isArray(me.approvedCards)?me.approvedCards:[];
       pendingCards=me&&Array.isArray(me.pendingCards)?me.pendingCards:[];
-      if(me&&!message.mustChangePassword)showPlayerWindow(approvedCards.length?"window3":"window2");
+      renderWalletPanel();renderTransactionHistory();renderProfile();renderGameLobby(message.data);
+      if(me&&!message.mustChangePassword&&message.data.gameStarted===true&&approvedCards.length&&currentPlayerWindow==="window2")showPlayerWindow("window3");
       updateGamePrizeInfo(message.data);
       updateSelectedCards();
       showCalledNumbers();render();
@@ -720,6 +723,26 @@ function connectToGame(options={}){
   ws.addEventListener("error",()=>{if(roomSocket===ws)connectionStatus.textContent="Connection interrupted. Reconnecting…";});
 }
 loginBtn.addEventListener("click",connectToGame);
+document.getElementById("toggleResetRequest").addEventListener("click",()=>{const panel=document.getElementById("resetRequestPanel");panel.hidden=!panel.hidden;if(!panel.hidden)document.getElementById("resetRequestStatus").textContent="";});
+document.getElementById("requestPlayerPasswordReset").addEventListener("click",()=>{
+ const gameId=gameInput.value.trim(),phone=phoneInput.value.trim(),button=document.getElementById("requestPlayerPasswordReset"),note=document.getElementById("resetRequestStatus");
+ if(!gameId||!phone){note.textContent="Enter your Admin Game ID and registered phone number above.";return;}
+ button.disabled=true;note.textContent="Sending request to the Admin…";let finished=false,requestSocket;
+ try{requestSocket=new WebSocket(SERVER_URL+encodeURIComponent(gameId));}catch{button.disabled=false;note.textContent="Could not connect. Check the Game ID and internet connection.";return;}
+ const timer=setTimeout(()=>{if(finished)return;finished=true;button.disabled=false;note.textContent="The server did not reply. Please try again.";try{requestSocket.close()}catch{}},15000);
+ requestSocket.addEventListener("open",()=>requestSocket.send(JSON.stringify({type:"PLAYER_REQUEST_PASSWORD_RESET",phone})));
+ requestSocket.addEventListener("message",event=>{let message;try{message=JSON.parse(event.data)}catch{return;}if(message.type==="PLAYER_PASSWORD_RESET_REQUESTED"){finished=true;clearTimeout(timer);note.textContent=message.message||"Your request was sent. Contact the Admin to verify your identity.";button.disabled=false;try{requestSocket.close()}catch{}}if(message.type==="ERROR"){finished=true;clearTimeout(timer);note.textContent=message.message||"Could not send reset request.";button.disabled=false;try{requestSocket.close()}catch{}}});
+ requestSocket.addEventListener("error",()=>{if(finished)return;finished=true;clearTimeout(timer);button.disabled=false;note.textContent="Connection error. Check the Admin Game ID and try again.";});
+});
+document.getElementById("navGames").addEventListener("click",()=>showPlayerWindow("windowLobby"));
+document.getElementById("navWallet").addEventListener("click",()=>showWalletTab("deposit"));
+document.getElementById("navProfile").addEventListener("click",()=>showPlayerWindow("profileWindow"));
+document.getElementById("walletTabDeposit").addEventListener("click",()=>showWalletTab("deposit"));
+document.getElementById("walletTabWithdraw").addEventListener("click",()=>showWalletTab("withdraw"));
+document.getElementById("walletTabHistory").addEventListener("click",()=>showWalletTab("history"));
+document.getElementById("profileOpenWalletHistory").addEventListener("click",()=>showWalletTab("history"));
+document.getElementById("profileChangePasswordBtn").addEventListener("click",()=>{if(!roomSocket||roomSocket.readyState!==WebSocket.OPEN){document.getElementById("profilePasswordStatus").textContent="Log in first.";return;}const next=document.getElementById("profileNewPassword").value;if(next.length<8||next.length>128){document.getElementById("profilePasswordStatus").textContent="Use a password from 8 to 128 characters.";return;}roomSocket.send(JSON.stringify({type:"PLAYER_CHANGE_PASSWORD",newPassword:next}));document.getElementById("profilePasswordStatus").textContent="Updating password…";});
+document.getElementById("playerLogout").addEventListener("click",()=>{if(roomSocket){try{roomSocket.close()}catch{}roomSocket=null;}if(playerReconnectTimer){clearTimeout(playerReconnectTimer);playerReconnectTimer=null;}playerSessionPhone="";playerId="";playerToken="";localStorage.removeItem("eliasBingoPlayerPhoneV1");localStorage.removeItem(PLAYER_TOKEN_KEY);localStorage.removeItem(PLAYER_ID_KEY);sessionStorage.removeItem(PLAYER_TOKEN_KEY);sessionStorage.removeItem(PLAYER_ID_KEY);document.getElementById("passwordChangePanel").hidden=true;passwordInput.value="";phoneInput.value="";showPlayerWindow("window1");connectionStatus.textContent="You have been logged out.";});
 document.getElementById("resumePlayerBtn").addEventListener("click",()=>{const savedPhone=localStorage.getItem("eliasBingoPlayerPhoneV1")||"";if(!savedPhone||!playerId||!playerToken){connectionStatus.textContent="Please log in with your phone number and password.";return;}playerSessionPhone=savedPhone;phoneInput.value=savedPhone;connectToGame({resume:true});});
 window.addEventListener("online",()=>{if(!playerSessionPhone||!playerId||!playerToken||!gameInput.value||(roomSocket&&roomSocket.readyState===WebSocket.OPEN))return;if(playerReconnectTimer){clearTimeout(playerReconnectTimer);playerReconnectTimer=null;}connectToGame({resume:true});});
 // No automatic login on page load; player must press Log in and enter credentials.
