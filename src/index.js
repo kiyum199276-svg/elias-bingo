@@ -736,7 +736,14 @@ export class BingoRoom {
     }
     if (data.type === "GET_STATE") {
       await this.refreshReceivingAccounts();
-      sender.send(JSON.stringify({ type: "ROOM_STATE", data: this.roomState })); return;
+      const identity=(()=>{try{return sender.deserializeAttachment()||{};}catch{return {};}})();
+      const optionId=String(identity.gameOptionId||"");
+      if(optionId&&this.gameRooms?.[optionId]){
+        const game=this.gameRooms[optionId],state={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
+        for(const [pid,p] of Object.entries(state.players)){const gp=game.players?.[pid]||{};state.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null};}
+        sender.send(JSON.stringify({type:"ROOM_STATE",data:state}));
+      }else sender.send(JSON.stringify({ type: "ROOM_STATE", data: this.roomState }));
+      return;
     }
     if (data.type === "PING") { sender.send(JSON.stringify({ type: "PONG" })); return; }
     const accountRequiredActions = new Set(["PLAYER_PURCHASE_CARDS","DEPOSIT_REQUEST","BINGO_CLAIM","PLAYER_WITHDRAWAL_REQUEST"]);
