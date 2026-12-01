@@ -733,9 +733,24 @@ function translateDepositText(value){
   .replace(/PENDING/g,"በመጠባበቅ ላይ");
 }
 function translateOnlyVerificationMessage(value){
- return value==="Verified amount does not match the requested amount."
-  ?"የተረጋገጠው የገንዘብ መጠን ከተጠየቀው መጠን ጋር አይዛመድም።"
-  :value;
+ const messages={
+  "This verified transaction was already credited.":"ይህ የተረጋገጠ ግብይት ከዚህ በፊት ወደ Wallet ገቢ ተደርጓል።",
+  "Signed webhook did not include full transaction details.":"በዲጂታል ፊርማ የተረጋገጠው webhook ሙሉ የግብይት ዝርዝሮችን አላካተተም።",
+  "Verification result is not completed.":"የማረጋገጫ ውጤቱ ገና አልተጠናቀቀም።",
+  "Receiving account could not be matched with certainty.":"የተቀባዩ ሂሳብ በእርግጠኝነት ሊረጋገጥ አልቻለም።",
+  "Verified amount does not match the requested amount.":"የተረጋገጠው የገንዘብ መጠን ከተጠየቀው መጠን ጋር አይዛመድም።",
+  "Verified currency is not ETB.":"የተረጋገጠው የገንዘብ አይነት ETB አይደለም።",
+  "Transaction is not confirmed as a first-time confirmation.":"ግብይቱ ለመጀመሪያ ጊዜ መረጋገጡ አልተረጋገጠም።",
+  "Returned reference does not match the submitted reference.":"ከVerify.et የተመለሰው የማጣቀሻ ቁጥር ከተላከው የማጣቀሻ ቁጥር ጋር አይዛመድም።",
+  "Verification did not satisfy all automatic-credit checks.":"ማረጋገጫው ለራስ-ሰር ገንዘብ ግባት የሚያስፈልጉትን ሁሉንም መስፈርቶች አላሟላም።",
+  "Verify.et API key is not configured. Manual review is required.":"የVerify.et API key አልተዋቀረም። በAdmin በእጅ መመርመር ያስፈልጋል።",
+  "CBE Birr verification requires the sender's phone number. Enter it with the deposit details.":"የCBE Birr ማረጋገጫ የላኪውን ስልክ ቁጥር ይፈልጋል። ከተቀማጭ ገንዘቡ ዝርዝር ጋር ያስገቡት።",
+  "Verification is queued. Wallet credit is waiting for complete receiver-match evidence.":"ማረጋገጫው በወረፋ ላይ ነው። የተቀባዩ ሂሳብ ሙሉ ማስረጃ እስኪገኝ ድረስ ገንዘቡ ወደ Wallet አይገባም።",
+  "Verify.et returned no completed transaction result.":"Verify.et የተጠናቀቀ የግብይት ውጤት አልመለሰም።",
+  "Verification service could not be reached. Manual review is required.":"የማረጋገጫ አገልግሎቱን ማግኘት አልተቻለም። በAdmin በእጅ መመርመር ያስፈልጋልፃ",
+  "Verify.et could not reach the bank after one safe retry. This is a temporary provider outage; check the receipt in the receiving account and use Admin review. No wallet credit was made.":"Verify.et ከአንድ ደህንነቱ የተጠበቀ ዳግም ሙከራ በኋላም ከባንኩ ጋር መገናኘት አልቻለም። ይህ ጊዜያዊ የአገልግሎት መቋረጥ ነው። ደረሰኙን በተቀባዩ ሂሳብ ያረጋግጡና Admin በእጅ ይመርምር። ወደ Wallet ገንዘብ አልገባም።"
+ };
+ return messages[String(value)]||value;
 }
 function translateDoc(doc){
  if(!doc||!doc.documentElement)return;
