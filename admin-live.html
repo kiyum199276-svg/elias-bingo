@@ -404,7 +404,7 @@ function renderDepositSettings(room){
  Object.values(deposits).sort((a,b)=>(Number(b&&b.createdAt)||0)-(Number(a&&a.createdAt)||0)).slice(0,40).forEach(dep=>{
   if(!dep)return;count++;
   const row=d.createElement("div");row.style.cssText="border:1px solid #d7dce5;border-radius:8px;padding:8px;margin:6px 0";
-  const label=d.createElement("div");const verification=String(dep.verificationStatus||"").toLowerCase();const displayStatus=verification==="manual_review"?"MANUAL REVIEW":verification==="queued"?"VERIFYING":verification==="verified"?"APPROVED":verification==="rejected"||verification==="duplicate"?"REJECTED":verification==="failed"?"VERIFICATION FAILED":String(dep.status||"pending").toUpperCase();label.textContent=(dep.playerName||"Player")+" • "+dep.amount+" "+dep.currency+" • "+dep.method+" • Ref: "+dep.reference+" • STATUS: "+displayStatus;row.appendChild(label);const verify=d.createElement("div");verify.className="claim-note";verify.textContent="Receiver: "+(dep.receivingAccount&&dep.receivingAccount.label||"Legacy account")+" • "+(dep.receivingAccount&&dep.receivingAccount.accountNumber||"");row.appendChild(verify);if(dep.verificationMessage){const note=d.createElement("div");note.className="claim-note";note.textContent=dep.verificationMessage;row.appendChild(note);}
+  const label=d.createElement("div");const verification=String(dep.verificationStatus||"").toLowerCase();const displayStatus=verification==="manual_review"?"MANUAL REVIEW":verification==="queued"?"VERIFYING":verification==="verified"?"APPROVED":verification==="rejected"||verification==="duplicate"?"REJECTED":verification==="failed"?"VERIFICATION FAILED":String(dep.status||"pending").toUpperCase();label.textContent=(dep.playerName||"Player")+" • "+dep.amount+" "+dep.currency+" • "+dep.method+" • Ref: "+dep.reference+" • STATUS: "+displayStatus;row.appendChild(label);const verify=d.createElement("div");verify.className="claim-note";verify.textContent="Receiver: "+(dep.receivingAccount&&dep.receivingAccount.label||"Legacy account")+" • "+(dep.receivingAccount&&dep.receivingAccount.accountNumber||"");row.appendChild(verify);if(dep.verificationMessage){const note=d.createElement("div");note.className="claim-note";note.textContent=translateOnlyVerificationMessage(dep.verificationMessage);row.appendChild(note);}
   const copy=d.createElement("button");copy.type="button";copy.textContent="Copy reference";copy.dataset.depositCopy=String(dep.reference||"");copy.style.cssText="margin:7px 6px 0 0;padding:8px 10px;border:0;border-radius:6px;background:#2563eb;color:white;font-weight:bold";row.appendChild(copy);
   if(dep.status==="pending"){const btn=d.createElement("button");btn.type="button";btn.textContent="Reject";btn.dataset.depositDecision="rejected";btn.dataset.depositId=dep.id;btn.style.cssText="margin:7px 6px 0 0;padding:8px 10px;border:0;border-radius:6px;background:#b42318;color:white;font-weight:bold";row.appendChild(btn);}
   root.appendChild(row);
@@ -732,36 +732,10 @@ function translateDepositText(value){
   .replace(/VERIFICATION FAILED/g,"ማረጋገጫው አልተሳካም")
   .replace(/PENDING/g,"በመጠባበቅ ላይ");
 }
-function translateDepositText(value){
- const messages={
- "This verified transaction was already credited.":"ይህ የተረጋገጠ ግብይት ከዚህ በፊት በWallet ተከፍሏል።",
- "Signed webhook did not include full transaction details.":"በዲጂታል ፊርማ የተረጋገጠው webhook ሙሉ የግብይት ዝርዝር አላካተተም።",
- "Verification result is not completed.":"የማረጋገጫ ውጤቱ ገና አልተጠናቀቀም።",
- "Receiving account could not be matched with certainty.":"የተቀባዩ ሂሳብ በእርግጠኝነት ሊረጋገጥ አልቻለም።",
- "Verified amount does not match the requested amount.":"የተረጋገጠው የገንዘብ መጠን ከተጠየቀው መጠን ጋር አይዛመድም።",
- "Verified currency is not ETB.":"የተረጋገጠው ገንዘብ አይነት ETB አይደለም።",
- "Transaction is not confirmed as a first-time confirmation.":"ግብይቱ የመጀመሪያ ማረጋገጫ መሆኑ አልተረጋገጠም።",
- "Returned reference does not match the submitted reference.":"ከVerify.et የተመለሰው የማጣቀሻ ቁጥር ከተላከው ጋር አይዛመድም።",
- "Verification did not satisfy all automatic-credit checks.":"ማረጋገጫው ለራስ-ሰር ክፍያ የሚያስፈልጉትን ሁሉንም መስፈርቶች አላሟላም።",
- "Verify.et API key is not configured. Manual review is required.":"የVerify.et API key አልተዋቀረም። Admin በእጅ መመርመር ያስፈልጋል።",
- "CBE Birr verification requires the sender's phone number. Enter it with the deposit details.":"የCBE Birr ማረጋገጫ የላኪውን ስልክ ቁጥር ይፈልጋል። ከDeposit ዝርዝሩ ጋር ያስገቡት።",
- "Verification is queued. Wallet credit is waiting for complete receiver-match evidence.":"ማረጋገጫው በወረፋ ላይ ነው። የተቀባዩ ሂሳብ ማስረጃ እስኪገኝ ድረስ ገንዘቡ ወደ Wallet አይገባም።",
- "Verify.et returned no completed transaction result.":"Verify.et የተጠናቀቀ የግብይት ውጤት አልመለሰም።",
- "Verification service could not be reached. Manual review is required.":"የማረጋገጫ አገልግሎቱን ማግኘት አልተቻለም። Admin በእጅ መመርመር ያስፈልጋል።"
- };
- let text=String(value);
- for(const [english,amharic] of Object.entries(messages)) text=text.split(english).join(amharic);
- text=text.replace("Verify.et could not reach the bank after one safe retry. This is a temporary provider outage; check the receipt in the receiving account and use Admin review. No wallet credit was made.","Verify.et ከደህንነቱ የተጠበቀ ዳግም ሙከራ በኋላም ከባንኩ ጋር መገናኘት አልቻለም። ጊዜያዊ የአገልግሎት መቋረጥ ነው፤ ደረሰኙን በተቀባዩ ሂሳብ ያረጋግጡና Admin በእጅ ይመርምር። ወደ Wallet ገንዘብ አልገባም።");
- return text
-  .replace(/ • Ref: /g," • ማጣቀሻ ቁጥር፦ ")
-  .replace(/ • STATUS: /g," • ሁኔታ፦ ")
-  .replace(/^Receiver: /,"ተቀባይ፦ ")
-  .replace(/MANUAL REVIEW/g,"በእጅ ምርመራ ይፈልጋል")
-  .replace(/VERIFYING/g,"በማረጋገጥ ላይ")
-  .replace(/APPROVED/g,"ጸድቋል")
-  .replace(/REJECTED/g,"ውድቅ ተደርጓል")
-  .replace(/VERIFICATION FAILED/g,"ማረጋገጫው አልተሳካም")
-  .replace(/PENDING/g,"በመጠባበቅ ላይ");
+function translateOnlyVerificationMessage(value){
+ return value==="Verified amount does not match the requested amount."
+  ?"የተረጋገጠው የገንዘብ መጠን ከተጠየቀው መጠን ጋር አይዛመድም።"
+  :value;
 }
 function translateDoc(doc){
  if(!doc||!doc.documentElement)return;
