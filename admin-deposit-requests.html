@@ -96,7 +96,7 @@ function connect(){
    if(refreshTimer)clearInterval(refreshTimer);
    refreshTimer=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},5000);
   }else if(m.type==="ROOM_STATE"&&m.data){showDeposits(m.data);}
-  else if(m.type==="ERROR"){setStatus("Admin connection error: "+(m.message||"Access denied"));if(/invalid|expired|unauthor/i.test(m.message||""))showLogin("Admin authentication failed. Please sign in again.");}
+  else if(m.type==="ERROR"){document.querySelectorAll(".actions button").forEach(button=>button.disabled=false);setStatus("Admin action error: "+(m.message||"Access denied"));if(/invalid|expired|unauthor/i.test(m.message||""))showLogin("Admin authentication failed. Please sign in again.");}
  });
  ws.addEventListener("close",()=>{if(socket!==ws)return;setStatus("Disconnected. Reconnecting…");reconnectTimer=setTimeout(connect,3000);});
  ws.addEventListener("error",()=>{if(socket===ws)setStatus("Connection error. Retrying…");});
