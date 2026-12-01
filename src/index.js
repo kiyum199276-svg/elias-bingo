@@ -327,6 +327,84 @@ export class BingoRoom {
     });
   }
 
+
+  async scheduleRoomAlarm(requestedAt) {
+    let nextAt=Number(requestedAt)||Date.now()+60000;
+    const now=Date.now();
+    for(const deposit of Object.values(this.roomState.deposits||{})){
+      if(!deposit||deposit.status!=="pending"||deposit.verificationStatus!=="queued"||!deposit.verifyRequestId)continue;
+      const pollAt=Number(deposit.nextVerifyPollAt)||now+15000;
+      nextAt=Math.min(nextAt,pollAt);
+    }
+    await this.ctx.storage.setAlarm(nextAt);
+  }
+
+  async applyVerifyEtCompleted(requestId,depositId,item,processingStatus) {
+    const deposit=this.roomState.deposits?.[depositId];
+    if(!deposit||deposit.verifyRequestId!==requestId)return {ok:false,error:"Deposit mapping mismatch"};
+    if(deposit.status==="approved"&&deposit.creditedToWallet)return {ok:true,duplicate:true};
+    if(deposit.status!=="pending"||deposit.verificationStatus!=="queued")return {ok:true,skipped:true,status:deposit.status};
+    const match=item?.settlementAccountMatch,confirmedBefore=item?.confirmationHistory?.confirmedBefore;
+    const normalizedReference=String(deposit.reference||"").trim().toUpperCase();
+    const returnedReference=String(item?.referenceNumber||item?.receiptNumber||item?.transactionNumber||"").trim();
+    const referenceKey=value=>{const raw=String(value||"").trim().toUpperCase();try{const parsed=new URL(raw);return decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop()||raw).toUpperCase();}catch{return raw;}};
+    const referenceMatches=!returnedReference||referenceKey(returnedReference)===referenceKey(normalizedReference);
+    const verified=!!(item&&String(processingStatus||"").toLowerCase()==="completed"&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)===Number(deposit.amount)&&String(item.currency||"").toUpperCase()==="ETB"&&confirmedBefore===false);
+    if(!match){
+      deposit.verificationMessage="Verify.et completed result is missing settlementAccountMatch. Wallet credit is on hold while polling continues.";
+      deposit.nextVerifyPollAt=Date.now()+15000;
+      await this.saveState();
+      return {ok:true,waitingForMatch:true};
+    }
+    if(verified&&referenceMatches){
+      this.roomState.usedDepositReferences=this.roomState.usedDepositReferences||{};
+      const usedReference=String(returnedReference||deposit.reference).trim().toUpperCase();
+      const used=!!this.roomState.usedDepositReferences[usedReference]&&usedReference!==String(deposit.reference||"").trim().toUpperCase()||Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==depositId&&d.status==="approved"&&String(d.verifiedTransactionReference||d.reference||"").trim().toUpperCase()===usedReference);
+      if(used){deposit.status="rejected";deposit.verificationStatus="duplicate";deposit.verificationMessage="This verified transaction was already credited.";}
+      else{
+        const player=this.roomState.players?.[deposit.playerId];
+        if(!player)return {ok:false,error:"Deposit player no longer exists"};
+        const creditedAt=Date.now();
+        deposit.status="approved";deposit.verificationStatus="verified";deposit.verifiedAt=creditedAt;deposit.verifiedTransactionReference=returnedReference||deposit.reference;
+        this.roomState.usedDepositReferences[usedReference]=true;
+        deposit.verifyResult={bank:item.bank||deposit.method,amount:Number(item.amount),currency:item.currency,receiverAccount:item.receiverAccount||"",settlementAccountMatch:match};
+        player.depositApproved=true;player.walletBalance=(Number(player.walletBalance)||0)+Number(deposit.amount);deposit.creditedToWallet=true;deposit.creditedAt=creditedAt;
+        deposit.verificationMessage="Verify.et verified the transaction and the wallet was credited.";
+      }
+    }else{
+      deposit.status="pending";deposit.verificationStatus="manual_review";
+      deposit.verificationMessage=!referenceMatches?"Returned reference does not match the submitted reference.":Number(item.amount)!==Number(deposit.amount)?"Verified amount does not match the requested amount.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":confirmedBefore!==false?"Transaction is not confirmed as a first-time confirmation.":item.verified!==true?"Verify.et did not mark this transaction verified.":match.matched!==true||match.ambiguous!==false?"Receiving account did not match with certainty.":"Verification did not satisfy all automatic-credit checks.";
+    }
+    deposit.webhookProcessedAt=Date.now();
+    await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
+    return {ok:true,status:deposit.status,verificationStatus:deposit.verificationStatus};
+  }
+
+  async pollQueuedVerifyEtDeposits() {
+    const queued=Object.values(this.roomState.deposits||{}).filter(d=>d&&d.status==="pending"&&d.verificationStatus==="queued"&&d.verifyRequestId);
+    if(!queued.length)return;
+    const now=Date.now();
+    for(const deposit of queued.slice(0,10)){
+      if(Number(deposit.nextVerifyPollAt)>now)continue;
+      deposit.nextVerifyPollAt=now+15000;
+      try{
+        const response=await fetch("https://verify.et/api/verify/"+encodeURIComponent(deposit.verifyRequestId),{method:"GET",headers:{"x-api-key":this.env.VERIFY_ET_API_KEY,"Accept":"application/json"}});
+        const payload=await response.json().catch(()=>({}));
+        if(!response.ok)continue;
+        const item=payload?.data?.result;
+        const status=String(payload?.data?.processingStatus||payload?.processingStatus||item?.processingStatus||"").toLowerCase();
+        if(item&&item.settlementAccountMatch){
+          await this.applyVerifyEtCompleted(String(deposit.verifyRequestId),String(deposit.id),item,status||"completed");
+        }else if(item){
+          deposit.verificationMessage="Verify.et result is available, but settlementAccountMatch is missing. Wallet credit remains on hold; checking again.";
+        }
+      }catch(error){
+        console.warn("verify-et polling failed",JSON.stringify({requestId:String(deposit.verifyRequestId),error:String(error)}));
+      }
+    }
+    await this.saveState();
+    await this.scheduleRoomAlarm(now+15000);
+  }
   async fetch(request) {
     await this.ready;
     if (this.pruneFinancialHistory()) await this.ctx.storage.put("roomState", this.roomState);
@@ -354,44 +432,27 @@ export class BingoRoom {
       const deposit=this.roomState.deposits?.[depositId];
       if(!requestId||!deposit||deposit.verifyRequestId!==requestId)return new Response("Deposit mapping mismatch",{status:409});
       if(deposit.status==="approved"&&deposit.creditedToWallet)return new Response(JSON.stringify({ok:true,duplicate:true}),{headers:{"Content-Type":"application/json"}});
-      // The POST /api/verify request may already have returned a completed result
-      // and processed it before Verify.et sends its completed webhook. A webhook
-      // for a deposit that is no longer queued is an acknowledgement-only duplicate;
-      // never turn it into a retryable 503 or credit the wallet a second time.
       if(deposit.status!=="pending"||deposit.verificationStatus!=="queued"){
-        return new Response(JSON.stringify({ok:true,skipped:true,reason:"Deposit was already handled by the immediate verification response.",status:deposit.status,verificationStatus:deposit.verificationStatus}),{headers:{"Content-Type":"application/json"}});
+        return new Response(JSON.stringify({ok:true,skipped:true,status:deposit.status,verificationStatus:deposit.verificationStatus}),{headers:{"Content-Type":"application/json"}});
       }
-      // Use the signed completed-webhook transaction payload. The GET status
-      // endpoint only returns request status metadata, not amount, receiver match,
-      // or confirmation history, so it cannot safely authorize a wallet credit.
-      const item=body.verificationData&&typeof body.verificationData==="object"?body.verificationData:null;
-      const match=item?.settlementAccountMatch,confirmedBefore=item?.confirmationHistory?.confirmedBefore;
-      const processingStatus=String(item?.processingStatus||body.verification?.processingStatus||"").toLowerCase();
-      const normalizedReference=String(deposit.reference||"").trim().toUpperCase();
-      const returnedReference=String(item?.referenceNumber||item?.receiptNumber||item?.transactionNumber||"").trim();
-      const referenceKey=value=>{const raw=String(value||"").trim().toUpperCase();try{const url=new URL(raw);return decodeURIComponent(url.pathname.split("/").filter(Boolean).pop()||raw).toUpperCase();}catch{return raw;}};
-      const referenceMatches=!returnedReference||referenceKey(returnedReference)===referenceKey(normalizedReference);
-      const verified=!!(item&&processingStatus==="completed"&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)===Number(deposit.amount)&&String(item.currency||"").toUpperCase()==="ETB"&&confirmedBefore===false);
-      if(verified&&referenceMatches){
-        this.roomState.usedDepositReferences = this.roomState.usedDepositReferences || {};
-        const usedReference=String(returnedReference||deposit.reference).trim().toUpperCase();
-        const used=!!this.roomState.usedDepositReferences[usedReference]&&usedReference!==String(deposit.reference||"").trim().toUpperCase() || Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==depositId&&d.status==="approved"&&String(d.verifiedTransactionReference||d.reference||"").trim().toUpperCase()===usedReference);
-        if(used){deposit.status="rejected";deposit.verificationStatus="duplicate";deposit.verificationMessage="This verified transaction was already credited.";}
-        else{
-          const player=this.roomState.players?.[deposit.playerId];
-          if(!player)return new Response("Deposit player no longer exists",{status:503});
-          deposit.status="approved";deposit.verificationStatus="verified";deposit.verifiedAt=Date.now();deposit.verifiedTransactionReference=returnedReference||deposit.reference;
-          this.roomState.usedDepositReferences[usedReference] = true;
-          deposit.verifyResult={bank:item.bank||deposit.method,amount:Number(item.amount),currency:item.currency,receiverAccount:item.receiverAccount||"",settlementAccountMatch:match};
-          player.depositApproved=true;player.walletBalance=(Number(player.walletBalance)||0)+Number(deposit.amount);deposit.creditedToWallet=true;deposit.creditedAt=Date.now();
-        }
-      }else{
-        deposit.verificationStatus="manual_review";
-        deposit.verificationMessage=!item?"Signed webhook did not include full transaction details.":processingStatus!=="completed"?"Verification result is not completed.":!match?.matched||match?.ambiguous?"Receiving account could not be matched with certainty.":Number(item.amount)!==Number(deposit.amount)?"Verified amount does not match the requested amount.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":confirmedBefore!==false?"Transaction is not confirmed as a first-time confirmation.":!referenceMatches?"Returned reference does not match the submitted reference.":"Verification did not satisfy all automatic-credit checks.";
+      let item=body.verificationData&&typeof body.verificationData==="object"?body.verificationData:null;
+      let processingStatus=String(item?.processingStatus||body.verification?.processingStatus||"").toLowerCase();
+      // Verify.et documents the receiver match in the GET result when it is absent
+      // from the signed webhook. Never credit using an incomplete webhook payload.
+      if(!item?.settlementAccountMatch&&this.env.VERIFY_ET_API_KEY){
+        try{
+          const response=await fetch("https://verify.et/api/verify/"+encodeURIComponent(requestId),{method:"GET",headers:{"x-api-key":this.env.VERIFY_ET_API_KEY,"Accept":"application/json"}});
+          const payload=await response.json().catch(()=>({}));
+          if(response.ok&&payload?.data?.result){
+            item=payload.data.result;
+            processingStatus=String(payload?.data?.processingStatus||payload?.processingStatus||item.processingStatus||processingStatus).toLowerCase();
+          }
+        }catch(error){console.warn("verify-et webhook GET fallback failed",JSON.stringify({requestId,error:String(error)}));}
       }
-      deposit.webhookProcessedAt=Date.now();
-      await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
-      return new Response(JSON.stringify({ok:true,status:deposit.status,verificationStatus:deposit.verificationStatus}),{headers:{"Content-Type":"application/json"}});
+      const result=await this.applyVerifyEtCompleted(requestId,depositId,item,processingStatus);
+      if(result.waitingForMatch)await this.scheduleRoomAlarm(Date.now()+15000);
+      if(!result.ok)return new Response(result.error||"Deposit verification failed",{status:503});
+      return new Response(JSON.stringify(result),{headers:{"Content-Type":"application/json"}});
     }
     if (requestUrl.pathname === "/owner-snapshot" && request.method === "GET") {
       const players=Object.entries(this.roomState.players||{}).map(([playerId,p])=>({
@@ -719,6 +780,7 @@ export class BingoRoom {
           if(response.status===202||result.status==="queued"||result.processingStatus==="queued"){
             deposit.verificationStatus="queued";
             deposit.verificationMessage="Verification is queued. Wallet credit is waiting for complete receiver-match evidence.";
+            deposit.nextVerifyPollAt=Date.now()+15000;
             if(deposit.verifyRequestId){
               const registryId=this.env.OWNER_REGISTRY.idFromName("global");
               const mapResponse=await this.env.OWNER_REGISTRY.get(registryId).fetch("https://registry/verify-map-save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId:deposit.verifyRequestId,gameId:this.roomState.gameId,depositId:id,createdAt:Date.now()})});
@@ -760,6 +822,7 @@ export class BingoRoom {
         }
       }
       await this.saveState();
+      if(deposit.verificationStatus==="queued")await this.scheduleRoomAlarm(Date.now()+15000);
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"DEPOSIT_REQUEST_RECEIVED",depositId:id,status:deposit.status,verificationStatus:deposit.verificationStatus,message:deposit.verificationMessage||""}));
       return;
@@ -922,7 +985,7 @@ export class BingoRoom {
       this.roomState.winnerHistory.push({gameRound:Number(first.gameRound)||0,pattern:first.patternName||first.pattern||"",calledNumbers:first.calledNumbers||[],winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players[id]?.name||"Player"),salesTotal:pool,prizePool:totalPrize,sharePerWinner:share,paymentMethod:depositOn?"wallet":"cash",paidInCash:!depositOn,paidAt:settledAt,settledAt});
       this.roomState.winnerDisplay={gameRound:Number(first.gameRound)||0,winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players[id]?.name||"Player"),pattern:first.patternName||first.pattern||"",prizePool:totalPrize,sharePerWinner:share,currency:"ETB",confirmedAt:settledAt,expiresAt:settledAt+7000};
       this.roomState.winnerRoundPending=true;
-      await this.saveState();await this.ctx.storage.setAlarm(settledAt+7000);this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      await this.saveState();await this.scheduleRoomAlarm(settledAt+7000);this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"ROUND_WINNERS_SETTLED",winnerCount:winnerIds.length,prizePool:totalPrize,sharePerWinner:share,paymentMethod:depositOn?"wallet":"cash",gameRound:Number(first.gameRound)||0,displaySeconds:7}));
       return;
     }
@@ -1150,7 +1213,7 @@ export class BingoRoom {
     this.roomState.autoStartCompletedAt=now;
     this.roomState.autoStartStartedAt=0;
     await this.saveState();
-    await this.ctx.storage.setAlarm(now+5000);
+    await this.scheduleRoomAlarm(now+5000);
     this.broadcast({type:"ROOM_STATE",data:this.roomState});
     return true;
   }
@@ -1163,7 +1226,7 @@ export class BingoRoom {
       return;
     }
     if(!Number(this.roomState.autoStartStartedAt))this.roomState.autoStartStartedAt=Date.now();
-    await this.ctx.storage.setAlarm(Number(this.roomState.autoStartStartedAt)+80000);
+    await this.scheduleRoomAlarm(Number(this.roomState.autoStartStartedAt)+80000);
     await this.saveState();
   }
   async refreshReceivingAccounts() {
@@ -1236,12 +1299,13 @@ export class BingoRoom {
     this.roomState.winnerDisplay={gameRound:round,winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players[id]?.name||"Player"),pattern:this.roomState.patternName||pattern,prizePool,sharePerWinner:share,currency:"ETB",confirmedAt:settledAt,expiresAt:settledAt+7000};
     this.roomState.winnerRoundPending=true;
     await this.saveState();
-    await this.ctx.storage.setAlarm(settledAt+7000);
+    await this.scheduleRoomAlarm(settledAt+7000);
     this.broadcast({type:"ROOM_STATE",data:this.roomState});
     return true;
   }
   async alarm() {
     await this.ready;
+    await this.pollQueuedVerifyEtDeposits();
     if(this.roomState.winnerRoundPending){
       this.roomState.gameRound=(Number(this.roomState.gameRound)||0)+1;
       this.roomState.autoStartCompletedAt=0;this.roomState.autoStartStartedAt=0;
@@ -1260,13 +1324,13 @@ export class BingoRoom {
       await this.saveState();
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
       if(await this.settleAutomaticWinnerCards())return;
-      await this.ctx.storage.setAlarm(Date.now()+5000);
+      await this.scheduleRoomAlarm(Date.now()+5000);
       return;
     }
     const startedAt=Number(this.roomState.autoStartStartedAt)||0;
     if(!startedAt||this.roomState.gameStarted||Number(this.roomState.autoStartCompletedAt)||!this.roomState.autoStartEnabled)return;
     const deadline=startedAt+80000;
-    if(Date.now()<deadline){await this.ctx.storage.setAlarm(deadline);return;}
+    if(Date.now()<deadline){await this.scheduleRoomAlarm(deadline);return;}
     if(this.getAutoStartWalletCardCount()<=1){this.roomState.autoStartStartedAt=0;await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});return;}
     await this.startAutomaticGame("80-second-server-timer");
   }
