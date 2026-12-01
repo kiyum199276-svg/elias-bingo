@@ -716,6 +716,22 @@ const translations={
 "Card assigned.":"ካርዱ ተመድቧል።",
 "No pending card requests.":"በመጠባበቅ ላይ ያለ የካርድ ጥያቄ የለም።"
 };
+function translateDepositText(value){
+ return String(value)
+  .replace(/^Pending deposit requests$/,"በመጠባበቅ ላይ ያሉ የተቀማጭ ጥያቄዎች")
+  .replace(/^No deposit requests\\.?$/,"ምንም የተቀማጭ ጥያቄ የለም።")
+  .replace(/^No deposit requests yet\\.?$/,"እስካሁን የተቀማጭ ጥያቄ የለም።")
+  .replace(/ • Ref: /g," • ማጣቀሻ ቁጥር፦ ")
+  .replace(/ • STATUS: /g," • ሁኔታ፦ ")
+  .replace(/^Receiver: /,"ተቀባይ፦ ")
+  .replace(/ • Legacy account/g," • የቀድሞ ሂሳብ")
+  .replace(/MANUAL REVIEW/g,"በእጅ ምርመራ ይፈልጋል")
+  .replace(/VERIFYING/g,"በማረጋገጥ ላይ")
+  .replace(/APPROVED/g,"ጸድቋል")
+  .replace(/REJECTED/g,"ውድቅ ተደርጓል")
+  .replace(/VERIFICATION FAILED/g,"ማረጋገጫው አልተሳካም")
+  .replace(/PENDING/g,"በመጠባበቅ ላይ");
+}
 function translateDoc(doc){
  if(!doc||!doc.documentElement)return;
  doc.documentElement.lang="am";
@@ -724,7 +740,7 @@ function translateDoc(doc){
  nodes.forEach(node=>{
   const parent=node.parentElement;if(!parent||parent.closest("button,script,style,textarea,option"))return;
   const original=node.nodeValue.trim();if(!original)return;
-  if(translations[original])node.nodeValue=node.nodeValue.replace(original,translations[original]);
+  if(translations[original])node.nodeValue=node.nodeValue.replace(original,translations[original]);else{const translated=translateDepositText(node.nodeValue);if(translated!==node.nodeValue)node.nodeValue=translated;}
  });
  const attrs=["placeholder","aria-label","title"];
  (doc.querySelectorAll("input,textarea,[aria-label],[title]")||[]).forEach(el=>{
