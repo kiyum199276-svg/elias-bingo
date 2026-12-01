@@ -733,6 +733,7 @@ function translateDepositText(value){
   .replace(/PENDING/g,"በመጠባበቅ ላይ");
 }
 function translateOnlyVerificationMessage(value){
+ const raw=String(value||"").trim();
  const messages={
   "This verified transaction was already credited.":"ይህ የተረጋገጠ ግብይት ከዚህ በፊት ወደ Wallet ገቢ ተደርጓል።",
   "Signed webhook did not include full transaction details.":"በዲጂታል ፊርማ የተረጋገጠው webhook ሙሉ የግብይት ዝርዝሮችን አላካተተም።",
@@ -750,7 +751,18 @@ function translateOnlyVerificationMessage(value){
   "Verification service could not be reached. Manual review is required.":"የማረጋገጫ አገልግሎቱን ማግኘት አልተቻለም። በAdmin በእጅ መመርመር ያስፈልጋል።",
   "Verify.et could not reach the bank after one safe retry. This is a temporary provider outage; check the receipt in the receiving account and use Admin review. No wallet credit was made.":"Verify.et ከአንድ ደህንነቱ የተጠበቀ ዳግም ሙከራ በኋላም ከባንኩ ጋር መገናኘት አልቻለም። ይህ ጊዜያዊ የአገልግሎት መቋረጥ ነው። ደረሰኙን በተቀባዩ ሂሳብ ያረጋግጡና Admin በእጅ ይመርምር። ወደ Wallet ገንዘብ አልገባም።"
  };
- return messages[String(value)]||value;
+ if(messages[raw])return messages[raw];
+ if(raw.startsWith("Verification completed submission, but webhook mapping save failed:")){
+  return "የማረጋገጫ ጥያቄው ተልኳል፣ ግን የwebhook ማገናኛ መረጃውን ማስቀመጥ አልተሳካም። የስህተት ኮድ፦ "+raw.split(":").slice(1).join(":").trim();
+ }
+ if(raw==="Unsupported Verify.et provider.")return "ይህ የVerify.et አገልግሎት አቅራቢ አይደገፍም።";
+ if(raw.startsWith("Verify.et could not verify this transaction.")||raw.startsWith("Verify.et could not verify")||raw.startsWith("Verification failed")||raw.startsWith("upstream_unavailable")){
+  return "Verify.et ይህን ግብይት ማረጋገጥ አልቻለም። በAdmin በእጅ ይመርምሩ።";
+ }
+ if(raw && /^[A-Za-z]/.test(raw)){
+  return "የማረጋገጫ ሂደቱ ላይ ችግር ተፈጥሯል። በAdmin በእጅ ይመርምሩ።";
+ }
+ return raw;
 }
 function translateDoc(doc){
  if(!doc||!doc.documentElement)return;
