@@ -1162,6 +1162,10 @@ export class BingoRoom {
         if (!resetRequest || resetRequest.status !== "pending" || resetRequest.phone !== phone) {
           sender.send(JSON.stringify({type:"ERROR",message:"This password-reset request is no longer pending or does not match the player."})); return;
         }
+      } else {
+        // Preserve the legacy manual Admin reset flow while resolving any matching
+        // player request already shown in the Admin dashboard.
+        resetRequest = Object.values(this.roomState.passwordResetRequests || {}).find(item => item && item.status === "pending" && item.phone === phone) || null;
       }
       const salt = randomHex(16); account.salt = salt; account.passwordHash = await hashPassword(temporaryPassword,salt); account.iterations = PASSWORD_ITERATIONS; account.mustChangePassword = true; account.passwordResetAt = Date.now();
       await this.ctx.storage.put(key,account);
