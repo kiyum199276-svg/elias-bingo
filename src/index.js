@@ -826,6 +826,8 @@ export class BingoRoom {
       this.gameRooms.manual.cardPrice = price;
       this.gameRooms.manual.updatedAt = Date.now();
       await this.saveGameRooms();
+      const optionsMessage=JSON.stringify({type:"GAME_OPTIONS",options:this.getGameOptionList()});
+      for(const socket of this.ctx.getWebSockets()){try{socket.send(optionsMessage);}catch{}}
       sender.send(JSON.stringify({type:"CARD_PRICE_SAVED",price,gameOptionId:"manual"})); return;
     }
     if (data.type === "PLAYER_PURCHASE_CARDS") { sender.send(JSON.stringify({type:"ERROR",message:"Select a game option before purchasing cards."})); return; }
