@@ -712,6 +712,9 @@ export class BingoRoom {
       const unavailable = cards.filter(n=>{const owner=game.cards?.[String(n)];return owner && String(typeof owner==="string"?owner:owner.playerId)!==String(identity.playerId);});
       if (unavailable.length) { sender.send(JSON.stringify({type:"ERROR",message:"Unavailable cards: "+unavailable.join(", ")})); return; }
       const total = price * cards.length;
+      if (!this.roomState.depositConfig?.enabled && optionId !== "manual") {
+        sender.send(JSON.stringify({type:"ERROR",message:"Automatic games require an approved wallet deposit. Cash requests are available only in the manual game."})); return;
+      }
       if (!this.roomState.depositConfig?.enabled) {
         if (!Array.isArray(playerGame.pendingCards)) playerGame.pendingCards=[];
         for (const n of cards) { playerGame.pendingCards.push(n); game.cards[String(n)]={playerId:identity.playerId,status:"pending",paymentMethod:"cash",pricePerCard:price,createdAt:Date.now()}; }
