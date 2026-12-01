@@ -17,6 +17,7 @@ h1{font-size:22px;margin:0 0 8px}#status{font-size:13px;color:#dbeafe}
 .deposit h2{font-size:17px;margin:0 0 8px}.meta{font-size:13px;color:#475569;margin:5px 0;line-height:1.45}
 .status{font-weight:bold}.pending{color:#a16207}.approved{color:#15803d}.rejected{color:#b91c1c}
 button{padding:10px 14px;border:0;border-radius:8px;background:#f4c542;color:#17243a;font-weight:bold;cursor:pointer}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.actions button:disabled{opacity:.55;cursor:wait}.actions .reject{background:#fee2e2;color:#991b1b}.actions .approve{background:#dcfce7;color:#166534}
 .notice{background:#fff7ed;border:1px solid #fdba74;padding:14px;border-radius:10px}
 </style>
 </head>
@@ -59,8 +60,26 @@ function showDeposits(room){
   line("Account number",(dep.receivingAccount&&dep.receivingAccount.accountNumber)||"—");
   line("Submitted",Number(dep.createdAt)?new Date(Number(dep.createdAt)).toLocaleString():"—");
   if(dep.verificationMessage)line("Verification note",dep.verificationMessage);
+  if(["pending","manual_review"].includes(String(dep.status||""))){
+   const actions=document.createElement("div");actions.className="actions";
+   const approve=document.createElement("button");approve.type="button";approve.className="approve";approve.textContent="Approve — money received";
+   approve.addEventListener("click",()=>reviewDeposit(dep.id,"approved",approve));
+   const reject=document.createElement("button");reject.type="button";reject.className="reject";reject.textContent="Reject";
+   reject.addEventListener("click",()=>reviewDeposit(dep.id,"rejected",reject));
+   actions.append(approve,reject);card.appendChild(actions);
+  }
   root.appendChild(card);
  });
+}
+function reviewDeposit(depositId,decision,button){
+ if(!socket||socket.readyState!==WebSocket.OPEN){setStatus("Not connected. Please wait for the Admin connection.");return;}
+ const message=decision==="approved"
+  ?"Confirm manual approval? First check your receiving bank/mobile-money account and confirm that the FULL amount shown on this request was actually received with this exact reference. This will credit the player's wallet immediately. Do not approve based only on a screenshot or receipt."
+  :"Reject this deposit request? No wallet credit will be made.";
+ if(!window.confirm(message))return;
+ button.disabled=true;
+ socket.send(JSON.stringify({type:"ADMIN_REVIEW_DEPOSIT",depositId,decision}));
+ setStatus(decision==="approved"?"Submitting manual approval…":"Submitting rejection…");
 }
 function disconnect(){if(refreshTimer)clearInterval(refreshTimer);refreshTimer=null;if(reconnectTimer)clearTimeout(reconnectTimer);reconnectTimer=null;if(socket){try{socket.close()}catch{}socket=null;}}
 function showLogin(message){disconnect();session=null;document.getElementById("dashboard").hidden=true;document.getElementById("loginScreen").hidden=false;if(message)document.getElementById("loginStatus").textContent=message;}
