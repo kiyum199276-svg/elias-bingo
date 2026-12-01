@@ -142,7 +142,7 @@ function connect(){
     localStorage.setItem(roundKey,incomingRound);
     renderPlayers(m.data);renderDepositSettings(m.data);renderCardRequests(m.data);renderCardGrid(m.data);renderWithdrawals(m.data);renderWinnerClaims(m.data);processAutoStartRoom(m.data);
    }
-  if(m.type==="CARD_PRICE_SAVED"){status.textContent="Card price saved: "+Number(m.price).toFixed(2)+" ETB per card.";}
+  if(m.type==="CARD_PRICE_SAVED"){if(latestRoomState)latestRoomState.cardPrice=Number(m.price)||0;const priceInput=document.getElementById("manualCardPrice");if(priceInput)priceInput.value=String(m.price);status.textContent="Manual game card price saved: "+Number(m.price).toFixed(2)+" ETB.";}
   if(m.type==="BINGO_CLAIM_REVIEWED"){status.textContent="Bingo claim marked "+String(m.verdict||"reviewed")+".";reviewedClaimIds.delete(String(m.claimId||""));}
   if(m.type==="DEPOSIT_CONFIG_SAVED"){status.textContent="Deposit settings saved.";}
   if(m.type==="ADMIN_CARD_ASSIGNED"){const d=getAdminDoc();if(d&&d.getElementById("assignCardStatus"))d.getElementById("assignCardStatus").textContent="Card "+m.cardNumber+" assigned successfully.";status.textContent="Card assigned.";}
