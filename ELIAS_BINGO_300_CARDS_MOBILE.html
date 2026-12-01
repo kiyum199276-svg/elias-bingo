@@ -522,7 +522,7 @@ function renderGameLobby(room=latestRoomState){
  const addRoom=option=>{
   const card=document.createElement("div");card.className="game-room"+(selectedGameOptionId===option.id?" active":"");
   const info=document.createElement("div"),heading=document.createElement("div");heading.className="game-room-price";heading.textContent=option.controlMode==="admin"?"Manual Game • "+Number(option.price).toFixed(0)+" ETB":Number(option.price).toFixed(0)+" ETB";
-  const meta=document.createElement("div");meta.className="game-room-meta";meta.textContent=(option.controlMode==="admin"?"Admin controlled":"Automatic 24/7")+" • Round "+(Number(option.gameRound)||1);
+  const meta=document.createElement("div");meta.className="game-room-meta";meta.textContent=(option.controlMode==="admin"?"Admin controlled":"Automatic 24/7")+" • "+(Number(option.players)||0)+" players • Win "+(Number(option.prizePool)||0).toFixed(2)+" ETB";
   info.append(heading,meta);
   const button=document.createElement("button");button.type="button";button.textContent=selectedGameOptionId===option.id?"SELECTED":"JOIN GAME";
   button.addEventListener("click",()=>{
