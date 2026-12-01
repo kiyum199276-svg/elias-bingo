@@ -445,6 +445,9 @@ function connectToGame(options={}){
     if(message.type==="CARD_REQUEST_RESULT"){document.getElementById("purchaseStatus").textContent="Cash request sent to Admin. Please pay the Admin in cash and wait for approval.";selectedCards=[];updateSelectedCards();}
     if(message.type==="CARD_PURCHASE_SUCCESS"){document.getElementById("purchaseStatus").textContent="Purchase successful: cards "+message.cards.join(", ")+" • Paid "+Number(message.total).toFixed(2)+" ETB. Balance: "+Number(message.balance).toFixed(2)+" ETB.";selectedCards=[];updateSelectedCards();render();}
     if(message.type==="CARD_REQUEST_RESULT"){pendingCards=Array.isArray(message.pendingCards)?message.pendingCards:[];approvedCards=Array.isArray(message.approvedCards)?message.approvedCards:[];const unavailable=Array.isArray(message.unavailable)?message.unavailable:[];connectionStatus.textContent=unavailable.length?"Unavailable cards: "+unavailable.join(", "):"Card request received.";render();}
+    if(message.type==="DEPOSIT_VERIFICATION_STARTED"){
+      document.getElementById("depositStatus").textContent="Deposit received by the server and sent to Admin. Verification is in progress…";
+    }
     if(message.type==="DEPOSIT_REQUEST_RECEIVED"){
       const refInput=document.getElementById("depositReference"),amountInput=document.getElementById("depositAmount");if(refInput)refInput.value="";if(amountInput)amountInput.value="";
       document.getElementById("depositStatus").textContent=message.status==="approved"?"Payment verified automatically. Your wallet has been credited.":("Deposit submitted • "+(message.verificationStatus||"pending").replaceAll("_"," ") + (message.message?" • "+message.message:""));
@@ -453,7 +456,11 @@ function connectToGame(options={}){
       const errorText=message.message||"Error",isLoginError=/Phone number or password is incorrect|Enter your phone number and password|Enter Game ID, phone number and password|Password must be at least 8 characters|Saved player session/i.test(errorText);
       connectionStatus.textContent="Server: "+errorText;
       if(resume&&/saved player session|log in again|no longer valid/i.test(errorText)){playerSessionPhone="";localStorage.removeItem("eliasBingoPlayerPhoneV1");localStorage.removeItem(PLAYER_ID_KEY);localStorage.removeItem(PLAYER_TOKEN_KEY);document.getElementById("resumePlayerBtn").hidden=true;showPlayerWindow("window1");}
-      if(!isLoginError)document.getElementById("purchaseStatus").textContent=errorText;
+      if(!isLoginError){
+        const depositStatus=document.getElementById("depositStatus");
+        if(depositStatus&&depositStatus.textContent.startsWith("Sending payment reference"))depositStatus.textContent="Deposit not accepted: "+errorText;
+        else document.getElementById("purchaseStatus").textContent=errorText;
+      }
       if(errorText.startsWith("Insufficient balance"))document.getElementById("withdrawalStatus").textContent=errorText;
     }
   });
