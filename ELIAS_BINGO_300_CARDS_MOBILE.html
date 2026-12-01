@@ -514,15 +514,15 @@ function renderProfile(){
 }
 function renderGameLobby(room=latestRoomState){
  const root=document.getElementById("gameRoomList");if(!root)return;
- const options=availableGameOptions.filter(option=>option.controlMode==="automatic");
+ const options=availableGameOptions.filter(option=>option.controlMode==="automatic"||(option.controlMode==="admin"&&Number(option.price)>0));
  root.replaceChildren();
  document.getElementById("lobbyPlayers").textContent="—";
  document.getElementById("lobbyTotalWin").textContent="—";
  document.getElementById("activeGameNotice").textContent="Choose a game price. Each price has its own independent Bingo round.";
  const addRoom=option=>{
   const card=document.createElement("div");card.className="game-room"+(selectedGameOptionId===option.id?" active":"");
-  const info=document.createElement("div"),heading=document.createElement("div");heading.className="game-room-price";heading.textContent=Number(option.price).toFixed(0)+" ETB";
-  const meta=document.createElement("div");meta.className="game-room-meta";meta.textContent="Automatic 24/7 • Round "+(Number(option.gameRound)||1);
+  const info=document.createElement("div"),heading=document.createElement("div");heading.className="game-room-price";heading.textContent=option.controlMode==="admin"?"Manual Game • "+Number(option.price).toFixed(0)+" ETB":Number(option.price).toFixed(0)+" ETB";
+  const meta=document.createElement("div");meta.className="game-room-meta";meta.textContent=(option.controlMode==="admin"?"Admin controlled":"Automatic 24/7")+" • Round "+(Number(option.gameRound)||1);
   info.append(heading,meta);
   const button=document.createElement("button");button.type="button";button.textContent=selectedGameOptionId===option.id?"SELECTED":"JOIN GAME";
   button.addEventListener("click",()=>{
