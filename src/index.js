@@ -1632,8 +1632,16 @@ export class BingoRoom {
   }
   async saveState() { this.pruneFinancialHistory(); this.roomState.updatedAt = Date.now(); await this.ctx.storage.put("roomState", this.roomState); }
   broadcast(data) {
-    const message = JSON.stringify(data);
-    for (const socket of this.ctx.getWebSockets()) { try { socket.send(message); } catch {} }
+    for (const socket of this.ctx.getWebSockets()) {
+      try {
+        const identity=socket.deserializeAttachment()||{},optionId=String(identity.gameOptionId||"");
+        if(data?.type==="ROOM_STATE"&&optionId&&this.gameRooms?.[optionId]){
+          const game=this.gameRooms[optionId],state={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
+          for(const [pid,p] of Object.entries(state.players)){const gp=game.players?.[pid]||{};state.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null};}
+          socket.send(JSON.stringify({type:"ROOM_STATE",data:state}));
+        }else socket.send(JSON.stringify(data));
+      } catch {}
+    }
   }
   async settleAutomaticWinnerCards() {
     const round=Number(this.roomState.gameRound)||0;
