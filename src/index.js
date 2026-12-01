@@ -669,6 +669,7 @@ export class BingoRoom {
         };
       }
       sender.send(JSON.stringify({type:"GAME_SELECTED",gameOptionId:optionId,gameState:state,options:this.getGameOptionList()}));
+      sender.send(JSON.stringify({type:"ROOM_STATE",data:state}));
       return;
     }
     if (data.type === "PLAYER_PURCHASE_CARDS" && (() => { try { return !!sender.deserializeAttachment()?.gameOptionId; } catch { return false; } })()) {
