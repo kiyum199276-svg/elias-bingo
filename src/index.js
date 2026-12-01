@@ -416,9 +416,10 @@ export class BingoRoom {
       nextAt=nextAt?Math.min(nextAt,pollAt):pollAt;
     }
     for (const game of Object.values(this.gameRooms || {})) {
-      if (!game || game.controlMode !== "automatic") continue;
+      if (!game) continue;
       let due = 0;
       if (game.winnerRoundPending) due = Number(game.winnerDisplay?.expiresAt) || now + 7000;
+      else if (game.controlMode !== "automatic") continue;
       else if (game.gameStarted) due = Number(game.nextCallAt) || now + 5000;
       else if (game.autoStartStartedAt) due = Number(game.autoStartStartedAt) + 80000;
       if (due) nextAt = nextAt ? Math.min(nextAt, due) : due;
@@ -438,6 +439,14 @@ export class BingoRoom {
     const patterns=["6lines","5lines","4lines","2v2h","3v3h","different","blackout"];
     const names={"6lines":"6 Any Line","5lines":"5 Any Line","4lines":"4 Any Line","2v2h":"2 Up + 2 Row","3v3h":"3 Up + 3 Row","different":"4 Different Lines","blackout":"Fully Black / Blackout"};
     for(const [optionId,game] of Object.entries(this.gameRooms||{})){
+      if(game.winnerRoundPending && game.controlMode==="admin"){
+        if(Number(game.winnerDisplay?.expiresAt||0)>now)continue;
+        game.gameRound=(Number(game.gameRound)||1)+1;game.gameStarted=false;game.gameStartedAt=0;game.gameStartedBy="";
+        game.calledNumbers=[];game.roundSalesTotal=0;game.cards={};game.claims={};game.winnerRoundPending=false;
+        game.winnerDisplay=null;game.autoStartStartedAt=0;game.autoStartCompletedAt=0;game.nextCallAt=0;
+        for(const player of Object.values(game.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;player.cardPurchases=[];}
+        changed=true;await this.broadcastGameRoom(optionId);continue;
+      }
       if(game.controlMode!=="automatic")continue;
       if(game.winnerRoundPending){
         if(Number(game.winnerDisplay?.expiresAt||0)>now)continue;
@@ -1274,7 +1283,7 @@ export class BingoRoom {
       if(!Array.isArray(game.winnerHistory))game.winnerHistory=[];
       game.winnerHistory.push({gameRound:game.gameRound,pattern:game.patternName||game.pattern,calledNumbers:first.calledNumbers||[],winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players[id]?.name||"Player"),salesTotal:pool,prizePool:prize,sharePerWinner:share,paymentMethod:depositOn?"wallet":"cash",paidInCash:!depositOn,paidAt,automatic:false});
       game.winnerDisplay={gameRound:game.gameRound,winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players[id]?.name||"Player"),pattern:game.patternName||game.pattern,prizePool:prize,sharePerWinner:share,currency:"ETB",confirmedAt:paidAt,expiresAt:paidAt+7000};
-      game.winnerRoundPending=true;await this.saveState();await this.saveGameRooms();await this.broadcastGameRoom("manual");
+      game.winnerRoundPending=true;await this.saveState();await this.saveGameRooms();await this.scheduleRoomAlarm(paidAt+7000);await this.broadcastGameRoom("manual");
       sender.send(JSON.stringify({type:"ROUND_WINNERS_SETTLED",winnerCount:winnerIds.length,prizePool:prize,sharePerWinner:share,paymentMethod:depositOn?"wallet":"cash",gameRound:game.gameRound,displaySeconds:7}));return;
     }
     if (data.type === "ADMIN_CONFIRM_WINNER_GROUP") {
