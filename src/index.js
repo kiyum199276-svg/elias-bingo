@@ -597,7 +597,7 @@ export class BingoRoom {
       if(!player||!requested.length){sender.send(JSON.stringify({type:"ERROR",message:"Connect to the game and select at least one card"}));return;}
       if((Array.isArray(this.roomState.calledNumbers)&&this.roomState.calledNumbers.length>0)||Number(this.roomState.autoStartCompletedAt)>0){sender.send(JSON.stringify({type:"ERROR",message:"The game has already started. New players cannot join until the next round."}));return;}
       if(!Number.isFinite(price)||price<=0){sender.send(JSON.stringify({type:"ERROR",message:"The Admin has not set a card price yet"}));return;}
-      if(this.roomState.depositConfig?.enabled&&!player.depositApproved){sender.send(JSON.stringify({type:"ERROR",message:"Your deposit must be approved before buying cards"}));return;}
+      // Wallet purchases depend on the already-credited wallet balance below. A separate pending deposit must not lock existing funds.
       const already=new Set([...(player.approvedCards||[]),...(player.pendingCards||[])]),cards=requested.filter(n=>!already.has(n));
       if(!cards.length){sender.send(JSON.stringify({type:"ERROR",message:"You already own or requested all selected cards"}));return;}
       const unavailable=cards.filter(n=>{const owner=this.roomState.cards[String(n)];if(!owner)return false;const ownerId=typeof owner==="string"?owner:owner.playerId;return ownerId!==playerId;});
