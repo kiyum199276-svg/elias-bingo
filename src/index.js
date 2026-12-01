@@ -313,6 +313,7 @@ export class BingoRoom {
       if (!this.roomState.cards) this.roomState.cards = {};
       if (!this.roomState.claims) this.roomState.claims = {};
       if (!this.roomState.withdrawals) this.roomState.withdrawals = {};
+      this.pruneFinancialHistory();
       if (!Number.isFinite(Number(this.roomState.cardPrice))) this.roomState.cardPrice = 0;
       if (!Number.isFinite(Number(this.roomState.roundSalesTotal))) this.roomState.roundSalesTotal = 0;
     });
@@ -320,6 +321,7 @@ export class BingoRoom {
 
   async fetch(request) {
     await this.ready;
+    if (this.pruneFinancialHistory()) await this.ctx.storage.put("roomState", this.roomState);
     const requestUrl = new URL(request.url);
     if (requestUrl.pathname === "/owner-reset-player-password" && request.method === "POST") {
       let body={};try{body=await request.json()}catch{}
@@ -1127,7 +1129,34 @@ export class BingoRoom {
       this.roomState.availableReceivingAccounts=Array.isArray(data.accounts)?data.accounts.filter(a=>a&&a.active).map(a=>({id:String(a.id),provider:String(a.provider),label:String(a.label),accountNumber:String(a.accountNumber)})):[];
     }catch{this.roomState.availableReceivingAccounts=[];}
   }
-  async saveState() { this.roomState.updatedAt = Date.now(); await this.ctx.storage.put("roomState", this.roomState); }
+  pruneFinancialHistory(now = Date.now()) {
+    const cutoff = now - 24 * 60 * 60 * 1000;
+    let changed = false;
+    const deposits = this.roomState.deposits || {};
+    for (const [id, item] of Object.entries(deposits)) {
+      if (!item) { delete deposits[id]; changed = true; continue; }
+      const status = String(item.status || "pending").toLowerCase();
+      // Never expire a pending or manual-review deposit. Keep completed records
+      // for 24 hours from the completion/review time, then remove the history row.
+      const completed = ["approved", "rejected", "failed", "duplicate"].includes(status);
+      const completedAt = Number(item.reviewedAt || item.creditedAt || item.verifiedAt || item.completedAt || item.createdAt) || 0;
+      if (completed && completedAt > 0 && completedAt <= cutoff) { delete deposits[id]; changed = true; }
+    }
+    const withdrawals = this.roomState.withdrawals || {};
+    for (const [id, item] of Object.entries(withdrawals)) {
+      if (!item) { delete withdrawals[id]; changed = true; continue; }
+      const status = String(item.status || "pending").toLowerCase();
+      // Approved withdrawals remain until marked paid; pending requests are never
+      // removed by the history-retention policy.
+      const completed = status === "paid" || status === "rejected";
+      const completedAt = Number(item.paidAt || (status === "rejected" ? item.reviewedAt : 0) || item.completedAt || item.createdAt) || 0;
+      if (completed && completedAt > 0 && completedAt <= cutoff) { delete withdrawals[id]; changed = true; }
+    }
+    this.roomState.deposits = deposits;
+    this.roomState.withdrawals = withdrawals;
+    return changed;
+  }
+  async saveState() { this.pruneFinancialHistory(); this.roomState.updatedAt = Date.now(); await this.ctx.storage.put("roomState", this.roomState); }
   broadcast(data) {
     const message = JSON.stringify(data);
     for (const socket of this.ctx.getWebSockets()) { try { socket.send(message); } catch {} }
