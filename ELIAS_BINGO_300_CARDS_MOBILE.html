@@ -151,6 +151,10 @@ body:has(.bottom-nav:not([hidden])) main{padding-bottom:82px}
 <section id="window2" class="app-window" hidden>
 <section class="panel" id="selectionPanel">
   <h2>SELECT YOUR CARDS</h2>
+  <div class="lobby-stats">
+    <div class="lobby-stat"><strong>PLAYERS</strong><span id="selectionPlayers">0</span></div>
+    <div class="lobby-stat"><strong>TOTAL WIN</strong><span id="selectionTotalWin">0.00 ETB</span></div>
+  </div>
   <div id="selectionPattern" class="pattern-banner">Game Pattern: Waiting for Admin</div>
   <div class="controls">
     <select id="cardSelect" aria-label="Card number"></select>
@@ -266,7 +270,7 @@ try{saved=JSON.parse(localStorage.getItem(STORE_KEY)||"{}")||{}}catch(e){saved={
 for(let n=1;n<=300;n++){const opt=document.createElement("option");opt.value=String(n);opt.textContent="ካርድ "+n;select.appendChild(opt)}
 function save(){try{localStorage.setItem(STORE_KEY,JSON.stringify(saved))}catch(e){alert("ምልክቶቹን ማስቀመጥ አልተቻለም።")}}
 document.getElementById("clearAllMarks").addEventListener("click",()=>{if(!confirm("Clear all your marked numbers on every card?"))return;saved={};save();render();});
-function updateGamePrizeInfo(room){if(!room)return;const approvedPlayers=new Set();Object.entries(room.cards||{}).forEach(([number,owner])=>{const card=Number(number),playerId=owner&&(typeof owner==="string"?owner:owner.playerId),state=owner&&typeof owner==="object"?String(owner.status||"approved"):"approved";if(Number.isInteger(card)&&card>=1&&card<=300&&playerId&&state==="approved")approvedPlayers.add(String(playerId));});Object.entries(room.players||{}).forEach(([id,player])=>{if(Array.isArray(player&&player.approvedCards)&&player.approvedCards.length)approvedPlayers.add(String(id));});const sales=Math.max(0,Number(room.roundSalesTotal)||0),prize=sales*.8;const amountEl=document.getElementById("playerGameAmount"),winEl=document.getElementById("playerTotalWin"),playersEl=document.getElementById("playerGamePlayers");if(amountEl)amountEl.textContent=sales.toFixed(2)+" ETB";if(winEl)winEl.textContent=prize.toFixed(2)+" ETB";if(playersEl)playersEl.textContent=String(approvedPlayers.size);}
+function updateGamePrizeInfo(room){if(!room)return;const approvedPlayers=new Set();Object.entries(room.cards||{}).forEach(([number,owner])=>{const card=Number(number),playerId=owner&&(typeof owner==="string"?owner:owner.playerId),state=owner&&typeof owner==="object"?String(owner.status||"approved"):"approved";if(Number.isInteger(card)&&card>=1&&card<=300&&playerId&&state==="approved")approvedPlayers.add(String(playerId));});Object.entries(room.players||{}).forEach(([id,player])=>{if(Array.isArray(player&&player.approvedCards)&&player.approvedCards.length)approvedPlayers.add(String(id));});const sales=Math.max(0,Number(room.roundSalesTotal)||0),prize=sales*.8,amountEl=document.getElementById("playerGameAmount"),winEl=document.getElementById("playerTotalWin"),playersEl=document.getElementById("playerGamePlayers"),selectionWin=document.getElementById("selectionTotalWin"),selectionPlayers=document.getElementById("selectionPlayers");if(amountEl)amountEl.textContent=sales.toFixed(2)+" ETB";if(winEl)winEl.textContent=prize.toFixed(2)+" ETB";if(playersEl)playersEl.textContent=String(approvedPlayers.size);if(selectionWin)selectionWin.textContent=prize.toFixed(2)+" ETB";if(selectionPlayers)selectionPlayers.textContent=String(approvedPlayers.size);}
 function updateSelectedCards(){const el=document.getElementById("selectedCards");el.textContent=selectedCards.length?"Selected cards: "+selectedCards.join(", "):"No cards added yet. Tap a card number, then SELECT.";const info=document.getElementById("cardPurchaseInfo");if(info)info.textContent="Game Amount (1 card): "+(cardPrice>0?cardPrice.toFixed(2)+" ETB":"Not set by Admin")+" • Selected total: "+(cardPrice>0?(cardPrice*selectedCards.length).toFixed(2)+" ETB":"—")+" • "+(depositConfig.enabled?"Wallet payment":"Cash payment to Admin; Admin approval required");const purchaseButton=document.getElementById("purchaseCardsBtn");if(purchaseButton)purchaseButton.textContent=depositConfig.enabled?"Buy with Wallet":"Send Cash Request to Admin";renderCardOptions();renderCardNumberGrid();renderSelectionPreview();}
 document.getElementById("addCardBtn").addEventListener("click",()=>{const n=Number(select.value)||1,owner=roomCards[String(n)],ownerId=owner&&(typeof owner==="string"?owner:owner.playerId);if(ownerId&&ownerId!==playerId){document.getElementById("purchaseStatus").textContent="Card "+n+" is unavailable. Please choose another card.";return;}if((approvedCards||[]).includes(n)||(pendingCards||[]).includes(n)){document.getElementById("purchaseStatus").textContent="Card "+n+" is already registered or waiting for Admin approval.";return;}if(!selectedCards.includes(n)){selectedCards.push(n);selectedCards.sort((a,b)=>a-b);updateSelectedCards();renderSelectionPreview();}else{alert("Card "+n+" is already selected.");}});
 const PATTERN_NAMES={"6lines":"6 Any Line","5lines":"5 Any Line","4lines":"4 Any Line","2v2h":"2 Up + 2 Row","3v3h":"3 Up + 3 Row","different":"4 Different Lines","blackout":"Blackout","fourcorners":"Four Corners","xpattern":"X Pattern","plus":"Plus / Cross","topbottom":"Top + Bottom","frame":"Outside Frame","innerbox":"Inner Box","postage":"Postage Stamp"};
@@ -454,27 +458,112 @@ function renderDepositReceivingAccounts(){
 }
 function renderDepositPanel(){
  const panel=document.getElementById("depositPanel"),details=document.getElementById("depositDetails"),status=document.getElementById("depositStatus"),input=document.getElementById("depositReference"),button=document.getElementById("submitDeposit");
- const isOn=!!depositConfig.enabled;panel.hidden=!isOn;document.getElementById("walletPanel").hidden=!isOn;document.querySelector(".controls").hidden=false;document.getElementById("selectedCards").hidden=false;document.getElementById("cardPurchaseInfo").hidden=false;document.getElementById("purchaseCardsBtn").hidden=false;
- if(!isOn){details.textContent="";return;}
- panel.hidden=false;
- if(!depositConfig.enabled){details.textContent="No deposit is required for this game.";status.textContent="You can purchase cards after adding wallet balance.";input.hidden=true;button.hidden=true;return;}
- input.hidden=false;button.hidden=false;
- renderDepositReceivingAccounts();details.textContent="Choose an active Owner-registered receiving account below. Pay "+amountPlaceholderText()+" then enter your amount and transaction reference.";
- if(myDeposit){status.textContent="Latest deposit: "+myDeposit.amount+" ETB • "+myDeposit.status.toUpperCase()+" • Reference: "+myDeposit.reference+". You can submit another deposit using a new reference number.";}
- input.disabled=false;button.disabled=false;
+ const receiving=document.getElementById("depositReceivingAccount"),senderPhone=document.getElementById("depositSenderPhone"),amount=document.getElementById("depositAmount");
+ const isOn=!!depositConfig.enabled;
+ panel.hidden=!(currentPlayerWindow==="wallet"&&activeWalletTab==="deposit");
+ if(!isOn){
+  details.textContent="Deposits are not enabled for this Game ID. Please contact the Admin.";
+  if(receiving)receiving.hidden=true;if(senderPhone)senderPhone.hidden=true;if(amount)amount.hidden=true;if(input)input.hidden=true;if(button)button.hidden=true;
+  return;
+ }
+ if(receiving)receiving.hidden=false;if(amount)amount.hidden=false;if(input)input.hidden=false;if(button)button.hidden=false;
+ if(myDeposit)status.textContent="Latest deposit: "+myDeposit.amount+" ETB • "+myDeposit.status.toUpperCase()+" • Reference: "+myDeposit.reference+".";
+ renderDepositReceivingAccounts();
+ details.textContent="Choose an active receiving account, complete payment, then enter the amount and transaction reference.";
 }
 function renderWalletPanel(){
- const panel=document.getElementById("walletPanel");if(!panel)return;if(!depositConfig.enabled){panel.hidden=true;return;}panel.hidden=false;
+ const panel=document.getElementById("walletPanel");if(!panel)return;
+ panel.hidden=!(currentPlayerWindow==="wallet"&&activeWalletTab==="withdraw");
  const balance=Number(myPlayerRecord&&myPlayerRecord.walletBalance)||0;
  document.getElementById("walletBalance").textContent="Available balance: "+balance.toFixed(2)+" ETB";
+ const header=document.getElementById("walletBalanceHeader");if(header)header.textContent=balance.toFixed(2)+" ETB";
  const history=document.getElementById("withdrawalHistory");history.innerHTML="<strong>Withdrawal history</strong>";
  if(!myWithdrawals.length){history.appendChild(document.createTextNode(" • No withdrawal requests yet."));return;}
- myWithdrawals.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).forEach(item=>{
+ myWithdrawals.slice().sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).forEach(item=>{
   const line=document.createElement("div");line.textContent=item.amount+" "+(item.currency||"ETB")+" • "+item.method+" • "+item.status.toUpperCase()+" • "+new Date(item.createdAt).toLocaleString();history.appendChild(line);
  });
 }
-function showPlayerWindow(which){["window1","window2","window3"].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=id!==which;});}
-let playerAutoStartRoom=null,playerAutoStartTimer=null;
+function renderTransactionHistory(){
+ const panel=document.getElementById("transactionHistoryPanel"),root=document.getElementById("transactionHistoryList");
+ if(panel)panel.hidden=!(currentPlayerWindow==="wallet"&&activeWalletTab==="history");
+ if(!root)return;
+ root.replaceChildren();
+ const rows=[...(myDeposits||[]).map(item=>({...item,kind:"Deposit"})),...(myWithdrawals||[]).map(item=>({...item,kind:"Withdrawal"}))].sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
+ if(!rows.length){root.textContent="No transactions yet.";return;}
+ rows.forEach(item=>{
+  const row=document.createElement("div");row.className="history-row";
+  const left=document.createElement("span");left.textContent=item.kind+" • "+String(item.method||"Wallet");
+  const right=document.createElement("strong");right.textContent=Number(item.amount||0).toFixed(2)+" ETB • "+String(item.status||"pending").toUpperCase();
+  row.append(left,right);root.appendChild(row);
+ });
+}
+function renderProfile(){
+ const name=(myPlayerRecord&&myPlayerRecord.name)||nameInput.value||"Player",phone=playerSessionPhone||phoneInput.value||"";
+ const n=document.getElementById("profilePlayerName"),p=document.getElementById("profilePlayerPhone");
+ if(n)n.textContent=name;if(p)p.textContent=phone;
+ const history=document.getElementById("profileGameHistory");if(history){
+  const purchases=Array.isArray(myPlayerRecord&&myPlayerRecord.cardPurchases)?myPlayerRecord.cardPurchases:[];
+  history.textContent=purchases.length?purchases.slice(-5).reverse().map(item=>"Cards "+(item.cards||[]).join(", ")+" • "+Number(item.total||0).toFixed(2)+" ETB").join(" | "):"No game purchases recorded yet.";
+ }
+}
+function renderGameLobby(room=latestRoomState){
+ const root=document.getElementById("gameRoomList");if(!root)return;
+ const prices=[5,10,20,30,50,100,200],configured=Number(room&&room.cardPrice)||0;
+ const sales=Math.max(0,Number(room&&room.roundSalesTotal)||0),prizePool=sales*.8,approvedPlayers=new Set();
+ Object.entries(room&&room.cards||{}).forEach(([number,owner])=>{
+  const id=owner&&(typeof owner==="string"?owner:owner.playerId),state=owner&&typeof owner==="object"?String(owner.status||"approved"):"approved";
+  if(id&&state==="approved")approvedPlayers.add(String(id));
+ });
+ Object.entries(room&&room.players||{}).forEach(([id,player])=>{if(player&&Array.isArray(player.approvedCards)&&player.approvedCards.length)approvedPlayers.add(String(id));});
+ document.getElementById("lobbyPlayers").textContent=String(approvedPlayers.size);
+ document.getElementById("lobbyTotalWin").textContent=prizePool.toFixed(2)+" ETB";
+ document.getElementById("activeGameNotice").textContent=configured>0?"This Admin Game ID currently has one active price: "+configured.toFixed(2)+" ETB per card. Other price options are closed for this Game ID.":"The Admin has not opened a card price for this Game ID yet.";
+ root.replaceChildren();
+ const addRoom=(price,isActive,prepend=false)=>{
+  const card=document.createElement("div");card.className="game-room"+(isActive?" active":"");
+  const info=document.createElement("div"),heading=document.createElement("div");heading.className="game-room-price";heading.textContent=price+" ETB";
+  const meta=document.createElement("div");meta.className="game-room-meta";meta.textContent=isActive?"Players: "+approvedPlayers.size+" • Total Win: "+prizePool.toFixed(2)+" ETB":"Not open in this Game ID";
+  info.append(heading,meta);
+  const button=document.createElement("button");button.type="button";button.textContent=isActive?(room&&room.gameStarted?"LIVE GAME":"JOIN NOW"):"CLOSED";button.disabled=!isActive;
+  button.addEventListener("click",()=>{
+   if(!isActive)return;
+   if(room&&room.gameStarted&&approvedCards.length){showPlayerWindow("window3");return;}
+   showPlayerWindow("window2");
+  });
+  card.append(info,button);if(prepend)root.insertBefore(card,root.firstChild);else root.appendChild(card);
+ };
+ prices.forEach(price=>addRoom(price,configured===price));
+ if(configured>0&&!prices.includes(configured))addRoom(configured,true,true);
+}
+let currentPlayerWindow="window1";
+function setActiveNav(tab){
+ ["games","wallet","profile"].forEach(name=>{
+  const button=document.getElementById("nav"+name[0].toUpperCase()+name.slice(1));
+  if(button)button.classList.toggle("active",name===tab);
+ });
+}
+function showPlayerWindow(which){
+ const target=which==="wallet"?"window2":which;
+ ["window1","windowLobby","window2","window3","profileWindow"].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=id!==target;});
+ currentPlayerWindow=which;
+ const nav=document.getElementById("bottomNav");if(nav)nav.hidden=which==="window1";
+ const selection=document.getElementById("selectionPanel"),walletArea=document.getElementById("walletArea");
+ if(selection)selection.hidden=which==="wallet";
+ if(walletArea)walletArea.hidden=which!=="wallet";
+ if(which==="wallet"){
+  setActiveNav("wallet");renderDepositPanel();renderWalletPanel();renderTransactionHistory();
+ }else{
+  const deposit=document.getElementById("depositPanel"),withdraw=document.getElementById("walletPanel"),history=document.getElementById("transactionHistoryPanel");
+  if(deposit)deposit.hidden=true;if(withdraw)withdraw.hidden=true;if(history)history.hidden=true;
+ }
+ if(which==="windowLobby"||which==="window2"||which==="window3")setActiveNav("games");
+ if(which==="profileWindow"){setActiveNav("profile");renderProfile();}
+ if(which==="window1"&&nav)nav.hidden=true;
+}
+function showWalletTab(tab){
+ activeWalletTab=tab;
+ showPlayerWindow("wallet");
+}
 function updatePlayerAutoStartCountdown(room=playerAutoStartRoom){
  const banner=document.getElementById("playerAutoStartCountdown");
  if(!banner)return;
