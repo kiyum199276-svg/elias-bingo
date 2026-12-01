@@ -567,6 +567,78 @@ export class BingoRoom {
       if(!check.ok||!state.active||Number(state.authVersion)!==Number(currentAdmin.authVersion)){sender.send(JSON.stringify({type:"ERROR",message:"This Admin account is disabled or its password was reset. Sign in again."}));return;}
     }
     if (data.type === "GET_GAME_OPTIONS") { sender.send(JSON.stringify({type:"GAME_OPTIONS",options:this.getGameOptionList()})); return; }
+    if (data.type === "SELECT_GAME_OPTION" || data.type === "PLAYER_SELECT_GAME_OPTION" || data.type === "ADMIN_SELECT_GAME_OPTION") {
+      const identity = (() => { try { return sender.deserializeAttachment() || {}; } catch { return {}; } })();
+      const optionId = String(data.gameOptionId || data.optionId || "");
+      if (!this.gameRooms?.[optionId]) { sender.send(JSON.stringify({type:"ERROR",message:"Select a valid game option."})); return; }
+      if (identity.role !== "admin" && identity.role !== "player") { sender.send(JSON.stringify({type:"ERROR",message:"Log in before selecting a game."})); return; }
+      try { sender.serializeAttachment({...identity,gameOptionId:optionId}); } catch {}
+      const game = this.gameRooms[optionId];
+      const state = {...this.roomState, ...game, players:{...(this.roomState.players||{})}};
+      for (const [playerId, account] of Object.entries(state.players)) {
+        const cards = game.players?.[playerId] || {};
+        state.players[playerId] = {...account,
+          approvedCards:Array.isArray(cards.approvedCards)?cards.approvedCards:[],
+          pendingCards:Array.isArray(cards.pendingCards)?cards.pendingCards:[],
+          selectedCards:Array.isArray(cards.selectedCards)?cards.selectedCards:[],
+          selectedCard:cards.selectedCard ?? null
+        };
+      }
+      sender.send(JSON.stringify({type:"GAME_SELECTED",gameOptionId:optionId,gameState:state,options:this.getGameOptionList()}));
+      return;
+    }
+    if (data.type === "PLAYER_PURCHASE_CARDS" && (() => { try { return !!sender.deserializeAttachment()?.gameOptionId; } catch { return false; } })()) {
+      const identity = sender.deserializeAttachment() || {};
+      const optionId = String(identity.gameOptionId || "");
+      const game = this.gameRooms?.[optionId];
+      const account = this.roomState.players?.[identity.playerId];
+      if (identity.role !== "player" || !identity.playerId || !game || !account) {
+        sender.send(JSON.stringify({type:"ERROR",message:"Reconnect and select a game before purchasing."})); return;
+      }
+      const requested = Array.isArray(data.cards) ? [...new Set(data.cards.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=300))] : [];
+      if (!requested.length) { sender.send(JSON.stringify({type:"ERROR",message:"Select at least one card."})); return; }
+      if (game.gameStarted || (game.calledNumbers||[]).length || game.winnerRoundPending) {
+        sender.send(JSON.stringify({type:"ERROR",message:"This game has started. Wait for the next round."})); return;
+      }
+      const price = optionId === "manual" ? Number(game.cardPrice) : Number(game.cardPrice);
+      if (!Number.isFinite(price) || price <= 0) { sender.send(JSON.stringify({type:"ERROR",message:"The Admin has not set the manual game card price."})); return; }
+      if (!game.players) game.players = {};
+      const playerGame = game.players[identity.playerId] || (game.players[identity.playerId]={approvedCards:[],pendingCards:[],selectedCards:[],selectedCard:null,cardPurchases:[]});
+      const already = new Set([...(playerGame.approvedCards||[]),...(playerGame.pendingCards||[])]);
+      const cards = requested.filter(n=>!already.has(n));
+      if (!cards.length) { sender.send(JSON.stringify({type:"ERROR",message:"You already selected these cards."})); return; }
+      const unavailable = cards.filter(n=>{const owner=game.cards?.[String(n)];return owner && String(typeof owner==="string"?owner:owner.playerId)!==String(identity.playerId);});
+      if (unavailable.length) { sender.send(JSON.stringify({type:"ERROR",message:"Unavailable cards: "+unavailable.join(", ")})); return; }
+      const total = price * cards.length;
+      if (!this.roomState.depositConfig?.enabled) {
+        if (!Array.isArray(playerGame.pendingCards)) playerGame.pendingCards=[];
+        for (const n of cards) { playerGame.pendingCards.push(n); game.cards[String(n)]={playerId:identity.playerId,status:"pending",paymentMethod:"cash",pricePerCard:price,createdAt:Date.now()}; }
+        playerGame.pendingCards=[...new Set(playerGame.pendingCards)].sort((a,b)=>a-b);
+        await this.saveGameRooms();
+        sender.send(JSON.stringify({type:"CARD_REQUEST_RESULT",pendingCards:playerGame.pendingCards,approvedCards:playerGame.approvedCards||[],requested:cards,total,paymentMethod:"cash",gameOptionId:optionId})); return;
+      }
+      const balance = Number(account.walletBalance)||0;
+      if (balance < total) { sender.send(JSON.stringify({type:"ERROR",message:"Insufficient balance. Need "+total.toFixed(2)+" ETB; available "+balance.toFixed(2)+" ETB."})); return; }
+      account.walletBalance = balance-total;
+      playerGame.approvedCards=[...new Set([...(playerGame.approvedCards||[]),...cards])].sort((a,b)=>a-b);
+      playerGame.pendingCards=(playerGame.pendingCards||[]).filter(n=>!cards.includes(n));
+      playerGame.selectedCards=[...playerGame.approvedCards]; playerGame.selectedCard=playerGame.approvedCards[0]||null;
+      if (!Array.isArray(playerGame.cardPurchases)) playerGame.cardPurchases=[];
+      playerGame.cardPurchases.push({cards,pricePerCard:price,total,currency:"ETB",paymentMethod:"wallet",gameRound:Number(game.gameRound)||1,createdAt:Date.now()});
+      game.roundSalesTotal=(Number(game.roundSalesTotal)||0)+total;
+      for (const n of cards) game.cards[String(n)]={playerId:identity.playerId,status:"approved",paymentMethod:"wallet"};
+      game.autoStartEnabled = optionId !== "manual";
+      if (optionId !== "manual" && !game.autoStartStartedAt) {
+        const count=Object.values(game.players).reduce((sum,p)=>sum+(p.cardPurchases||[]).filter(x=>x.paymentMethod==="wallet"&&Number(x.gameRound)===Number(game.gameRound)).reduce((n,x)=>n+(x.cards||[]).length,0),0);
+        if (count>1) game.autoStartStartedAt=Date.now();
+      }
+      game.updatedAt=Date.now();
+      await this.saveState(); await this.saveGameRooms();
+      const view={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
+      for(const [pid,p] of Object.entries(view.players)){const gp=game.players?.[pid]||{};view.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null};}
+      for(const socket of this.ctx.getWebSockets()){try{const a=socket.deserializeAttachment()||{};if(a.gameOptionId===optionId)socket.send(JSON.stringify({type:"ROOM_STATE",data:view}));}catch{}}
+      sender.send(JSON.stringify({type:"CARD_PURCHASE_SUCCESS",cards,total,balance:account.walletBalance,gameOptionId:optionId})); return;
+    }
     if (data.type === "GET_STATE") {
       await this.refreshReceivingAccounts();
       sender.send(JSON.stringify({ type: "ROOM_STATE", data: this.roomState })); return;
