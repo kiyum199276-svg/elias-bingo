@@ -333,7 +333,11 @@ export class BingoRoom {
           "winnerRoundPending","winnerDisplay","roundSalesTotal","cards","claims"]) {
           if (legacy[key] !== undefined) migrated[key] = legacy[key];
         }
-        migrated.cardPrice = Number(legacy.cardPrice) > 0 ? Number(legacy.cardPrice) : 20;
+        migrated.cardPrice = 20;
+        // Keep the 20 ETB test cards and sales, but never resume a legacy Admin-started round as an automatic round.
+        migrated.gameStarted = false; migrated.gameStartedAt = 0; migrated.gameStartedBy = "";
+        migrated.calledNumbers = []; migrated.autoStartStartedAt = 0; migrated.autoStartCompletedAt = 0;
+        migrated.winnerRoundPending = false; migrated.winnerDisplay = null; migrated.pattern = ""; migrated.patternName = "";
         for (const [playerId, player] of Object.entries(legacy.players || {})) {
           migrated.players[playerId] = {
             approvedCards: Array.isArray(player.approvedCards) ? [...player.approvedCards] : [],
