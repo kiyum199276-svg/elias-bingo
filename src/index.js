@@ -287,9 +287,14 @@ export default {
     if (url.pathname.startsWith("/room/")) {
       if (request.headers.get("Upgrade") !== "websocket") return new Response("WebSocket connection required", { status: 426 });
       const roomId = decodeURIComponent(url.pathname.slice("/room/".length));
-      if (!roomId) return new Response("Missing Game ID", { status: 400 });
+      if (!/^[A-Za-z0-9_-]{3,80}$/.test(roomId)) return new Response("Invalid Admin Game ID", { status: 400 });
       const registryId=env.OWNER_REGISTRY.idFromName("global");
-      await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({gameId:roomId})});
+      const registry=env.OWNER_REGISTRY.get(registryId);
+      const adminListResponse=await registry.fetch("https://registry/admin-list");
+      const adminList=await adminListResponse.json().catch(()=>({admins:[]}));
+      const activeGame=Array.isArray(adminList.admins)&&adminList.admins.some(admin=>admin&&admin.active===true&&String(admin.gameId)===roomId);
+      if(!activeGame)return new Response("Invalid or inactive Admin Game ID", { status: 403 });
+      await registry.fetch("https://registry/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({gameId:roomId})});
       const id = env.BINGO_ROOMS.idFromName(roomId);
       return env.BINGO_ROOMS.get(id).fetch(request);
     }
@@ -305,7 +310,7 @@ export class BingoRoom {
       this.roomState = await this.ctx.storage.get("roomState");
       this.adminToken = await this.ctx.storage.get("adminToken") || null;
       if (!this.roomState) {
-        this.roomState = { gameId: null, status: "waiting", calledNumbers: [], pattern: "", patternName: "", patternMode: "auto", autoStartEnabled: true, autoStartStartedAt: 0, autoStartCompletedAt: 0, depositConfig: {enabled:false,amount:0,currency:"ETB",method:"Telebirr",account:""}, deposits: {}, players: {}, cards: {}, updatedAt: Date.now() };
+        this.roomState = { gameId: null, status: "waiting", calledNumbers: [], pattern: "", patternName: "", patternMode: "auto", autoStartEnabled: true, autoStartStartedAt: 0, autoStartCompletedAt: 0, depositConfig: {enabled:false,amount:0,currency:"ETB",method:"Telebirr",account:""}, deposits: {}, players: {}, cards: {}, passwordResetRequests: {}, updatedAt: Date.now() };
         await this.ctx.storage.put("roomState", this.roomState);
       }
       this.roomState.autoStartEnabled = true;
@@ -313,6 +318,7 @@ export class BingoRoom {
       if (!this.roomState.players) this.roomState.players = {};
       if (!this.roomState.cards) this.roomState.cards = {};
       if (!this.roomState.claims) this.roomState.claims = {};
+      if (!this.roomState.passwordResetRequests || typeof this.roomState.passwordResetRequests !== "object") this.roomState.passwordResetRequests = {};
       if (!this.roomState.withdrawals) this.roomState.withdrawals = {};
       if (!this.roomState.usedDepositReferences) this.roomState.usedDepositReferences = {};
       for (const deposit of Object.values(this.roomState.deposits || {})) {
@@ -1117,18 +1123,52 @@ export class BingoRoom {
       await this.ctx.storage.put(key,account);
       sender.send(JSON.stringify({type:"PLAYER_PASSWORD_CHANGED"})); return;
     }
+    if (data.type === "PLAYER_REQUEST_PASSWORD_RESET") {
+      let identity = null; try { identity = sender.deserializeAttachment(); } catch {}
+      if (identity?.role === "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin connections cannot request player password resets."})); return; }
+      const phone = normalizePhone(data.phone);
+      if (!phone) { sender.send(JSON.stringify({type:"ERROR",message:"Enter the phone number registered in this Game ID."})); return; }
+      const key = "playerAccount:" + phone;
+      const legacyKey = "playerAccount:251" + phone.slice(1);
+      const account = await this.ctx.storage.get(key) || await this.ctx.storage.get(legacyKey);
+      // Use the same response whether or not an account exists, to avoid exposing registered phone numbers.
+      let requestId = "";
+      if (account) {
+        if (!this.roomState.passwordResetRequests || typeof this.roomState.passwordResetRequests !== "object") this.roomState.passwordResetRequests = {};
+        let pending = Object.values(this.roomState.passwordResetRequests).find(item => item && item.phone === phone && item.status === "pending");
+        if (!pending) {
+          requestId = crypto.randomUUID();
+          pending = {requestId,phone,status:"pending",requestedAt:Date.now()};
+          this.roomState.passwordResetRequests[requestId] = pending;
+        } else requestId = pending.requestId;
+        await this.saveState();
+        this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      }
+      sender.send(JSON.stringify({type:"PLAYER_PASSWORD_RESET_REQUESTED",requestId,message:"If an account matches this Game ID and phone number, your request has been sent to the Admin. The Admin may verify your identity before resetting your password."}));
+      return;
+    }
     if (data.type === "ADMIN_RESET_PLAYER_PASSWORD") {
       let role = null; try { role = sender.deserializeAttachment()?.role; } catch {}
       if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required."})); return; }
-      const phone = normalizePhone(data.phone), temporaryPassword = String(data.temporaryPassword || "");
+      const phone = normalizePhone(data.phone), temporaryPassword = String(data.temporaryPassword || ""), requestId = String(data.requestId || "");
       if (!phone || temporaryPassword.length < 8 || temporaryPassword.length > 128) { sender.send(JSON.stringify({type:"ERROR",message:"Enter a valid player phone number and temporary password (at least 8 characters)."})); return; }
       const key = "playerAccount:" + phone;
       const legacyKey = "playerAccount:251" + phone.slice(1);
       const account = await this.ctx.storage.get(key) || await this.ctx.storage.get(legacyKey);
       if (!account) { sender.send(JSON.stringify({type:"ERROR",message:"No registered player found with that phone number in this game."})); return; }
+      let resetRequest = null;
+      if (requestId) {
+        resetRequest = this.roomState.passwordResetRequests && this.roomState.passwordResetRequests[requestId];
+        if (!resetRequest || resetRequest.status !== "pending" || resetRequest.phone !== phone) {
+          sender.send(JSON.stringify({type:"ERROR",message:"This password-reset request is no longer pending or does not match the player."})); return;
+        }
+      }
       const salt = randomHex(16); account.salt = salt; account.passwordHash = await hashPassword(temporaryPassword,salt); account.iterations = PASSWORD_ITERATIONS; account.mustChangePassword = true; account.passwordResetAt = Date.now();
       await this.ctx.storage.put(key,account);
-      sender.send(JSON.stringify({type:"PLAYER_PASSWORD_RESET",phone})); return;
+      if (resetRequest) { resetRequest.status = "reset"; resetRequest.resolvedAt = Date.now(); resetRequest.resolvedBy = "admin"; }
+      await this.saveState();
+      this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      sender.send(JSON.stringify({type:"PLAYER_PASSWORD_RESET",phone,requestId})); return;
     }
     if (data.type === "JOIN_PLAYER") {
       sender.send(JSON.stringify({type:"ERROR",message:"Please register or log in with your phone number and password."})); return;
