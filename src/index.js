@@ -1130,6 +1130,27 @@ export class BingoRoom {
       sender.send(JSON.stringify({type:"ADMIN_DEPOSIT_REVIEWED",depositId:id,decision,status:deposit.status}));
       return;
     }
+    if ((data.type === "ADMIN_APPROVE_CARD" || data.type === "ADMIN_REJECT_CARD") && (() => { try { return sender.deserializeAttachment()?.gameOptionId === "manual"; } catch { return false; } })()) {
+      const identity=sender.deserializeAttachment()||{};
+      if(identity.role!=="admin"){sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"}));return;}
+      const game=this.gameRooms.manual,playerId=String(data.playerId||"").slice(0,100),cardNumber=Number(data.cardNumber);
+      const player=this.roomState.players?.[playerId],gamePlayer=game.players?.[playerId],owner=game.cards?.[String(cardNumber)];
+      if(data.type==="ADMIN_APPROVE_CARD"&&this.roomState.depositConfig?.enabled&&!player?.depositApproved){sender.send(JSON.stringify({type:"ERROR",message:"Approve the player's deposit before approving cards"}));return;}
+      if(!gamePlayer||!Number.isInteger(cardNumber)||!(gamePlayer.pendingCards||[]).includes(cardNumber)||!owner||String(owner.playerId)!==playerId||owner.status!=="pending"){sender.send(JSON.stringify({type:"ERROR",message:"This manual-game card request is no longer pending"}));return;}
+      gamePlayer.pendingCards=gamePlayer.pendingCards.filter(n=>n!==cardNumber);
+      if(data.type==="ADMIN_APPROVE_CARD"){
+        gamePlayer.approvedCards=[...new Set([...(gamePlayer.approvedCards||[]),cardNumber])].sort((a,b)=>a-b);
+        owner.status="approved";
+        if(!this.roomState.depositConfig?.enabled&&owner.paymentMethod==="cash"){
+          const cashPrice=Number(owner.pricePerCard)||Number(game.cardPrice)||0;
+          await this.recordOwnerRevenue(cashPrice);
+          game.roundSalesTotal=(Number(game.roundSalesTotal)||0)+cashPrice;
+        }
+      }else{delete game.cards[String(cardNumber)];}
+      gamePlayer.selectedCards=[...(gamePlayer.approvedCards||[])];gamePlayer.selectedCard=gamePlayer.approvedCards[0]||null;
+      game.updatedAt=Date.now();await this.saveState();await this.saveGameRooms();await this.broadcastGameRoom("manual");
+      sender.send(JSON.stringify({type:"CARD_REQUEST_REVIEWED",playerId,cardNumber,approved:data.type==="ADMIN_APPROVE_CARD",gameOptionId:"manual"}));return;
+    }
     if (data.type === "ADMIN_APPROVE_CARD" || data.type === "ADMIN_REJECT_CARD") {
       let role = null;
       try { role = sender.deserializeAttachment()?.role; } catch {}
