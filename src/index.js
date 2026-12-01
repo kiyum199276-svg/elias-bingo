@@ -309,6 +309,7 @@ export class BingoRoom {
         await this.ctx.storage.put("roomState", this.roomState);
       }
       this.roomState.autoStartEnabled = true;
+      await this.ctx.storage.put("roomState", this.roomState);
       if (!this.roomState.players) this.roomState.players = {};
       if (!this.roomState.cards) this.roomState.cards = {};
       if (!this.roomState.claims) this.roomState.claims = {};
