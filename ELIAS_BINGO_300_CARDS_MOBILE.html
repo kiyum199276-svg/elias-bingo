@@ -122,7 +122,7 @@ body:has(.bottom-nav:not([hidden])) main{padding-bottom:82px}
     <input id="playerPasswordInput" type="password" autocomplete="current-password" placeholder="Password (at least 8 characters)" style="padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
     <input id="playerNameInput" type="hidden">
     <div class="login-actions">
-      <button id="loginPlayerBtn" type="button">LOG IN</button>
+      <button id="loginPlayerBtn" type="button" onclick="try{document.getElementById('connectionStatus').textContent='Login button pressed. Checking connection…';if(typeof connectToGame==='function'){connectToGame()}else{document.getElementById('connectionStatus').textContent='Login script did not initialize. Reload this page and try again.'}}catch(error){document.getElementById('connectionStatus').textContent='Login error: '+(error&&error.message?error.message:String(error))}">LOG IN</button>
       <button id="resumePlayerBtn" class="secondary" type="button" hidden>Continue previous session</button>
       <a href="register.html" style="display:block;padding:9px;color:#173b62;font-weight:700;text-decoration:none;border:1px solid #c8d6e5">CREATE ACCOUNT</a>
       <button id="toggleResetRequest" class="secondary" type="button">Forgot password?</button>
@@ -375,7 +375,7 @@ const connectionStatus=document.getElementById("connectionStatus");
 const calledNumbersEl=document.getElementById("calledNumbers");
 let roomSocket=null,playerReconnectTimer=null,playerReconnectAttempts=0,playerSessionPhone="";
  // Require the player to enter phone number and password whenever this page is opened.
- localStorage.removeItem("eliasBingoPlayerPhoneV1");
+ try{localStorage.removeItem("eliasBingoPlayerPhoneV1");}catch(storageError){console.warn("Could not clear saved player phone",storageError);}
 let calledNumbers=[];
 let currentGameRound=0;
 let latestRoomState=null;
@@ -725,7 +725,7 @@ function connectToGame(options={}){
   ws.addEventListener("close",()=>{if(roomSocket!==ws)return;roomSocket=null;if(!connectionStatus.textContent.startsWith("Server:"))schedulePlayerReconnect();});
   ws.addEventListener("error",()=>{if(roomSocket===ws)connectionStatus.textContent="Connection interrupted. Reconnecting…";});
 }
-loginBtn.addEventListener("click",connectToGame);
+// Login is invoked by the button inline handler so initialization errors cannot silently leave it inert.
 document.getElementById("toggleResetRequest").addEventListener("click",()=>{const panel=document.getElementById("resetRequestPanel");panel.hidden=!panel.hidden;if(!panel.hidden)document.getElementById("resetRequestStatus").textContent="";});
 document.getElementById("requestPlayerPasswordReset").addEventListener("click",()=>{
  const gameId=gameInput.value.trim(),phone=phoneInput.value.trim(),button=document.getElementById("requestPlayerPasswordReset"),note=document.getElementById("resetRequestStatus");
