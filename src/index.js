@@ -1186,6 +1186,18 @@ export class BingoRoom {
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
       return;
     }
+    if (data.type === "BINGO_CLAIM" && (() => { try { return sender.deserializeAttachment()?.gameOptionId === "manual"; } catch { return false; } })()) {
+      const identity=sender.deserializeAttachment()||{},playerId=identity.playerId,cardNumber=Number(data.cardNumber);
+      const player=this.roomState.players?.[playerId],game=this.gameRooms.manual,gamePlayer=game.players?.[playerId];
+      if(identity.role!=="player"||!playerId||!(gamePlayer?.approvedCards||[]).includes(cardNumber)){sender.send(JSON.stringify({type:"ERROR",message:"This manual-game card is not approved for your account."}));return;}
+      const card=BINGO_CARD_DATA[String(cardNumber)]||null,called=[...(game.calledNumbers||[])],submitted=Array.isArray(data.cardValues)?data.cardValues:null;
+      const matches=!!submitted&&JSON.stringify(submitted)===JSON.stringify(card),valid=!!card&&matches&&called.length>0&&verifyServerBingoCard(card,called,game.pattern);
+      const reason=!card?"Unknown card number":!matches?"Card data does not match the registered card":!called.length?"No numbers have been called yet":!valid?"The card does not match the winning pattern yet":"";
+      if(!game.claims)game.claims={};
+      const claimId=crypto.randomUUID(),claim={claimId,playerId,playerName:player?.name||"Player",cardNumber,cardValues:card,calledNumbers:called,pattern:game.pattern,patternName:game.patternName||game.pattern,gameRound:Number(game.gameRound)||1,status:valid?"pending":"rejected",serverVerified:true,serverVerdict:valid?"passed":"rejected",verificationReason:reason,claimedAt:Date.now()};
+      game.claims[claimId]=claim;await this.saveGameRooms();await this.broadcastGameRoom("manual");
+      sender.send(JSON.stringify({type:"BINGO_CLAIM_RECEIVED",cardNumber,claimId,serverVerified:true,verified:valid,status:claim.status,reason}));return;
+    }
     if (data.type === "BINGO_CLAIM") {
       let identity=null;try{identity=sender.deserializeAttachment();}catch{}
       if(identity?.role!=="player"||!identity.playerId){sender.send(JSON.stringify({type:"ERROR",message:"Reconnect to the game before claiming Bingo"}));return;}
@@ -1207,6 +1219,13 @@ export class BingoRoom {
       this.broadcast({type:"BINGO_CLAIM",...claim,patternMode:this.roomState.patternMode});
       sender.send(JSON.stringify({type:"BINGO_CLAIM_RECEIVED",cardNumber,claimId,serverVerified:true,verified:valid,status,reason}));
       return;
+    }
+    if (data.type === "ADMIN_REVIEW_BINGO_CLAIM" && (() => { try { return sender.deserializeAttachment()?.gameOptionId === "manual"; } catch { return false; } })()) {
+      const identity=sender.deserializeAttachment()||{};if(identity.role!=="admin"){sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"}));return;}
+      const game=this.gameRooms.manual,claimId=String(data.claimId||""),verdict=String(data.verdict||"");
+      const claim=game.claims?.[claimId];if(!claim||claim.status!=="pending"||!["passed","rejected"].includes(verdict)){sender.send(JSON.stringify({type:"ERROR",message:"This manual-game claim is no longer pending."}));return;}
+      claim.status=verdict;claim.reviewedAt=Date.now();await this.saveGameRooms();await this.broadcastGameRoom("manual");
+      sender.send(JSON.stringify({type:"BINGO_CLAIM_REVIEWED",claimId,verdict}));return;
     }
     if (data.type === "ADMIN_REVIEW_BINGO_CLAIM") {
       let role = null; try { role = sender.deserializeAttachment()?.role; } catch {}
@@ -1240,6 +1259,23 @@ export class BingoRoom {
       this.roomState.claims[claimId]={claimId,playerId,playerName:player.name,cardNumber,cardValues:null,calledNumbers,pattern:this.roomState.pattern||"",patternName:this.roomState.patternName||"",gameRound:Number(this.roomState.gameRound)||0,status:"pending",manualAdminVerified:true,claimedAt:Date.now()};
       await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"MANUAL_PAPER_WINNER_ADDED",claimId,playerId,playerName:player.name,cardNumber}));return;
+    }
+    if (data.type === "ADMIN_CONFIRM_WINNER_GROUP" && (() => { try { return sender.deserializeAttachment()?.gameOptionId === "manual"; } catch { return false; } })()) {
+      const identity=sender.deserializeAttachment()||{};if(identity.role!=="admin"){sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"}));return;}
+      const game=this.gameRooms.manual,first=game.claims?.[String(data.claimId||"")];
+      if(!first||first.status!=="pending"){sender.send(JSON.stringify({type:"ERROR",message:"The manual-game winner group is no longer pending."}));return;}
+      const group=Object.values(game.claims||{}).filter(c=>c&&c.status==="pending"&&Number(c.gameRound)===Number(first.gameRound)&&String(c.pattern)===String(first.pattern)&&JSON.stringify(c.calledNumbers||[])===JSON.stringify(first.calledNumbers||[]));
+      const winnerIds=[...new Set(group.map(c=>c.playerId))],pool=Number(game.roundSalesTotal)||0,prize=pool*.8;
+      if(!winnerIds.length||prize<=0){sender.send(JSON.stringify({type:"ERROR",message:"No confirmed card sales are available for the 80% prize pool."}));return;}
+      if(winnerIds.some(id=>!this.roomState.players?.[id])){sender.send(JSON.stringify({type:"ERROR",message:"A winner account is missing. No prizes were paid."}));return;}
+      const share=prize/winnerIds.length,depositOn=!!this.roomState.depositConfig?.enabled,paidAt=Date.now();
+      if(depositOn)for(const id of winnerIds){const p=this.roomState.players[id];p.walletBalance=(Number(p.walletBalance)||0)+share;}
+      for(const claim of group){claim.status="confirmed";claim.prizeAmount=share;claim.prizePool=prize;claim.winnerCount=winnerIds.length;claim.paymentMethod=depositOn?"wallet":"cash";claim.paidInCash=!depositOn;claim.paidAt=paidAt;claim.confirmedAt=paidAt;}
+      if(!Array.isArray(game.winnerHistory))game.winnerHistory=[];
+      game.winnerHistory.push({gameRound:game.gameRound,pattern:game.patternName||game.pattern,calledNumbers:first.calledNumbers||[],winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players[id]?.name||"Player"),salesTotal:pool,prizePool:prize,sharePerWinner:share,paymentMethod:depositOn?"wallet":"cash",paidInCash:!depositOn,paidAt,automatic:false});
+      game.winnerDisplay={gameRound:game.gameRound,winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players[id]?.name||"Player"),pattern:game.patternName||game.pattern,prizePool:prize,sharePerWinner:share,currency:"ETB",confirmedAt:paidAt,expiresAt:paidAt+7000};
+      game.winnerRoundPending=true;await this.saveState();await this.saveGameRooms();await this.broadcastGameRoom("manual");
+      sender.send(JSON.stringify({type:"ROUND_WINNERS_SETTLED",winnerCount:winnerIds.length,prizePool:prize,sharePerWinner:share,paymentMethod:depositOn?"wallet":"cash",gameRound:game.gameRound,displaySeconds:7}));return;
     }
     if (data.type === "ADMIN_CONFIRM_WINNER_GROUP") {
       let role = null; try { role = sender.deserializeAttachment()?.role; } catch {}
