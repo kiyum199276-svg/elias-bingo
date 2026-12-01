@@ -351,12 +351,12 @@ export class BingoRoom {
     if(!deposit||deposit.verifyRequestId!==requestId)return {ok:false,error:"Deposit mapping mismatch"};
     if(deposit.status==="approved"&&deposit.creditedToWallet)return {ok:true,duplicate:true};
     if(deposit.status!=="pending"||deposit.verificationStatus!=="queued")return {ok:true,skipped:true,status:deposit.status};
-    const match=item?.settlementAccountMatch,confirmedBefore=item?.confirmationHistory?.confirmedBefore;
+    const match=item?.settlementAccountMatch;
     const normalizedReference=String(deposit.reference||"").trim().toUpperCase();
     const returnedReference=String(item?.referenceNumber||item?.receiptNumber||item?.transactionNumber||"").trim();
     const referenceKey=value=>{const raw=String(value||"").trim().toUpperCase();try{const parsed=new URL(raw);return decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop()||raw).toUpperCase();}catch{return raw;}};
     const referenceMatches=!returnedReference||referenceKey(returnedReference)===referenceKey(normalizedReference);
-    const verified=!!(item&&String(processingStatus||"").toLowerCase()==="completed"&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)===Number(deposit.amount)&&String(item.currency||"").toUpperCase()==="ETB"&&(confirmedBefore===true||confirmedBefore===false));
+    const verified=!!(item&&String(processingStatus||"").toLowerCase()==="completed"&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)===Number(deposit.amount)&&String(item.currency||"").toUpperCase()==="ETB");
     if(!match){
       deposit.verificationMessage="Verify.et completed result is missing settlementAccountMatch. Wallet credit is on hold while polling continues.";
       deposit.nextVerifyPollAt=Date.now()+15000;
@@ -380,7 +380,7 @@ export class BingoRoom {
       }
     }else{
       deposit.status="pending";deposit.verificationStatus="manual_review";
-      deposit.verificationMessage=!referenceMatches?"Returned reference does not match the submitted reference.":Number(item.amount)!==Number(deposit.amount)?"Verified amount does not match the requested amount.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":typeof confirmedBefore!=="boolean"?"Verify.et did not provide confirmation history.":item.verified!==true?"Verify.et did not mark this transaction verified.":match.matched!==true||match.ambiguous!==false?"Receiving account did not match with certainty.":"Verification did not satisfy all automatic-credit checks.";
+      deposit.verificationMessage=!referenceMatches?"Returned reference does not match the submitted reference.":Number(item.amount)!==Number(deposit.amount)?"Verified amount does not match the requested amount.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":item.verified!==true?"Verify.et did not mark this transaction verified.":match.matched!==true||match.ambiguous!==false?"Receiving account did not match with certainty.":"Verification did not satisfy all automatic-credit checks.";
     }
     deposit.webhookProcessedAt=Date.now();
     await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
@@ -800,8 +800,8 @@ export class BingoRoom {
             }
           }else if(response.ok){
             const item=Array.isArray(result.data)?result.data[0]:result.data;
-            const match=item?.settlementAccountMatch,confirmedBefore=item?.confirmationHistory?.confirmedBefore;
-            const verified=!!(item&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)===amount&&String(item.currency||"").toUpperCase()==="ETB"&&(confirmedBefore===true||confirmedBefore===false));
+            const match=item?.settlementAccountMatch;
+            const verified=!!(item&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)===amount&&String(item.currency||"").toUpperCase()==="ETB");
             const returnedReference=String(item?.referenceNumber||item?.receiptNumber||item?.transactionNumber||"").trim();
             const referenceKey=value=>{const raw=String(value||"").trim().toUpperCase();try{const parsed=new URL(raw);return decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop()||raw).toUpperCase();}catch{return raw;}};
             const referenceMatches=!returnedReference||referenceKey(returnedReference)===referenceKey(normalizedReference);
@@ -813,7 +813,7 @@ export class BingoRoom {
               }else{deposit.verificationStatus="duplicate";deposit.verificationMessage="This verified transaction was already credited.";deposit.status="rejected";}
             }else{
               deposit.verificationStatus="manual_review";
-              deposit.verificationMessage=!item?"Verify.et returned no completed transaction result.":!match?.matched||match?.ambiguous?"Receiving account could not be matched with certainty.":Number(item.amount)!==amount?"Verified amount does not match the requested amount.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":typeof confirmedBefore!=="boolean"?"Verify.et did not provide confirmation history.":!referenceMatches?"Returned reference does not match the submitted reference.":"Verification did not satisfy all automatic-credit checks.";
+              deposit.verificationMessage=!item?"Verify.et returned no completed transaction result.":!match?.matched||match?.ambiguous?"Receiving account could not be matched with certainty.":Number(item.amount)!==amount?"Verified amount does not match the requested amount.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":!referenceMatches?"Returned reference does not match the submitted reference.":"Verification did not satisfy all automatic-credit checks.";
             }
           }else{
             const errorCode=String(result.error?.code||result.code||"").toLowerCase();
