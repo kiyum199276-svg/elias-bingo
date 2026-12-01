@@ -720,6 +720,7 @@ export class BingoRoom {
       if (!Array.isArray(playerGame.cardPurchases)) playerGame.cardPurchases=[];
       playerGame.cardPurchases.push({cards,pricePerCard:price,total,currency:"ETB",paymentMethod:"wallet",gameRound:Number(game.gameRound)||1,createdAt:Date.now()});
       game.roundSalesTotal=(Number(game.roundSalesTotal)||0)+total;
+      await this.recordOwnerRevenue(total);
       for (const n of cards) game.cards[String(n)]={playerId:identity.playerId,status:"approved",paymentMethod:"wallet"};
       game.autoStartEnabled = optionId !== "manual";
       if (optionId !== "manual" && !game.autoStartStartedAt) {
