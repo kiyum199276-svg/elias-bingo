@@ -566,6 +566,7 @@ export class BingoRoom {
       const state=await check.json().catch(()=>({active:false}));
       if(!check.ok||!state.active||Number(state.authVersion)!==Number(currentAdmin.authVersion)){sender.send(JSON.stringify({type:"ERROR",message:"This Admin account is disabled or its password was reset. Sign in again."}));return;}
     }
+    if (data.type === "GET_GAME_OPTIONS") { sender.send(JSON.stringify({type:"GAME_OPTIONS",options:this.getGameOptionList()})); return; }
     if (data.type === "GET_STATE") {
       await this.refreshReceivingAccounts();
       sender.send(JSON.stringify({ type: "ROOM_STATE", data: this.roomState })); return;
