@@ -439,7 +439,7 @@ export class BingoRoom {
   async broadcastGameRoom(optionId) {
     const game=this.gameRooms?.[optionId]; if(!game)return;
     const view={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
-    for(const [pid,p] of Object.entries(view.players)){const gp=game.players?.[pid]||{};view.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null};}
+    for(const [pid,p] of Object.entries(view.players)){const gp=game.players?.[pid]||{};view.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};}
     const optionsMessage=JSON.stringify({type:"GAME_OPTIONS",options:this.getGameOptionList()});
     const optionsChanged=optionsMessage!==this.lastGameOptionsJSON;
     if(optionsChanged)this.lastGameOptionsJSON=optionsMessage;
@@ -685,7 +685,7 @@ export class BingoRoom {
           approvedCards:Array.isArray(cards.approvedCards)?cards.approvedCards:[],
           pendingCards:Array.isArray(cards.pendingCards)?cards.pendingCards:[],
           selectedCards:Array.isArray(cards.selectedCards)?cards.selectedCards:[],
-          selectedCard:cards.selectedCard ?? null
+          selectedCard:cards.selectedCard ?? null,cardPurchases:Array.isArray(cards.cardPurchases)?cards.cardPurchases:[]
         };
       }
       sender.send(JSON.stringify({type:"GAME_SELECTED",gameOptionId:optionId,gameState:state,options:this.getGameOptionList()}));
@@ -753,7 +753,7 @@ export class BingoRoom {
       const optionId=String(identity.gameOptionId||"");
       if(optionId&&this.gameRooms?.[optionId]){
         const game=this.gameRooms[optionId],state={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
-        for(const [pid,p] of Object.entries(state.players)){const gp=game.players?.[pid]||{};state.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null};}
+        for(const [pid,p] of Object.entries(state.players)){const gp=game.players?.[pid]||{};state.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};}
         sender.send(JSON.stringify({type:"ROOM_STATE",data:state}));
       }else sender.send(JSON.stringify({ type: "ROOM_STATE", data: this.roomState }));
       return;
@@ -1674,7 +1674,7 @@ export class BingoRoom {
         const identity=socket.deserializeAttachment()||{},optionId=String(identity.gameOptionId||"");
         if(data?.type==="ROOM_STATE"&&optionId&&this.gameRooms?.[optionId]){
           const game=this.gameRooms[optionId],state={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
-          for(const [pid,p] of Object.entries(state.players)){const gp=game.players?.[pid]||{};state.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null};}
+          for(const [pid,p] of Object.entries(state.players)){const gp=game.players?.[pid]||{};state.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};}
           socket.send(JSON.stringify({type:"ROOM_STATE",data:state}));
         }else socket.send(JSON.stringify(data));
       } catch {}
