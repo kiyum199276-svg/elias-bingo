@@ -761,6 +761,17 @@ export class BingoRoom {
       sender.send(JSON.stringify({type:"ADMIN_AUTH_OK"}));
       return;
     }
+    if (data.type === "ADMIN_START_NEW_ROUND" && (() => { try { return sender.deserializeAttachment()?.gameOptionId === "manual"; } catch { return false; } })()) {
+      const identity=sender.deserializeAttachment()||{};
+      if(identity.role!=="admin"){sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"}));return;}
+      const game=this.gameRooms.manual;
+      game.gameRound=(Number(game.gameRound)||1)+1;game.autoStartStartedAt=0;game.autoStartCompletedAt=0;
+      game.gameStarted=false;game.gameStartedAt=0;game.gameStartedBy="";game.calledNumbers=[];
+      game.winnerRoundPending=false;game.winnerDisplay=null;game.roundSalesTotal=0;game.cards={};game.claims={};game.nextCallAt=0;
+      for(const player of Object.values(game.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;player.cardPurchases=[];}
+      await this.saveGameRooms();await this.broadcastGameRoom("manual");
+      sender.send(JSON.stringify({type:"NEW_ROUND_STARTED",gameRound:game.gameRound,gameOptionId:"manual"}));return;
+    }
     if (data.type === "ADMIN_START_NEW_ROUND") {
       let role = null;
       try { role = sender.deserializeAttachment()?.role; } catch {}
@@ -871,6 +882,22 @@ export class BingoRoom {
       this.roomState.cards[String(cardNumber)]={playerId,status:"approved",assignedByAdmin:true,createdAt:Date.now()};
       await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"ADMIN_CARD_ASSIGNED",playerId,cardNumber}));return;
+    }
+    if (data.type === "ADMIN_SYNC_STATE" && (() => { try { return sender.deserializeAttachment()?.gameOptionId === "manual"; } catch { return false; } })()) {
+      const identity=sender.deserializeAttachment()||{};
+      if(identity.role!=="admin"){sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"}));return;}
+      const game=this.gameRooms.manual;
+      const nums=Array.isArray(data.calledNumbers)?data.calledNumbers.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=75).slice(-75):[];
+      const previous=Array.isArray(game.calledNumbers)?game.calledNumbers:[];
+      if(previous.length&&!nums.length){
+        game.gameRound=(Number(game.gameRound)||1)+1;game.roundSalesTotal=0;game.cards={};game.claims={};
+        for(const player of Object.values(game.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;player.cardPurchases=[];}
+      }
+      game.calledNumbers=[...new Set(nums)];
+      game.gameStarted=nums.length>0;game.gameStartedAt=game.gameStarted?(game.gameStartedAt||Date.now()):0;
+      game.gameStartedBy=game.gameStarted?"admin":"";
+      if(!game.gameStarted){game.pattern=typeof data.pattern==="string"?data.pattern.slice(0,32):"";game.patternMode="manual";game.patternName=typeof data.patternName==="string"?data.patternName.slice(0,80):"";}
+      game.updatedAt=Date.now();await this.saveGameRooms();await this.broadcastGameRoom("manual");return;
     }
     if (data.type === "ADMIN_SYNC_STATE") {
       let role = null;
