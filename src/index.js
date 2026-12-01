@@ -695,7 +695,7 @@ export class BingoRoom {
         sender.send(JSON.stringify({type:"ERROR",message:"This game has started. Wait for the next round."})); return;
       }
       const price = optionId === "manual" ? Number(game.cardPrice) : Number(game.cardPrice);
-      if (!Number.isFinite(price) || price <= 0) { sender.send(JSON.stringify({type:"ERROR",message:"The Admin has not set the manual game card price."})); return; }
+      if (!Number.isFinite(price) || price <= 0) { sender.send(JSON.stringify({type:"ERROR",message:"The selected game does not have a valid card price."})); return; }
       if (!game.players) game.players = {};
       const playerGame = game.players[identity.playerId] || (game.players[identity.playerId]={approvedCards:[],pendingCards:[],selectedCards:[],selectedCard:null,cardPurchases:[]});
       const already = new Set([...(playerGame.approvedCards||[]),...(playerGame.pendingCards||[])]);
@@ -708,7 +708,7 @@ export class BingoRoom {
         if (!Array.isArray(playerGame.pendingCards)) playerGame.pendingCards=[];
         for (const n of cards) { playerGame.pendingCards.push(n); game.cards[String(n)]={playerId:identity.playerId,status:"pending",paymentMethod:"cash",pricePerCard:price,createdAt:Date.now()}; }
         playerGame.pendingCards=[...new Set(playerGame.pendingCards)].sort((a,b)=>a-b);
-        await this.saveGameRooms();
+        await this.saveGameRooms(); await this.broadcastGameRoom(optionId);
         sender.send(JSON.stringify({type:"CARD_REQUEST_RESULT",pendingCards:playerGame.pendingCards,approvedCards:playerGame.approvedCards||[],requested:cards,total,paymentMethod:"cash",gameOptionId:optionId})); return;
       }
       const balance = Number(account.walletBalance)||0;
@@ -1214,6 +1214,13 @@ export class BingoRoom {
       const claimId=crypto.randomUUID(),claim={claimId,playerId,playerName:player?.name||"Player",cardNumber,cardValues:card,calledNumbers:called,pattern:game.pattern,patternName:game.patternName||game.pattern,gameRound:Number(game.gameRound)||1,status:valid?"pending":"rejected",serverVerified:true,serverVerdict:valid?"passed":"rejected",verificationReason:reason,claimedAt:Date.now()};
       game.claims[claimId]=claim;await this.saveGameRooms();await this.broadcastGameRoom("manual");
       sender.send(JSON.stringify({type:"BINGO_CLAIM_RECEIVED",cardNumber,claimId,serverVerified:true,verified:valid,status:claim.status,reason}));return;
+    }
+    if (data.type === "BINGO_CLAIM" && (() => { try { const a=sender.deserializeAttachment()||{}; return a.gameOptionId && a.gameOptionId !== "manual"; } catch { return false; } })()) {
+      const identity=sender.deserializeAttachment()||{},game=this.gameRooms?.[identity.gameOptionId],playerGame=game?.players?.[identity.playerId],cardNumber=Number(data.cardNumber);
+      if(identity.role!=="player"||!playerGame||(playerGame.approvedCards||[]).indexOf(cardNumber)<0){sender.send(JSON.stringify({type:"ERROR",message:"This card is not approved in the selected game."}));return;}
+      const card=BINGO_CARD_DATA[String(cardNumber)]||null,submitted=Array.isArray(data.cardValues)?data.cardValues:null;
+      const valid=!!card&&!!submitted&&JSON.stringify(submitted)===JSON.stringify(card)&&!!game.gameStarted&&verifyServerBingoCard(card,game.calledNumbers||[],game.pattern);
+      sender.send(JSON.stringify({type:"BINGO_CLAIM_RECEIVED",cardNumber,serverVerified:true,verified:valid,status:valid?"pending":"rejected",reason:valid?"The server is checking the automatic winner round.":"The card does not currently meet the winning pattern."}));return;
     }
     if (data.type === "BINGO_CLAIM") {
       let identity=null;try{identity=sender.deserializeAttachment();}catch{}
