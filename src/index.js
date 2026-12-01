@@ -669,6 +669,8 @@ export class BingoRoom {
       const deposit={id,playerId,playerName:player.name,reference,amount,currency:"ETB",method:receivingAccount.provider,receivingAccountId:receivingAccount.id,receivingAccount:{id:receivingAccount.id,provider:receivingAccount.provider,label:receivingAccount.label,accountNumber:receivingAccount.accountNumber},status:"pending",verificationStatus:"not_checked",createdAt};
       this.roomState.deposits[id]=deposit;
       await this.saveState();
+      // Publish the saved request immediately so Admin can see it while Verify.et is processing.
+      this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"DEPOSIT_VERIFICATION_STARTED",depositId:id,message:"Payment details received. Verifying transaction…"}));
       if(!this.env.VERIFY_ET_API_KEY){
         deposit.verificationStatus="manual_review";
