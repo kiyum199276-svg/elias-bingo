@@ -367,8 +367,7 @@ export class BingoRoom {
         this.roomState = { gameId: null, status: "waiting", calledNumbers: [], pattern: "", patternName: "", patternMode: "auto", autoStartEnabled: true, autoStartStartedAt: 0, autoStartCompletedAt: 0, depositConfig: {enabled:false,amount:0,currency:"ETB",method:"Telebirr",account:""}, deposits: {}, players: {}, cards: {}, passwordResetRequests: {}, updatedAt: Date.now() };
         await this.ctx.storage.put("roomState", this.roomState);
       }
-      this.roomState.autoStartEnabled = true;
-      await this.ctx.storage.put("roomState", this.roomState);
+      // Per-option automatic scheduling is managed by gameRooms, not the legacy root state.
       if (!this.roomState.players) this.roomState.players = {};
       if (!this.roomState.cards) this.roomState.cards = {};
       if (!this.roomState.claims) this.roomState.claims = {};
