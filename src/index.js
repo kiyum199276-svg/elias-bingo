@@ -399,10 +399,78 @@ export class BingoRoom {
       const pollAt=Number(deposit.nextVerifyPollAt)||now+15000;
       nextAt=nextAt?Math.min(nextAt,pollAt):pollAt;
     }
+    for (const game of Object.values(this.gameRooms || {})) {
+      if (!game || game.controlMode !== "automatic") continue;
+      let due = 0;
+      if (game.winnerRoundPending) due = Number(game.winnerDisplay?.expiresAt) || now + 7000;
+      else if (game.gameStarted) due = Number(game.nextCallAt) || now + 5000;
+      else if (game.autoStartStartedAt) due = Number(game.autoStartStartedAt) + 80000;
+      if (due) nextAt = nextAt ? Math.min(nextAt, due) : due;
+    }
     if(nextAt)await this.ctx.storage.setAlarm(nextAt);
     else await this.ctx.storage.deleteAlarm();
   }
 
+  async broadcastGameRoom(optionId) {
+    const game=this.gameRooms?.[optionId]; if(!game)return;
+    const view={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
+    for(const [pid,p] of Object.entries(view.players)){const gp=game.players?.[pid]||{};view.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null};}
+    for(const socket of this.ctx.getWebSockets()){try{const a=socket.deserializeAttachment()||{};if(a.gameOptionId===optionId)socket.send(JSON.stringify({type:"ROOM_STATE",data:view}));}catch{}}
+  }
+  async processIndependentGameRooms(now=Date.now()) {
+    let changed=false;
+    const patterns=["6lines","5lines","4lines","2v2h","3v3h","different","blackout"];
+    const names={"6lines":"6 Any Line","5lines":"5 Any Line","4lines":"4 Any Line","2v2h":"2 Up + 2 Row","3v3h":"3 Up + 3 Row","different":"4 Different Lines","blackout":"Fully Black / Blackout"};
+    for(const [optionId,game] of Object.entries(this.gameRooms||{})){
+      if(game.controlMode!=="automatic")continue;
+      if(game.winnerRoundPending){
+        if(Number(game.winnerDisplay?.expiresAt||0)>now)continue;
+        game.gameRound=(Number(game.gameRound)||1)+1;game.gameStarted=false;game.gameStartedAt=0;game.gameStartedBy="";
+        game.calledNumbers=[];game.roundSalesTotal=0;game.cards={};game.claims={};game.winnerRoundPending=false;
+        game.winnerDisplay=null;game.autoStartStartedAt=0;game.autoStartCompletedAt=0;game.nextCallAt=0;
+        for(const player of Object.values(game.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;player.cardPurchases=[];}
+        changed=true;await this.broadcastGameRoom(optionId);continue;
+      }
+      if(game.gameStarted){
+        if(Number(game.nextCallAt||0)>now)continue;
+        const called=new Set((game.calledNumbers||[]).map(Number));
+        const remaining=Array.from({length:75},(_,i)=>i+1).filter(n=>!called.has(n));
+        if(!remaining.length){game.nextCallAt=now+5000;changed=true;continue;}
+        const next=remaining[Math.floor(Math.random()*remaining.length)];
+        game.calledNumbers=[...(game.calledNumbers||[]),next];
+        let winnerCards=[];
+        for(const [playerId,pg] of Object.entries(game.players||{})){
+          for(const raw of (pg.approvedCards||[])){
+            const cardNumber=Number(raw),card=BINGO_CARD_DATA[String(cardNumber)];
+            if(card&&verifyServerBingoCard(card,game.calledNumbers,game.pattern))winnerCards.push({playerId,cardNumber});
+          }
+        }
+        if(winnerCards.length){
+          const winnerIds=[...new Set(winnerCards.map(x=>x.playerId))],sales=Number(game.roundSalesTotal)||0,prizePool=sales*.8,share=winnerIds.length?prizePool/winnerIds.length:0;
+          if(prizePool>0){
+            if(this.roomState.depositConfig?.enabled)for(const id of winnerIds){const p=this.roomState.players?.[id];if(p)p.walletBalance=(Number(p.walletBalance)||0)+share;}
+            game.winnerDisplay={gameRound:game.gameRound,winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players?.[id]?.name||"Player"),cards:winnerCards,pattern:names[game.pattern]||game.pattern,prizePool,sharePerWinner:share,currency:"ETB",confirmedAt:now,expiresAt:now+7000};
+            if(!Array.isArray(game.winnerHistory))game.winnerHistory=[];
+            game.winnerHistory.push({...game.winnerDisplay,salesTotal:sales,paidInCash:!this.roomState.depositConfig?.enabled,paymentMethod:this.roomState.depositConfig?.enabled?"wallet":"cash",automatic:true});
+            game.winnerRoundPending=true;game.nextCallAt=0;
+          } else game.nextCallAt=now+5000;
+        } else game.nextCallAt=now+5000;
+        changed=true;await this.broadcastGameRoom(optionId);continue;
+      }
+      if(!game.autoStartStartedAt||Number(game.autoStartCompletedAt)||now<Number(game.autoStartStartedAt)+80000)continue;
+      const cardCount=Object.values(game.players||{}).reduce((sum,p)=>sum+(p.cardPurchases||[]).filter(x=>x.paymentMethod==="wallet"&&Number(x.gameRound)===Number(game.gameRound)).reduce((n,x)=>n+(x.cards||[]).length,0),0);
+      if(cardCount<=1){game.autoStartStartedAt=0;changed=true;continue;}
+      const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
+      const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
+      game.pattern=pool[Math.floor(Math.random()*pool.length)];game.patternName=names[game.pattern];
+      game.patternHistory=[...(game.patternHistory||[]),game.pattern].slice(-100);
+      game.gameStarted=true;game.gameStartedAt=now;game.gameStartedBy="server";
+      game.autoStartCompletedAt=now;game.autoStartStartedAt=0;game.nextCallAt=now+5000;
+      changed=true;await this.broadcastGameRoom(optionId);
+    }
+    if(changed){await this.saveState();await this.saveGameRooms();}
+    return changed;
+  }
   async applyVerifyEtCompleted(requestId,depositId,item,processingStatus) {
     const deposit=this.roomState.deposits?.[depositId];
     if(!deposit||deposit.verifyRequestId!==requestId)return {ok:false,error:"Deposit mapping mismatch"};
@@ -1484,6 +1552,7 @@ export class BingoRoom {
     const alarmNow=Date.now();
     const taskAlarmAt=Number(await this.ctx.storage.get("roomTaskAlarmAt"))||0;
     await this.pollQueuedVerifyEtDeposits();
+    await this.processIndependentGameRooms(alarmNow);
     if(!taskAlarmAt||taskAlarmAt>alarmNow){
       await this.scheduleCombinedRoomAlarm();
       return;
