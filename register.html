@@ -65,7 +65,7 @@ registerButton.addEventListener("click",()=>{
   if(message.type==="PLAYER_AUTH_OK"){
    if(finished)return;finished=true;clearTimeout(timeout);
    document.getElementById("success").style.display="block";
-   status.textContent="Registration successful. Your phone number is your player name.";
+   status.textContent="Registration successful. Use your Admin Game ID, phone number and password to log in.";
    registerButton.disabled=true;registerButton.textContent="Account created";
    passwordInput.value="";confirmInput.value="";
    try{socket.close()}catch(e){}
