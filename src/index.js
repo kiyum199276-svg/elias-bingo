@@ -309,6 +309,43 @@ export class BingoRoom {
     this.ready = this.ctx.blockConcurrencyWhile(async () => {
       this.roomState = await this.ctx.storage.get("roomState");
       this.adminToken = await this.ctx.storage.get("adminToken") || null;
+      // Independent game-round storage. Player accounts, wallets and financial records remain in roomState.
+      this.gameRooms = await this.ctx.storage.get("gameRooms");
+      if (!this.gameRooms || typeof this.gameRooms !== "object") {
+        const makeGame = (id, price, mode) => ({
+          id, cardPrice: price, controlMode: mode, status: "waiting", gameRound: 1,
+          gameStarted: false, gameStartedAt: 0, gameStartedBy: "", calledNumbers: [],
+          pattern: "", patternName: "", patternMode: "auto", patternHistory: [],
+          autoStartEnabled: mode === "automatic", autoStartStartedAt: 0,
+          autoStartCompletedAt: 0, winnerRoundPending: false, winnerDisplay: null,
+          roundSalesTotal: 0, cards: {}, claims: {}, players: {}, updatedAt: Date.now()
+        });
+        this.gameRooms = {};
+        for (const price of [5, 10, 20, 30, 50, 100, 200]) {
+          this.gameRooms["auto-" + price] = makeGame("auto-" + price, price, "automatic");
+        }
+        this.gameRooms.manual = makeGame("manual", 0, "admin");
+        // One-time migration of the legacy test round into the matching 20 ETB room.
+        const legacy = this.roomState || {};
+        const migrated = this.gameRooms["auto-20"];
+        for (const key of ["status","gameRound","gameStarted","gameStartedAt","gameStartedBy","calledNumbers",
+          "pattern","patternName","patternMode","patternHistory","autoStartStartedAt","autoStartCompletedAt",
+          "winnerRoundPending","winnerDisplay","roundSalesTotal","cards","claims"]) {
+          if (legacy[key] !== undefined) migrated[key] = legacy[key];
+        }
+        migrated.cardPrice = Number(legacy.cardPrice) > 0 ? Number(legacy.cardPrice) : 20;
+        for (const [playerId, player] of Object.entries(legacy.players || {})) {
+          migrated.players[playerId] = {
+            approvedCards: Array.isArray(player.approvedCards) ? [...player.approvedCards] : [],
+            pendingCards: Array.isArray(player.pendingCards) ? [...player.pendingCards] : [],
+            selectedCards: Array.isArray(player.selectedCards) ? [...player.selectedCards] : [],
+            selectedCard: player.selectedCard ?? null
+          };
+        }
+        await this.ctx.storage.put("gameRooms", this.gameRooms);
+        await this.ctx.storage.put("gameRoomsSchemaVersion", 1);
+      }
+
       if (!this.roomState) {
         this.roomState = { gameId: null, status: "waiting", calledNumbers: [], pattern: "", patternName: "", patternMode: "auto", autoStartEnabled: true, autoStartStartedAt: 0, autoStartCompletedAt: 0, depositConfig: {enabled:false,amount:0,currency:"ETB",method:"Telebirr",account:""}, deposits: {}, players: {}, cards: {}, passwordResetRequests: {}, updatedAt: Date.now() };
         await this.ctx.storage.put("roomState", this.roomState);
@@ -335,6 +372,20 @@ export class BingoRoom {
   }
 
 
+  getGameOptionList() {
+    return [5, 10, 20, 30, 50, 100, 200].map(price => {
+      const game = this.gameRooms?.["auto-" + price];
+      return { id: "auto-" + price, price, controlMode: "automatic",
+        status: game?.status || "waiting", gameRound: Number(game?.gameRound) || 1 };
+    }).concat([{
+      id: "manual", price: Number(this.gameRooms?.manual?.cardPrice) || 0,
+      controlMode: "admin", status: this.gameRooms?.manual?.status || "waiting",
+      gameRound: Number(this.gameRooms?.manual?.gameRound) || 1
+    }]);
+  }
+  async saveGameRooms() {
+    await this.ctx.storage.put("gameRooms", this.gameRooms || {});
+  }
   async scheduleRoomAlarm(requestedAt) {
     await this.ctx.storage.put("roomTaskAlarmAt",Number(requestedAt)||Date.now()+60000);
     await this.scheduleCombinedRoomAlarm();
