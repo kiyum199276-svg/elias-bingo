@@ -45,6 +45,66 @@ footer{text-align:center;color:#77879a;font-size:11px;padding:8px 12px 20px}
 #playerGameStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0 12px}.player-game-stat{min-width:0;padding:7px 5px;border:1px solid #d6dee8;border-radius:9px;background:#fff;text-align:center}.player-game-stat strong{display:block;font-size:clamp(9px,2.7vw,12px);color:#526579;font-weight:700}.player-game-stat span{display:block;margin-top:3px;font-size:clamp(13px,3.8vw,17px);font-weight:800;color:#173b62;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}#adminCallBoardPanel{margin:10px 0 14px;padding:10px}#adminCallBoardPanel h3,#winnerCardsPanel h3{margin:0 0 8px;font-size:17px}#adminCallBoardMeta{font-size:12px;color:#526579;margin-bottom:8px}.admin-call-board{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:2px}.admin-call-cell{min-width:0;min-height:19px;padding:1px 0;display:flex;align-items:center;justify-content:center;border-radius:3px;background:#edf2f7;color:#24384d;font-size:clamp(8px,2.5vw,11px);font-weight:700}.admin-call-cell.letter{min-height:20px;background:#f4c542;color:#172b40;font-size:10px}.admin-call-cell.called{background:#b8e7c7;color:#14532d;box-shadow:inset 0 0 0 1px #23834a}.admin-call-cell.latest{background:#173b62;color:#fff;outline:2px solid #f4c542;outline-offset:-2px}#winnerCardsPanel{margin:10px 0 14px;padding:12px;border:2px solid #d6a72b;background:#fff8df}#winnerCardsPanel[hidden]{display:none!important}.public-winner-card{background:#fff;border:1px solid #e4c65b;border-radius:10px;padding:9px;margin:9px 0}.public-winner-card h4{margin:0 0 7px;font-size:14px}.public-winner-card .board{max-width:420px;margin:0 auto;gap:3px;padding:5px}.public-winner-card .cell{font-size:clamp(12px,3.8vw,19px)}.public-winner-card .cell.hit{background:#b8e7c7;color:#14532d;box-shadow:inset 0 0 0 2px #23834a}.public-winner-card .winner-pattern{font-size:11px;color:#526579;margin:0 0 7px}
 @media(max-width:360px){main{padding:10px 8px 22px}.board{gap:3px;padding:5px}.cell{border-radius:6px}.player-card{padding:5px}.player-card .cell{font-size:10px}.player-card .letter{font-size:11px;min-height:19px}button{padding:11px 10px}.current-call-circle{width:82px;height:82px;font-size:36px}.admin-call-board{gap:1px}.admin-call-cell{min-height:17px;padding:0;border-radius:2px;font-size:8px}.admin-call-cell.letter{min-height:18px;font-size:9px}.public-winner-card{padding:6px}.public-winner-card .board{gap:2px;padding:4px}}
 .app-window{width:100%}.app-window[hidden]{display:none!important}#playerAutoStartCountdown{margin:0 0 12px;padding:13px;border:2px solid #d6a72b;border-radius:12px;background:#fff3c4;color:#543b00;font-weight:800;text-align:center;font-size:16px;box-shadow:0 3px 10px #9a6b151c}#playerAutoStartCountdown[hidden]{display:none!important}#selectionPattern{margin:8px 0;padding:12px;border-radius:10px;background:#fff8df;color:#352b13;font-weight:700}#window2 .panel{margin-top:0}
+/* Compact mobile navigation and app screens */
+button{padding:8px 10px;font-size:12px;border-radius:8px}
+input,select{font-size:14px}
+.login-actions{display:grid;gap:7px;margin-top:8px}
+.login-actions button,.login-actions a{width:100%;text-align:center;padding:9px 10px;font-size:13px;border-radius:8px}
+#window1 .panel{max-width:430px;margin:0 auto}
+#window1 input{width:100%;padding:10px!important;font-size:14px!important;border-radius:8px}
+#window1 h2{font-size:19px;margin:4px 0 12px}
+.lobby-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0}
+.lobby-stat{background:#eaf1f9;border:1px solid #d2deeb;border-radius:9px;padding:8px;text-align:center}
+.lobby-stat strong{display:block;font-size:10px;color:#60748a}
+.lobby-stat span{display:block;margin-top:3px;font-size:15px;font-weight:800;color:#173b62}
+.game-room-list{display:grid;gap:8px}
+.game-room{border:1px solid #d6dee8;border-radius:11px;background:#fff;padding:9px;display:grid;grid-template-columns:1fr auto;gap:7px;align-items:center}
+.game-room.active{border:2px solid #16834a;background:#f0fff6}
+.game-room-price{font-size:15px;font-weight:900;color:#173b62}
+.game-room-meta{font-size:11px;color:#62748a;margin-top:3px}
+.game-room button{min-width:76px;padding:8px 9px}
+.game-room button:disabled{background:#d8e0e9;color:#64748b}
+.wallet-summary{background:#173b62;color:#fff;border-radius:11px;padding:12px;text-align:center;margin-bottom:9px}
+.wallet-summary small{display:block;color:#d2e3f4;font-size:11px}
+.wallet-summary strong{font-size:22px;display:block;margin-top:3px}
+.wallet-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.wallet-tabs button{background:#e6edf5;color:#173b62;padding:8px 3px;font-size:11px}
+.wallet-tabs button.active{background:#173b62;color:#fff}
+#transactionHistoryPanel{margin-top:10px}
+.history-row{padding:8px 2px;border-bottom:1px solid #e2e8f0;font-size:12px;display:flex;justify-content:space-between;gap:8px}
+.profile-hero{display:flex;align-items:center;gap:12px;padding:12px;background:#173b62;color:#fff;border-radius:12px;margin-bottom:10px}
+.profile-avatar{width:46px;height:46px;border-radius:50%;background:#2c6595;display:grid;place-items:center;font-size:22px}
+.profile-link{display:flex;align-items:center;justify-content:space-between;width:100%;padding:10px 4px;border-bottom:1px solid #e5eaf0;color:#173b62;background:transparent;text-align:left;font-size:13px}
+.bottom-nav{position:fixed;z-index:50;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:7px max(12px,env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));background:#10243a;box-shadow:0 -3px 14px #10243a30}
+.bottom-nav[hidden]{display:none!important}
+.bottom-nav button{background:transparent;color:#b9cbe0;padding:7px 4px;font-size:11px}
+.bottom-nav button.active{background:#1e527d;color:#fff}
+body:has(.bottom-nav:not([hidden])) main{padding-bottom:82px}
+#window2 .controls{display:none}
+.card-grid-wrap{position:relative;margin-top:8px}
+.card-number-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(39px,1fr));gap:5px;max-height:390px;overflow:auto;padding:5px;background:#eef3f8;border-radius:10px;overscroll-behavior:contain}
+.card-number-grid button{min-width:0;padding:7px 2px;border-radius:6px;background:#dce6f1;color:#173b62;font-size:12px}
+.card-number-grid button.selected,.card-number-grid button.owned{background:#16834a;color:#fff}
+.card-number-grid button.unavailable{background:#aeb9c6;color:#fff}
+.card-number-grid button:disabled{opacity:1}
+.selection-preview{position:absolute;z-index:12;width:min(235px,calc(100% - 16px));margin:0;padding:8px;border:2px solid #f4c542;border-radius:12px;background:#fff;box-shadow:0 10px 30px #10243a55}
+.selection-preview[hidden]{display:none!important}
+.selection-preview .board{gap:2px;padding:4px;border-radius:8px}
+.selection-preview .cell{font-size:clamp(12px,3.5vw,17px);border-radius:4px}
+.selection-preview .letter{min-height:22px;font-size:12px}
+.selection-preview-status{font-size:11px;margin:3px 0;color:#526579}
+#previewSelectBtn{width:100%;padding:7px;margin-top:6px;background:#16834a;color:#fff;font-size:12px}
+#cardBoards{display:flex;flex-wrap:nowrap;gap:9px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;padding:2px 1px 9px}
+.player-card{flex:0 0 min(76vw,270px);scroll-snap-align:start}
+.player-card .actions .bingo-claim{font-size:12px;padding:8px}
+.admin-call-board{grid-template-columns:repeat(15,minmax(0,1fr));gap:2px}
+.admin-call-cell{min-height:22px;font-size:clamp(8px,2.5vw,11px)}
+#adminCallBoardPanel{padding:8px}
+#adminCallBoardPanel h3{font-size:14px}
+#playerAutoStartCountdown{padding:8px;font-size:12px}
+#cardPurchaseInfo,#selectedCards,.help{font-size:11px}
+#purchaseCardsBtn{font-size:12px!important;padding:9px!important}
+@media(max-width:360px){.card-number-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.card-number-grid button{padding:6px 1px;font-size:11px}.player-card{flex-basis:78vw}}
 </style>
 <meta name="theme-color" content="#10243a">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -61,25 +121,63 @@ footer{text-align:center;color:#77879a;font-size:11px;padding:8px 12px 20px}
     <input id="playerPhoneInput" inputmode="tel" autocomplete="tel" placeholder="Phone number" style="padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
     <input id="playerPasswordInput" type="password" autocomplete="current-password" placeholder="Password (at least 8 characters)" style="padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
     <input id="playerNameInput" type="hidden">
-    <button id="loginPlayerBtn" type="button" style="width:100%">Log in</button>
-    <button id="resumePlayerBtn" class="secondary" type="button" style="width:100%" hidden>Continue previous session</button>
-    <a href="register.html" style="display:block;text-align:center;padding:10px;color:#173b62;font-weight:700">Create a new player account / Register</a>
-    <div id="connectionStatus" role="status" style="font-size:13px;color:#526579">Enter your Game ID, phone number and password to log in.</div>
+    <div class="login-actions">
+      <button id="loginPlayerBtn" type="button">LOG IN</button>
+      <button id="resumePlayerBtn" class="secondary" type="button" hidden>Continue previous session</button>
+      <a href="register.html" style="display:block;padding:9px;color:#173b62;font-weight:700;text-decoration:none;border:1px solid #c8d6e5">CREATE ACCOUNT</a>
+      <button id="toggleResetRequest" class="secondary" type="button">Forgot password?</button>
+    </div>
+    <div id="resetRequestPanel" hidden style="margin-top:8px;padding:10px;border:1px solid #d6dee8;border-radius:10px;background:#f8fafc">
+      <strong style="font-size:13px">Admin-assisted password reset</strong>
+      <p style="font-size:11px;color:#526579;margin:5px 0">Use the Admin Game ID and registered phone number entered above. The Admin will verify your identity and provide a temporary password privately.</p>
+      <button id="requestPlayerPasswordReset" type="button">SEND RESET REQUEST</button>
+      <div id="resetRequestStatus" role="status" style="font-size:11px;color:#526579;margin-top:5px"></div>
+    </div>
+    <div id="connectionStatus" role="status" style="font-size:13px;color:#526579;margin-top:9px">Enter your Admin Game ID, phone number and password to log in.</div>
     <div id="passwordChangePanel" hidden style="display:grid;gap:8px"><strong>Password reset required</strong><input id="newPlayerPasswordInput" type="password" autocomplete="new-password" placeholder="Choose a new password (8+ characters)" style="padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px"><button id="changePlayerPasswordBtn" type="button">Save new password</button></div>
 </section>
 </section>
+<section id="windowLobby" class="app-window" hidden>
+  <section class="panel">
+    <h2 style="margin:0 0 8px">GAME LOBBY</h2>
+    <div class="lobby-stats">
+      <div class="lobby-stat"><strong>PLAYERS</strong><span id="lobbyPlayers">0</span></div>
+      <div class="lobby-stat"><strong>TOTAL WIN</strong><span id="lobbyTotalWin">0.00 ETB</span></div>
+    </div>
+    <div id="activeGameNotice" class="help">Loading the Admin's active game…</div>
+    <div id="gameRoomList" class="game-room-list"></div>
+  </section>
+</section>
 <section id="window2" class="app-window" hidden>
-<section class="panel">
-  <h2>2. Card Selection</h2>
+<section class="panel" id="selectionPanel">
+  <h2>SELECT YOUR CARDS</h2>
   <div id="selectionPattern" class="pattern-banner">Game Pattern: Waiting for Admin</div>
   <div class="controls">
-    <select id="cardSelect" aria-label="የካርድ ቁጥር"></select>
-    <button id="showBtn" type="button">ካርዱን አሳይ</button>
+    <select id="cardSelect" aria-label="Card number"></select>
+    <button id="showBtn" type="button">View card</button>
     <button id="addCardBtn" type="button">Add card</button>
   </div>
-  <section class="selection-preview"><strong id="selectionPreviewTitle">Card preview</strong><div id="selectionPreviewStatus" class="selection-preview-status">Choose a card and tap View Card to inspect it before adding.</div><div id="selectionCardPreview"></div></section>
+  <div class="card-grid-wrap" id="cardGridWrap">
+    <div id="cardNumberGrid" class="card-number-grid" aria-label="Available Bingo card numbers"></div>
+    <section id="selectionPreview" class="selection-preview" hidden>
+      <strong id="selectionPreviewTitle" style="font-size:12px">Bingo card preview</strong>
+      <div id="selectionPreviewStatus" class="selection-preview-status">Available card</div>
+      <div id="selectionCardPreview"></div>
+      <button id="previewSelectBtn" type="button">SELECT CARD</button>
+    </section>
+  </div>
   <div id="selectedCards" class="help">Selected cards: 1</div><div id="cardPurchaseInfo" class="help">Connect to see card price and wallet balance.</div><button id="purchaseCardsBtn" type="button" style="width:100%;margin:8px 0;padding:12px;border:0;border-radius:10px;background:#16865d;color:white;font-weight:bold">Confirm purchase</button><div id="purchaseStatus" class="help" role="status"></div>
   <p class="help">የካርድ ቁጥርህን ምረጥ። ቁጥር ላይ በጣትህ ስትነካ ምልክት ይደረጋል፤ እንደገና ስትነካው ይሰረዛል።</p>
+</section>
+<section id="walletArea" hidden>
+  <section class="panel" style="margin-top:10px">
+    <div class="wallet-summary"><small>AVAILABLE WALLET BALANCE</small><strong id="walletBalanceHeader">0.00 ETB</strong></div>
+    <div class="wallet-tabs">
+      <button id="walletTabDeposit" type="button" class="active">Deposit</button>
+      <button id="walletTabWithdraw" type="button">Withdraw</button>
+      <button id="walletTabHistory" type="button">Transaction History</button>
+    </div>
+  </section>
 </section>
 <section class="panel" id="depositPanel" style="margin-top:12px" hidden>
   <strong>Deposit / የቅድሚያ ክፍያ</strong>
@@ -106,6 +204,10 @@ footer{text-align:center;color:#77879a;font-size:11px;padding:8px 12px 20px}
   <div id="withdrawalStatus" class="help">Winnings become available only after the Admin confirms your Bingo win.</div>
   <div id="withdrawalHistory" class="help"></div>
 </section>
+<section class="panel" id="transactionHistoryPanel" style="margin-top:10px" hidden>
+  <strong>TRANSACTION HISTORY</strong>
+  <div id="transactionHistoryList" class="help">No transactions yet.</div>
+</section>
 </section>
 <section id="window3" class="app-window" hidden>
 <h2>3. Live Game</h2>
@@ -116,6 +218,36 @@ footer{text-align:center;color:#77879a;font-size:11px;padding:8px 12px 20px}
 <div class="actions"><button id="backToSelection" class="secondary" type="button">Back to Card Selection</button><button id="fullBtn" type="button">Full Screen</button></div>
 <p class="note">የካርድ ምልክቶች አሁንም በዚህ ስልክ ላይ ይቀመጣሉ። የAdmin ጥሪዎች ከተገናኙ በቀጥታ እዚህ ይታያሉ።</p>
 </section>
+<section id="profileWindow" class="app-window" hidden>
+  <section class="panel">
+    <h2 style="margin:0 0 10px">MY PROFILE</h2>
+    <div class="profile-hero">
+      <div class="profile-avatar">👤</div>
+      <div><strong id="profilePlayerName">Player</strong><div id="profilePlayerPhone" style="font-size:11px;color:#d2e3f4;margin-top:3px"></div></div>
+    </div>
+    <div class="profile-link"><span>Personal information</span><strong>›</strong></div>
+    <div class="profile-link"><span>Phone number</span><strong>›</strong></div>
+    <div style="padding:9px 2px;border-bottom:1px solid #e5eaf0">
+      <strong style="font-size:12px">Change password</strong>
+      <input id="profileNewPassword" type="password" autocomplete="new-password" placeholder="New password (8+ characters)" style="width:100%;margin:7px 0;padding:9px;border:1px solid #b8c6d6;border-radius:8px">
+      <button id="profileChangePasswordBtn" type="button">UPDATE PASSWORD</button>
+      <div id="profilePasswordStatus" class="help"></div>
+    </div>
+    <div style="padding:9px 2px;border-bottom:1px solid #e5eaf0">
+      <strong style="font-size:12px">Game history</strong>
+      <div id="profileGameHistory" class="help">No game purchases recorded yet.</div>
+    </div>
+    <button class="profile-link" id="profileOpenWalletHistory" type="button"><span>Wallet history</span><strong>›</strong></button>
+    <div class="profile-link"><span>Notifications</span><strong>›</strong></div>
+    <div class="profile-link"><span>Security</span><strong>Password protected</strong></div>
+    <button id="playerLogout" type="button" style="width:100%;margin-top:12px;background:#a8343b">LOG OUT</button>
+  </section>
+</section>
+<nav id="bottomNav" class="bottom-nav" hidden aria-label="Main navigation">
+  <button id="navGames" class="active" type="button">🎮<br>Games</button>
+  <button id="navWallet" type="button">👛<br>Wallet</button>
+  <button id="navProfile" type="button">👤<br>Profile</button>
+</nav>
 </main>
 <footer>ELIAS BINGO • 300 ካርዶች</footer>
 <script>
