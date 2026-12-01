@@ -324,6 +324,7 @@ export class BingoRoom {
       this.pruneFinancialHistory();
       if (!Number.isFinite(Number(this.roomState.cardPrice))) this.roomState.cardPrice = 0;
       if (!Number.isFinite(Number(this.roomState.roundSalesTotal))) this.roomState.roundSalesTotal = 0;
+      if (Object.values(this.roomState.deposits || {}).some(d => d && d.status === "pending" && d.verificationStatus === "queued" && d.verifyRequestId)) await this.scheduleRoomAlarm(Date.now()+15000);
     });
   }
 
@@ -394,6 +395,7 @@ export class BingoRoom {
         const item=payload?.data?.result;
         const status=String(payload?.data?.processingStatus||payload?.processingStatus||item?.processingStatus||"").toLowerCase();
         if(item&&item.settlementAccountMatch){
+          if(status&&status!=="completed")continue;
           await this.applyVerifyEtCompleted(String(deposit.verifyRequestId),String(deposit.id),item,status||"completed");
         }else if(item){
           deposit.verificationMessage="Verify.et result is available, but settlementAccountMatch is missing. Wallet credit remains on hold; checking again.";
@@ -449,7 +451,7 @@ export class BingoRoom {
           }
         }catch(error){console.warn("verify-et webhook GET fallback failed",JSON.stringify({requestId,error:String(error)}));}
       }
-      const result=await this.applyVerifyEtCompleted(requestId,depositId,item,processingStatus);
+      const result=await this.applyVerifyEtCompleted(requestId,depositId,item,processingStatus||"completed");
       if(result.waitingForMatch)await this.scheduleRoomAlarm(Date.now()+15000);
       if(!result.ok)return new Response(result.error||"Deposit verification failed",{status:503});
       return new Response(JSON.stringify(result),{headers:{"Content-Type":"application/json"}});
@@ -1318,7 +1320,7 @@ export class BingoRoom {
     if(this.roomState.gameStarted&&this.roomState.gameStartedBy==="server"){
       const called=new Set((this.roomState.calledNumbers||[]).map(Number));
       const remaining=Array.from({length:75},(_,i)=>i+1).filter(n=>!called.has(n));
-      if(!remaining.length){await this.ctx.storage.deleteAlarm();return;}
+      if(!remaining.length){await this.scheduleRoomAlarm(Date.now()+15000);return;}
       const next=remaining[Math.floor(Math.random()*remaining.length)];
       this.roomState.calledNumbers=[...(this.roomState.calledNumbers||[]),next];
       await this.saveState();
