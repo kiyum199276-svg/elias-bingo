@@ -738,9 +738,7 @@ export class BingoRoom {
       }
       game.updatedAt=Date.now();
       await this.saveState(); await this.saveGameRooms(); await this.scheduleCombinedRoomAlarm();
-      const view={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
-      for(const [pid,p] of Object.entries(view.players)){const gp=game.players?.[pid]||{};view.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null};}
-      for(const socket of this.ctx.getWebSockets()){try{const a=socket.deserializeAttachment()||{};if(a.gameOptionId===optionId)socket.send(JSON.stringify({type:"ROOM_STATE",data:view}));}catch{}}
+      await this.broadcastGameRoom(optionId);
       sender.send(JSON.stringify({type:"CARD_PURCHASE_SUCCESS",cards,total,balance:account.walletBalance,gameOptionId:optionId})); return;
     }
     if (data.type === "GET_STATE") {
