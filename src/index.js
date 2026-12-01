@@ -930,7 +930,7 @@ export class BingoRoom {
         for(const player of Object.values(game.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;player.cardPurchases=[];}
       }
       game.calledNumbers=[...new Set(nums)];
-      game.gameStarted=nums.length>0||data.gameStarted===true;game.gameStartedAt=game.gameStarted?(game.gameStartedAt||Date.now()):0;
+      game.gameStarted=!!game.gameStarted||nums.length>0||data.gameStarted===true;game.gameStartedAt=game.gameStarted?(game.gameStartedAt||Date.now()):0;
       game.gameStartedBy=game.gameStarted?"admin":"";
       if(!game.gameStarted){game.pattern=typeof data.pattern==="string"?data.pattern.slice(0,32):"";game.patternMode="manual";game.patternName=typeof data.patternName==="string"?data.patternName.slice(0,80):"";}
       game.updatedAt=Date.now();await this.saveGameRooms();await this.broadcastGameRoom("manual");return;
