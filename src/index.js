@@ -701,7 +701,7 @@ export class BingoRoom {
         if (count>1) game.autoStartStartedAt=Date.now();
       }
       game.updatedAt=Date.now();
-      await this.saveState(); await this.saveGameRooms();
+      await this.saveState(); await this.saveGameRooms(); await this.scheduleCombinedRoomAlarm();
       const view={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
       for(const [pid,p] of Object.entries(view.players)){const gp=game.players?.[pid]||{};view.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null};}
       for(const socket of this.ctx.getWebSockets()){try{const a=socket.deserializeAttachment()||{};if(a.gameOptionId===optionId)socket.send(JSON.stringify({type:"ROOM_STATE",data:view}));}catch{}}
@@ -777,8 +777,11 @@ export class BingoRoom {
       if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
       const price = Number(data.price);
       if (!Number.isFinite(price) || price <= 0 || price > 100000000) { sender.send(JSON.stringify({type:"ERROR",message:"Enter a valid price per card"})); return; }
-      this.roomState.cardPrice = price; await this.saveState(); this.broadcast({type:"ROOM_STATE",data:this.roomState});
-      sender.send(JSON.stringify({type:"CARD_PRICE_SAVED",price})); return;
+      if (!this.gameRooms?.manual) { sender.send(JSON.stringify({type:"ERROR",message:"Manual game storage is not ready."})); return; }
+      this.gameRooms.manual.cardPrice = price;
+      this.gameRooms.manual.updatedAt = Date.now();
+      await this.saveGameRooms();
+      sender.send(JSON.stringify({type:"CARD_PRICE_SAVED",price,gameOptionId:"manual"})); return;
     }
     if (data.type === "PLAYER_PURCHASE_CARDS") {
       let identity = null; try { identity = sender.deserializeAttachment(); } catch {}
