@@ -764,20 +764,52 @@ export class BingoRoom {
       return;
     }
     if (data.type === "ADMIN_REVIEW_DEPOSIT") {
-      let role = null;
-      try { role = sender.deserializeAttachment()?.role; } catch {}
-      if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
+      let admin = null;
+      try { admin = sender.deserializeAttachment(); } catch {}
+      if (admin?.role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
       const id = String(data.depositId || "");
       const deposit = this.roomState.deposits && this.roomState.deposits[id];
-      const decision = data.decision === "rejected" ? "rejected" : "";
-      if (!deposit || deposit.status !== "pending" || !decision) { sender.send(JSON.stringify({type:"ERROR",message:"Only pending deposits can be rejected manually. Successful deposits must be credited by automatic verification."})); return; }
-      deposit.status = "rejected";
-      deposit.verificationStatus = "rejected";
-      deposit.reviewedAt = Date.now();
-      const player = this.roomState.players[deposit.playerId];
-      if (player) player.depositApproved = false;
+      const decision = data.decision === "approved" || data.decision === "rejected" ? data.decision : "";
+      if (!deposit || !["pending","manual_review"].includes(deposit.status) || !decision) {
+        sender.send(JSON.stringify({type:"ERROR",message:"This deposit is no longer available for manual review."})); return;
+      }
+      const player = this.roomState.players?.[deposit.playerId];
+      if (!player) { sender.send(JSON.stringify({type:"ERROR",message:"The deposit player account was not found. No wallet change was made."})); return; }
+      const amount = Number(deposit.amount);
+      if (!Number.isFinite(amount) || amount < 50 || amount > 5000 || String(deposit.currency || "ETB").toUpperCase() !== "ETB") {
+        sender.send(JSON.stringify({type:"ERROR",message:"Invalid deposit amount or currency. No wallet change was made."})); return;
+      }
+      const now = Date.now();
+      if (decision === "approved") {
+        const referenceKey = value => String(value || "").trim().toUpperCase();
+        const ref = referenceKey(deposit.reference);
+        const alreadyCredited = Object.values(this.roomState.deposits || {}).some(d =>
+          d && d.id !== id && d.status === "approved" &&
+          referenceKey(d.verifiedTransactionReference || d.reference) === ref
+        );
+        if (!ref || alreadyCredited || deposit.creditedToWallet === true) {
+          sender.send(JSON.stringify({type:"ERROR",message:"This reference has already been credited or is invalid. No wallet change was made."})); return;
+        }
+        player.depositApproved = true;
+        player.walletBalance = (Number(player.walletBalance) || 0) + amount;
+        deposit.status = "approved";
+        deposit.verificationStatus = "manually_approved";
+        deposit.creditedToWallet = true;
+        deposit.creditedAt = now;
+        deposit.reviewedAt = now;
+        deposit.manualApproval = {adminPhone:String(admin.adminPhone || ""),method:"admin_checked_receiving_account",confirmedReceived:true,amount,reference:ref,approvedAt:now};
+        deposit.verificationMessage = "Manually approved by Admin after checking the receiving account. Wallet credited once.";
+      } else {
+        deposit.status = "rejected";
+        deposit.verificationStatus = "rejected";
+        deposit.reviewedAt = now;
+        deposit.reviewedBy = String(admin.adminPhone || "");
+        deposit.verificationMessage = "Rejected manually by Admin.";
+        player.depositApproved = false;
+      }
       await this.saveState();
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      sender.send(JSON.stringify({type:"ADMIN_DEPOSIT_REVIEWED",depositId:id,decision,status:deposit.status}));
       return;
     }
     if (data.type === "ADMIN_APPROVE_CARD" || data.type === "ADMIN_REJECT_CARD") {
