@@ -706,7 +706,7 @@ function connectToGame(options={}){
       approvedCards=me&&Array.isArray(me.approvedCards)?me.approvedCards:[];
       pendingCards=me&&Array.isArray(me.pendingCards)?me.pendingCards:[];
       renderWalletPanel();renderTransactionHistory();renderProfile();renderGameLobby(message.data);
-      if(me&&!message.mustChangePassword&&message.data.gameStarted===true&&approvedCards.length&&currentPlayerWindow==="window2")showPlayerWindow("window3");
+      if(me&&!message.mustChangePassword&&message.data.gameStarted===true&&currentPlayerWindow==="window2")showPlayerWindow("window3");
       updateGamePrizeInfo(message.data);
       updateSelectedCards();
       showCalledNumbers();render();
