@@ -16,8 +16,8 @@ iframe{display:none;width:100%;height:calc(100vh - 62px);border:0;background:#ff
 .loginCard input{display:block;width:100%;margin:10px 0;padding:14px;background:#0b1424;color:white;border:1px solid #52648f}
 .loginCard button{width:100%;margin:12px 0 4px;padding:14px;background:#f4c542;color:#17243a}
 #status{display:block;text-align:center;margin-top:14px;line-height:1.5}
-#adminDepositsPanel{position:fixed;z-index:1000;top:72px;right:10px;left:10px;max-height:70vh;overflow:auto;background:#fff;color:#17243a;border:2px solid #d6a72b;border-radius:12px;padding:12px;box-shadow:0 12px 35px #0008}
-#adminDepositsPanel[hidden]{display:none}
+#adminDepositsPanel{position:relative;width:100%;max-height:260px;overflow:auto;background:#fff;color:#17243a;border-bottom:2px solid #d6a72b;padding:12px 16px;box-shadow:0 3px 10px #0002}
+#depositPanelSummary{font-size:13px;color:#475569}
 .admin-deposit-row{border:1px solid #cbd5e1;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
 .admin-deposit-meta{font-size:13px;color:#475569;margin-top:5px}
 @media(max-width:520px){#bar{gap:6px}#bar strong{width:100%}input{flex:1;min-width:110px}#status{width:100%}iframe{height:calc(100vh - 106px)}.loginCard{padding:26px 18px}}
@@ -28,7 +28,7 @@ iframe{display:none;width:100%;height:calc(100vh - 62px);border:0;background:#ff
 </head><body>
 <section id="loginScreen"><div class="loginCard"><div class="loginBrand">🎱 ELIAS BINGO</div><div class="loginSubtitle">LIVE ROOM • ADMIN ACCESS</div><h2>Admin Login</h2><input id="adminPhone" inputmode="tel" placeholder="Admin phone number" autocomplete="username"><input id="adminPassword" type="password" placeholder="Admin password" autocomplete="current-password"><button id="adminLogin" type="button">LOGIN TO BINGO</button><span id="status">Sign in with your registered Admin phone number and password.</span></div></section>
 <div id="bar" hidden><strong>ELIAS BINGO LIVE ROOM</strong><input id="gameId" readonly aria-label="Game ID"><button id="newRoom">Create permanent Game ID</button><button id="copy">Copy ID</button><button id="toggleDeposits" type="button">Deposits (0)</button><button id="resetRound" type="button">Reset Game &amp; Release Cards</button></div>
-<section id="adminDepositsPanel" hidden><div style="display:flex;align-items:center;justify-content:space-between;gap:10px"><h2 style="margin:0">Deposit Requests</h2><button id="closeDeposits" type="button">Close</button></div><div id="adminDepositList" style="margin-top:10px">Waiting for deposit data…</div></section>
+<section id="adminDepositsPanel"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px"><h2 style="margin:0">Deposit Requests</h2><span id="depositPanelSummary">Live deposit requests</span></div><div id="adminDepositList" style="margin-top:10px">Waiting for deposit data…</div></section>
 <iframe id="adminFrame" src="ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html" title="ELIAS BINGO Admin"></iframe>
 <script>
 "use strict";
@@ -96,9 +96,8 @@ function renderAdminDepositPanel(room){
  const pending=deposits.filter(d=>String(d.status||"").toLowerCase()==="pending").length;
  const toggle=document.getElementById("toggleDeposits");
  if(toggle)toggle.textContent="Deposits ("+pending+" pending)";
- // Automatically expose pending deposits as soon as the server broadcasts them.
- const panel=document.getElementById("adminDepositsPanel");
- if(panel&&pending>0)panel.hidden=false;
+ const summary=document.getElementById("depositPanelSummary");
+ if(summary)summary.textContent=deposits.length+" total • "+pending+" pending";
  const root=document.getElementById("adminDepositList");if(!root)return;
  root.innerHTML="";
  if(!deposits.length){root.textContent="No deposit requests received yet.";return;}
@@ -124,11 +123,9 @@ function renderAdminDepositPanel(room){
  });
 }
 document.getElementById("toggleDeposits").addEventListener("click",()=>{
- const panel=document.getElementById("adminDepositsPanel");
- panel.hidden=!panel.hidden;
- if(!panel.hidden&&latestRoomState)renderAdminDepositPanel(latestRoomState);
+ document.getElementById("adminDepositsPanel").scrollIntoView({behavior:"smooth",block:"start"});
+ if(latestRoomState)renderAdminDepositPanel(latestRoomState);
 });
-document.getElementById("closeDeposits").addEventListener("click",()=>{document.getElementById("adminDepositsPanel").hidden=true;});
 function connect(){
  if(!input.value||!token)return;
  if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null;}
