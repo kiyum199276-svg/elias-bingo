@@ -22,6 +22,21 @@ $("generate").onclick=()=>{$("gameId").value="ELIAS-"+Math.random().toString(36)
 $("createAdmin").onclick=async()=>{try{const gameId=$("gameId").value.trim(),phone=$("adminPhone").value.trim(),password=$("adminPassword").value,depositProvider=$("depositProvider").value,depositLabel=$("depositLabel").value.trim(),depositNumber=$("depositNumber").value.trim();if(!gameId||!phone||password.length<8||!depositLabel||!depositNumber)throw new Error("Enter Game ID, phone, password, deposit label and deposit number.");$("createAdmin").disabled=true;const d=await request("/subowner/admins",{method:"POST",body:JSON.stringify({gameId,phone,password,depositProvider,depositLabel,depositNumber})});$("message").textContent=d.message||"Admin created."; $("adminPassword").value="";$("depositLabel").value="";$("depositNumber").value="";await load()}catch(e){$("message").textContent=e.message}finally{$("createAdmin").disabled=false}};
 $("loadFinance").onclick=async()=>{try{const d=await request("/subowner/finance");$("financeOutput").textContent=JSON.stringify(d,null,2)}catch(e){$("financeOutput").textContent=e.message}};
 $("resetPlayer").onclick=async()=>{try{await request("/subowner/player-password-reset",{method:"POST",body:JSON.stringify({gameId:$("playerGameId").value.trim(),phone:$("playerPhone").value.trim(),temporaryPassword:$("playerTempPassword").value})});$("message").textContent="Player password reset."; $("playerTempPassword").value=""}catch(e){$("message").textContent=e.message}};
-async function showPayments(gameId){try{const d=await request("/subowner/payments?gameId="+encodeURIComponent(gameId));$("paymentOutput").textContent=JSON.stringify({gameId:d.gameId,deposits:d.deposits||{},withdrawals:d.withdrawals||{},financials:d.financials||{}},null,2)}catch(e){$("paymentOutput").textContent=e.message}}
+async function showPayments(gameId){
+ try{
+  const d=await request("/subowner/payments?gameId="+encodeURIComponent(gameId)),root=$("paymentOutput");root.innerHTML="";
+  const heading=document.createElement("h4");heading.textContent="Payments • "+gameId;root.append(heading);
+  const add=(item,type)=>{const row=document.createElement("div");row.className="admin";const label=document.createElement("div");label.textContent=(item.playerName||"Player")+" • "+item.amount+" "+(item.currency||"ETB")+" • "+item.status+" • "+(item.method||"");row.append(label);
+   const actions=type==="deposit"&&["pending","manual_review"].includes(item.status)?[["Approve","approved"],["Reject","rejected"]]:type==="withdrawal"&&item.status==="pending"?[["Approve","approved"],["Reject","rejected"]]:type==="withdrawal"&&item.status==="approved"?[["Mark paid","paid"]]:[];
+   actions.forEach(([title,decision])=>{const b=document.createElement("button");b.textContent=title;b.onclick=async()=>{if(!confirm(title+" this "+type+"?"))return;try{await request("/subowner/payment-action",{method:"POST",body:JSON.stringify({gameId,type,id:item.id,decision})});$("message").textContent=title+" successful.";await showPayments(gameId)}catch(e){$("message").textContent=e.message}};row.append(b)});
+   root.append(row);
+  };
+  const deposits=Array.isArray(d.deposits)?d.deposits:[],withdrawals=Array.isArray(d.withdrawals)?d.withdrawals:[];
+  const dh=document.createElement("h4");dh.textContent="Deposit requests";root.append(dh);
+  if(!deposits.length){const p=document.createElement("p");p.textContent="No deposit requests.";root.append(p)}else deposits.forEach(x=>add(x,"deposit"));
+  const wh=document.createElement("h4");wh.textContent="Withdrawal requests";root.append(wh);
+  if(!withdrawals.length){const p=document.createElement("p");p.textContent="No withdrawal requests.";root.append(p)}else withdrawals.forEach(x=>add(x,"withdrawal"));
+ }catch(e){$("paymentOutput").textContent=e.message}
+}
 $("refresh").onclick=()=>load().catch(e=>$("message").textContent=e.message);$("logout").onclick=()=>{token="";$("dashboard").hidden=true;$("login").hidden=false;$("message").textContent="Logged out."};
 </script></body></html>
