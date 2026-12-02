@@ -465,7 +465,7 @@ function renderDepositSettings(room){
  for(const [id,value] of [["depositCurrency",cfg.currency||"ETB"],["depositMethod",cfg.method||"Telebirr"],["depositAccount",cfg.account||""]]){
   const el=d.getElementById(id);if(d.activeElement!==el)el.value=value;
  }
- d.getElementById("depositConfigStatus").textContent=cfg.enabled?"ON • Players choose an active receiving account registered by the Owner • 50–5,000 ETB":"Deposits are OFF. Existing cash-payment and joining rules remain unchanged.";
+ const assignedAccounts=Array.isArray(room.availableReceivingAccounts)?room.availableReceivingAccounts:[];const assignedNote=assignedAccounts.length?" • Assigned deposit: "+assignedAccounts.map(a=>(a.provider||"")+" "+(a.accountNumber||"")).join(", "):" • No deposit account assigned";d.getElementById("depositConfigStatus").textContent=(cfg.enabled?"ON • Players use the assigned Admin deposit account • 50–5,000 ETB":"Deposits are OFF")+assignedNote;
  const root=d.getElementById("remoteDepositRequests");root.innerHTML="";
  const deposits=room.deposits||{};let count=0;
  Object.values(deposits).sort((a,b)=>(Number(b&&b.createdAt)||0)-(Number(a&&a.createdAt)||0)).slice(0,40).forEach(dep=>{
