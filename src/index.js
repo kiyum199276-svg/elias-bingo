@@ -239,6 +239,18 @@ export default {
           const response=await env.BINGO_ROOMS.get(roomId).fetch("https://room/owner-snapshot");
           return ownerJson(await response.json().catch(()=>({error:"Could not load payment records."})),response.status);
         }
+        if(url.pathname==="/subowner/payment-action"&&request.method==="POST"){
+          if(!permissions.managePayments)return ownerJson({error:"The Main Owner has not granted payment-management permission."},403);
+          let body={};try{body=await request.json()}catch{}
+          const gameId=String(body.gameId||"").trim(),type=String(body.type||""),id=String(body.id||""),decision=String(body.decision||"");
+          if(!/^[A-Za-z0-9_-]{3,80}$/.test(gameId)||!id||!["deposit","withdrawal"].includes(type))return ownerJson({error:"Invalid payment action."},400);
+          const adminResponse=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({gameId})});
+          const admin=await adminResponse.json().catch(()=>null);
+          if(!adminResponse.ok||!admin||admin.createdBySubOwner!==account.phone)return ownerJson({error:"This Admin account is not assigned to your Sub-Owner account."},403);
+          const roomId=env.BINGO_ROOMS.idFromName(gameId);
+          const response=await env.BINGO_ROOMS.get(roomId).fetch("https://room/owner-payment-action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,id,decision})});
+          return ownerJson(await response.json().catch(()=>({error:"Could not update payment record."})),response.status);
+        }
         if(url.pathname==="/subowner/player-password-reset"&&request.method==="POST"){
           if(!permissions.managePlayers)return ownerJson({error:"The Main Owner has not granted player-management permission."},403);
           let body={};try{body=await request.json()}catch{}
@@ -769,8 +781,8 @@ export class BingoRoom {
         joinedAt:Number(p.joinedAt)||0,lastLoginAt:Number(p.lastLoginAt)||0,
         depositApproved:!!p.depositApproved
       }));
-      const deposits=Object.values(this.roomState.deposits||{}).map(d=>({playerName:String(d.playerName||""),amount:Number(d.amount)||0,status:String(d.status||""),createdAt:Number(d.createdAt)||0,method:String(d.method||""),currency:String(d.currency||"ETB")}));
-      const withdrawals=Object.values(this.roomState.withdrawals||{}).map(w=>({playerName:String(w.playerName||""),amount:Number(w.amount)||0,status:String(w.status||""),createdAt:Number(w.createdAt)||0,method:String(w.method||""),currency:String(w.currency||"ETB")}));
+      const deposits=Object.entries(this.roomState.deposits||{}).map(([id,d])=>({id,playerId:String(d.playerId||""),playerName:String(d.playerName||""),amount:Number(d.amount)||0,status:String(d.status||""),createdAt:Number(d.createdAt)||0,method:String(d.method||""),currency:String(d.currency||"ETB"),reference:String(d.reference||""),receiverAccount:String(d.receiverAccount||"")}));
+      const withdrawals=Object.entries(this.roomState.withdrawals||{}).map(([id,w])=>({id,playerId:String(w.playerId||""),playerName:String(w.playerName||""),amount:Number(w.amount)||0,status:String(w.status||""),createdAt:Number(w.createdAt)||0,method:String(w.method||""),currency:String(w.currency||"ETB"),account:String(w.account||"")}));
       const sumByCurrency=(items,acceptedStatuses)=>{
         const totals={};
         for(const item of items){
@@ -785,6 +797,34 @@ export class BingoRoom {
       const walletTotal=players.reduce((sum,p)=>sum+(Number(p.walletBalance)||0),0);
       const financials={walletBalanceETB:walletTotal,depositTotals:sumByCurrency(deposits,["approved"]),withdrawalTotals:sumByCurrency(withdrawals,["approved","paid"]),pendingWithdrawals:withdrawals.filter(w=>w.status==="pending").length};
       return new Response(JSON.stringify({gameId:this.roomState.gameId,gameRound:Number(this.roomState.gameRound)||0,cardPrice:Number(this.roomState.cardPrice)||0,players,deposits,withdrawals,financials,updatedAt:Number(this.roomState.updatedAt)||0}),{headers:{"Content-Type":"application/json"}});
+    }
+    if(requestUrl.pathname==="/owner-payment-action"&&request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const type=String(body.type||""),id=String(body.id||""),decision=String(body.decision||"");
+      if(type==="deposit"){
+        const deposit=this.roomState.deposits?.[id],player=deposit&&this.roomState.players?.[deposit.playerId];
+        if(!deposit||!player||!["pending","manual_review"].includes(deposit.status)||!["approved","rejected"].includes(decision))return new Response(JSON.stringify({error:"Deposit is no longer available for review."}),{status:400,headers:{"Content-Type":"application/json"}});
+        if(decision==="approved"){
+          const ref=String(deposit.reference||"").trim().toUpperCase();
+          const duplicate=Object.entries(this.roomState.deposits||{}).some(([otherId,d])=>otherId!==id&&d&&d.status==="approved"&&String(d.verifiedTransactionReference||d.reference||"").trim().toUpperCase()===ref);
+          const amount=Number(deposit.amount);
+          if(!ref||duplicate||deposit.creditedToWallet===true||!Number.isFinite(amount)||amount<50||amount>5000||String(deposit.currency||"ETB").toUpperCase()!=="ETB")return new Response(JSON.stringify({error:"Invalid or already credited deposit. No wallet change was made."}),{status:400,headers:{"Content-Type":"application/json"}});
+          player.depositApproved=true;player.walletBalance=(Number(player.walletBalance)||0)+amount;deposit.status="approved";deposit.verificationStatus="manually_approved";deposit.creditedToWallet=true;deposit.creditedAt=Date.now();
+        }else{deposit.status="rejected";deposit.reviewedAt=Date.now();}
+      }else if(type==="withdrawal"){
+        const item=this.roomState.withdrawals?.[id];
+        if(!item)return new Response(JSON.stringify({error:"Withdrawal not found."}),{status:404,headers:{"Content-Type":"application/json"}});
+        if(decision==="approved"||decision==="rejected"){
+          if(item.status!=="pending")return new Response(JSON.stringify({error:"Withdrawal is no longer pending."}),{status:400,headers:{"Content-Type":"application/json"}});
+          item.status=decision;item.reviewedAt=Date.now();
+          if(decision==="rejected"){const player=this.roomState.players?.[item.playerId];if(player)player.walletBalance=(Number(player.walletBalance)||0)+(Number(item.amount)||0);}
+        }else if(decision==="paid"){
+          if(item.status!=="approved")return new Response(JSON.stringify({error:"Only approved withdrawals can be marked paid."}),{status:400,headers:{"Content-Type":"application/json"}});
+          item.status="paid";item.paidAt=Date.now();
+        }else return new Response(JSON.stringify({error:"Invalid withdrawal action."}),{status:400,headers:{"Content-Type":"application/json"}});
+      }else return new Response(JSON.stringify({error:"Invalid payment action."}),{status:400,headers:{"Content-Type":"application/json"}});
+      await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      return new Response(JSON.stringify({ok:true,message:"Payment record updated."}),{headers:{"Content-Type":"application/json"}});
     }
     const gameId = decodeURIComponent(requestUrl.pathname.slice("/room/".length));
     if (!this.roomState.gameId) { this.roomState.gameId = gameId; await this.saveState(); }
