@@ -664,8 +664,8 @@ function connectToGame(options={}){
       updateSelectionPattern(room,selectedGameOptionId);if(typeof renderPlayerState==="function")renderPlayerState(room);
     }
     if(message.type==="PLAYER_AUTH_OK"){
-      playerReconnectAttempts=0;playerId=message.playerId;sessionStorage.setItem(PLAYER_ID_KEY,playerId);
-      if(message.playerToken){playerToken=String(message.playerToken);sessionStorage.setItem(PLAYER_TOKEN_KEY,playerToken);}
+      playerReconnectAttempts=0;playerId=message.playerId;localStorage.setItem(PLAYER_ID_KEY,playerId);
+      if(message.playerToken){playerToken=String(message.playerToken);localStorage.setItem(PLAYER_TOKEN_KEY,playerToken);}
       playerSessionPhone=message.phone||phone;localStorage.setItem("eliasBingoPlayerPhoneV1",playerSessionPhone);document.getElementById("resumePlayerBtn").hidden=true;
       phoneInput.value=playerSessionPhone;
       document.getElementById("passwordChangePanel").hidden=!message.mustChangePassword;
@@ -763,7 +763,8 @@ document.getElementById("profileChangePasswordBtn").addEventListener("click",()=
 document.getElementById("playerLogout").addEventListener("click",()=>{if(roomSocket){try{roomSocket.close()}catch{}roomSocket=null;}if(playerReconnectTimer){clearTimeout(playerReconnectTimer);playerReconnectTimer=null;}playerSessionPhone="";playerId="";playerToken="";localStorage.removeItem("eliasBingoPlayerPhoneV1");localStorage.removeItem(PLAYER_TOKEN_KEY);localStorage.removeItem(PLAYER_ID_KEY);sessionStorage.removeItem(PLAYER_TOKEN_KEY);sessionStorage.removeItem(PLAYER_ID_KEY);document.getElementById("passwordChangePanel").hidden=true;passwordInput.value="";phoneInput.value="";showPlayerWindow("window1");connectionStatus.textContent="You have been logged out.";});
 document.getElementById("resumePlayerBtn").addEventListener("click",()=>{const savedPhone=localStorage.getItem("eliasBingoPlayerPhoneV1")||"";if(!savedPhone||!playerId||!playerToken){connectionStatus.textContent="Please log in with your phone number and password.";return;}playerSessionPhone=savedPhone;phoneInput.value=savedPhone;connectToGame({resume:true});});
 window.addEventListener("online",()=>{if(!playerSessionPhone||!playerId||!playerToken||!gameInput.value||(roomSocket&&roomSocket.readyState===WebSocket.OPEN))return;if(playerReconnectTimer){clearTimeout(playerReconnectTimer);playerReconnectTimer=null;}connectToGame({resume:true});});
-// No automatic login on page load; player must press Log in and enter credentials.
+// Restore the saved player session automatically after refresh or reopening the page.
+try{const savedPhone=localStorage.getItem("eliasBingoPlayerPhoneV1")||"";const savedGame=localStorage.getItem("eliasBingoGameIdV1")||"";if(savedPhone&&savedGame&&playerId&&playerToken){playerSessionPhone=savedPhone;phoneInput.value=savedPhone;gameInput.value=savedGame;document.getElementById("resumePlayerBtn").hidden=true;connectToGame({resume:true});}}catch(e){console.warn("Could not restore saved player session",e);}
 document.getElementById("backToSelection").addEventListener("click",()=>showPlayerWindow("window2"));
 document.getElementById("changePlayerPasswordBtn").addEventListener("click",()=>{
  if(!roomSocket||roomSocket.readyState!==WebSocket.OPEN){connectionStatus.textContent="Log in first.";return;}
