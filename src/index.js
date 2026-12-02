@@ -466,6 +466,10 @@ export class BingoRoom {
         game.gameRound=(Number(game.gameRound)||1)+1;game.gameStarted=false;game.gameStartedAt=0;game.gameStartedBy="";
         game.calledNumbers=[];game.roundSalesTotal=0;game.cards={};game.claims={};game.winnerRoundPending=false;
         game.winnerDisplay=null;game.autoStartStartedAt=0;game.autoStartCompletedAt=0;game.nextCallAt=0;
+        const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
+        const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
+        game.pattern=pool[Math.floor(Math.random()*pool.length)];game.patternName=names[game.pattern];game.patternMode="auto";
+        game.patternHistory=[...(game.patternHistory||[]),game.pattern].slice(-100);
         for(const player of Object.values(game.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;player.cardPurchases=[];}
         changed=true;await this.broadcastGameRoom(optionId);continue;
       }
@@ -507,10 +511,12 @@ export class BingoRoom {
       if(!game.autoStartStartedAt||Number(game.autoStartCompletedAt)||now<Number(game.autoStartStartedAt)+80000)continue;
       const cardCount=Object.values(game.players||{}).reduce((sum,p)=>sum+(p.cardPurchases||[]).filter(x=>x.paymentMethod==="wallet"&&Number(x.gameRound)===Number(game.gameRound)).reduce((n,x)=>n+(x.cards||[]).length,0),0);
       if(cardCount<=1){game.autoStartStartedAt=0;changed=true;continue;}
-      const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
-      const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
-      game.pattern=pool[Math.floor(Math.random()*pool.length)];game.patternName=names[game.pattern];
-      game.patternHistory=[...(game.patternHistory||[]),game.pattern].slice(-100);
+      if(!game.pattern){
+        const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
+        const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
+        game.pattern=pool[Math.floor(Math.random()*pool.length)];game.patternName=names[game.pattern];
+        game.patternMode="auto";game.patternHistory=[...(game.patternHistory||[]),game.pattern].slice(-100);
+      }
       game.gameStarted=true;game.gameStartedAt=now;game.gameStartedBy="server";
       game.autoStartCompletedAt=now;game.autoStartStartedAt=0;game.nextCallAt=now+5000;
       changed=true;await this.broadcastGameRoom(optionId);
