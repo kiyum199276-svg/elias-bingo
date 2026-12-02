@@ -155,7 +155,7 @@ body:has(.bottom-nav:not([hidden])) main{padding-bottom:82px}
     <div class="lobby-stat"><strong>PLAYERS</strong><span id="selectionPlayers">0</span></div>
     <div class="lobby-stat"><strong>TOTAL WIN</strong><span id="selectionTotalWin">0.00 ETB</span></div>
   </div>
-  <div id="selectionPattern" class="pattern-banner">Game Pattern: Waiting for Admin</div>
+  <div id="selectionPattern" class="pattern-banner">Game Pattern: Select a game to view its pattern</div>
   <div class="controls">
     <select id="cardSelect" aria-label="Card number"></select>
     <button id="showBtn" type="button">View card</button>
@@ -275,6 +275,7 @@ function updateSelectedCards(){const el=document.getElementById("selectedCards")
 document.getElementById("addCardBtn").addEventListener("click",()=>{const n=Number(select.value)||1,owner=roomCards[String(n)],ownerId=owner&&(typeof owner==="string"?owner:owner.playerId);if(ownerId&&ownerId!==playerId){document.getElementById("purchaseStatus").textContent="Card "+n+" is unavailable. Please choose another card.";return;}if((approvedCards||[]).includes(n)||(pendingCards||[]).includes(n)){document.getElementById("purchaseStatus").textContent="Card "+n+" is already registered or waiting for Admin approval.";return;}if(!selectedCards.includes(n)){if(depositConfig.enabled){const balance=Number(myPlayerRecord&&myPlayerRecord.walletBalance)||0,needed=cardPrice*(selectedCards.length+1);if(needed>balance){document.getElementById("purchaseStatus").textContent="Insufficient wallet balance. Add funds or select fewer cards.";return;}}selectedCards.push(n);selectedCards.sort((a,b)=>a-b);updateSelectedCards();renderSelectionPreview();}else{document.getElementById("purchaseStatus").textContent="Card "+n+" is already selected.";}});
 const PATTERN_NAMES={"6lines":"6 Any Line","5lines":"5 Any Line","4lines":"4 Any Line","2v2h":"2 Up + 2 Row","3v3h":"3 Up + 3 Row","different":"4 Different Lines","blackout":"Blackout","fourcorners":"Four Corners","xpattern":"X Pattern","plus":"Plus / Cross","topbottom":"Top + Bottom","frame":"Outside Frame","innerbox":"Inner Box","postage":"Postage Stamp"};
 const PATTERN_CELLS={"blackout":[...Array(25).keys()],"fourcorners":[0,4,20,24],"xpattern":[0,6,12,18,24,4,8,16,20],"plus":[2,7,10,11,12,13,14,17,22],"topbottom":[0,1,2,3,4,20,21,22,23,24],"frame":[0,1,2,3,4,5,9,10,14,15,19,20,21,22,23,24],"innerbox":[6,7,8,11,13,16,17,18]};
+function updateSelectionPattern(room,optionId){const el=document.getElementById("selectionPattern");if(!el)return;const pattern=typeof room?.pattern==="string"?room.pattern:"",name=typeof room?.patternName==="string"?room.patternName:"",mode=optionId==="manual"||room?.controlMode==="admin"||room?.patternMode==="manual"?"manual":"auto";if(pattern){el.textContent="Game Pattern: "+(name||PATTERN_NAMES[pattern]||pattern)+(mode==="auto"?" • Automatic":" • Admin selected");}else{el.textContent=mode==="auto"?"Game Pattern: Automatically selected when the game starts":"Game Pattern: Waiting for Admin";}}
 function renderPatternBanner(){const el=document.getElementById("winningPattern");el.innerHTML="";if(!winningPattern){el.hidden=true;return;}el.hidden=false;el.append(document.createTextNode("Winning pattern: "+(winningPatternName||PATTERN_NAMES[winningPattern]||winningPattern)+" ("+(winningPatternMode==="auto"?"Auto":"Admin selected")+")"));const note=document.createElement("small");note.textContent=PATTERN_CELLS[winningPattern]?"Gold outlines show the target pattern on each card.":"Follow the pattern rule selected by the Admin.";el.appendChild(note);}
 function renderAdminCallBoard(){
   const board=document.getElementById("adminCallBoard"),meta=document.getElementById("adminCallBoardMeta");if(!board||!meta)return;
@@ -658,7 +659,7 @@ function connectToGame(options={}){
       renderGameLobby();
       const room=message.gameState;
       cardPrice=Number(room.cardPrice)||0;roomCards=room.cards||{};
-      if(typeof renderPlayerState==="function")renderPlayerState(room);
+      updateSelectionPattern(room,selectedGameOptionId);if(typeof renderPlayerState==="function")renderPlayerState(room);
     }
     if(message.type==="PLAYER_AUTH_OK"){
       playerReconnectAttempts=0;playerId=message.playerId;sessionStorage.setItem(PLAYER_ID_KEY,playerId);
@@ -691,7 +692,7 @@ function connectToGame(options={}){
       winningPattern=typeof message.data.pattern==="string"?message.data.pattern:"";
       winningPatternMode=message.data.patternMode==="manual"?"manual":"auto";
       winningPatternName=typeof message.data.patternName==="string"?message.data.patternName:"";
-      const patternView=document.getElementById("selectionPattern");if(patternView)patternView.textContent="Game Pattern: "+(winningPatternName||PATTERN_NAMES[winningPattern]||winningPattern||"Waiting for Admin");
+      updateSelectionPattern(message.data,selectedGameOptionId);
       latestRoomState=message.data;depositConfig=message.data.depositConfig||{enabled:false};cardPrice=Number(message.data.cardPrice)||0;roomCards=message.data.cards||{};renderDepositReceivingAccounts();
       document.getElementById("cardPurchaseInfo").textContent="Game Amount (1 card): "+(cardPrice>0?cardPrice.toFixed(2)+" ETB":"Not set by Admin")+" • Selected total: "+(cardPrice>0?(cardPrice*selectedCards.length).toFixed(2)+" ETB":"—")+" • "+(depositConfig.enabled?"Wallet payment":"Cash payment to Admin; Admin approval required");
       document.getElementById("purchaseCardsBtn").textContent=depositConfig.enabled?"Buy with Wallet":"Send Cash Request to Admin";
