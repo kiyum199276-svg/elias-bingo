@@ -412,7 +412,7 @@ async function playNextPlayerAudio(){
  playerAudioPlaying=true;
  const item=playerAudioQueue.shift();
  try{
-  const callMatch=item.type!=="url"&&/^call-(\\d+)$/.exec(item.key||"");
+  const callMatch=item.type!=="url"&&/^call-(\d+)$/.exec(item.key||"");
   if(callMatch){
    if(!await playOriginalBingoCall(Number(callMatch[1])))throw new Error("Original BINGO call audio unavailable");
   }else{
