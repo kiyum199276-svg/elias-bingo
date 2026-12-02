@@ -432,6 +432,30 @@ function renderWinnerCards(){
  });
  panel.hidden=container.children.length===0;
 }
+const autoClaimedCards=new Set();
+function cardMatchesWinningPattern(values,called,pattern){
+ const hit=i=>values[i]==="FREE"||called.has(Number(values[i]));
+ const rows=Array.from({length:5},(_,r)=>Array.from({length:5},(_,c)=>r*5+c));
+ const cols=Array.from({length:5},(_,c)=>Array.from({length:5},(_,r)=>r*5+c));
+ const lines=[...rows,...cols,[0,6,12,18,24],[4,8,12,16,20]];
+ const completed=lines.filter(line=>line.every(hit)).length;
+ const required={"6lines":6,"5lines":5,"4lines":4,"2v2h":4,"3v3h":6,"different":4};
+ if(required[pattern])return completed>=required[pattern];
+ const cells=PATTERN_CELLS[pattern];
+ return Array.isArray(cells)&&cells.length>0&&cells.every(hit);
+}
+function autoClaimWinningCards(){
+ if(!roomSocket||roomSocket.readyState!==WebSocket.OPEN||!playerId||!approvedCards.length||!winningPattern||!calledNumbers.length)return;
+ const called=new Set(calledNumbers.map(Number));
+ for(const cardNo of approvedCards){
+  const key=String(currentGameRound)+":"+String(cardNo);
+  if(autoClaimedCards.has(key))continue;
+  const values=DECK[String(cardNo)];
+  if(!Array.isArray(values)||values.length!==25||!cardMatchesWinningPattern(values,called,winningPattern))continue;
+  autoClaimedCards.add(key);
+  roomSocket.send(JSON.stringify({type:"BINGO_CLAIM",playerId,playerName:nameInput.value.trim(),cardNumber:cardNo,cardValues:values,gameRound:currentGameRound,pattern:winningPattern,patternName:winningPatternName,autoClaim:true}));
+ }
+}
 function render() {
   renderAdminCallBoard();
   renderWinnerCards();
@@ -478,6 +502,7 @@ function render() {
     actions.appendChild(bingo);actions.appendChild(claim);cardWrap.appendChild(actions);
     boardsContainer.appendChild(cardWrap);
   });
+  autoClaimWinningCards();
 }
 document.getElementById("showBtn").addEventListener("click",()=>{const status=document.getElementById("purchaseStatus");if(status&&/Phone number or password is incorrect|Enter your phone number and password/.test(status.textContent))status.textContent="";renderSelectionPreview();});
 select.addEventListener("change",()=>{selectionPreviewOpen=true;renderSelectionPreview();});
