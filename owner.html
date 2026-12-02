@@ -70,6 +70,14 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
  <div id="receivingAccountMessage" class="muted">No account changes yet.</div>
  <div id="receivingAccountList" class="muted">Sign in to load receiving accounts.</div>
 </section>
+<section class="game" style="display:block">
+ <strong>Amharic Bingo Voice — Addis AI</strong>
+ <p class="muted">Check the live Amharic voice catalog and listen to provider previews. This does not generate or charge for new speech.</p>
+ <button id="loadAddisVoices" class="view" type="button">Find Amharic voices</button>
+ <div id="addisVoiceMessage" class="muted">Sign in, then check available Amharic voices.</div>
+ <div id="addisVoiceList"></div>
+ <div id="addisVoiceUsage" class="muted"></div>
+</section>
 <section class="game" style="display:block"><strong>Sub-Owner accounts</strong><p class="muted">Only the Main Owner can create and control Sub-Owner accounts.</p><a href="/owner-subowners.html" style="display:inline-block;padding:10px 13px;border-radius:8px;background:#D92E45;color:#fff;text-decoration:none;font-weight:bold">Manage Sub-Owners</a></section>
 <section class="game" style="display:block">
  <strong>Admin account management</strong>
@@ -211,6 +219,39 @@ $("loginButton").addEventListener("click",async()=>{
  }catch(error){showError(error.message)}
  finally{$("loginButton").disabled=false}
 });
+async function loadAddisVoices(){
+ const button=$("loadAddisVoices"),message=$("addisVoiceMessage"),list=$("addisVoiceList"),usage=$("addisVoiceUsage");
+ button.disabled=true;message.textContent="Checking Addis AI Amharic voice catalog…";list.innerHTML="";usage.textContent="";
+ try{
+  const payload=await request("/owner/voice/catalog");
+  const root=payload.data??payload;
+  const voices=Array.isArray(root)?root:(Array.isArray(root.voices)?root.voices:(Array.isArray(root.data)?root.data:[]));
+  if(!voices.length){message.textContent="Addis AI returned no Amharic voices. Check the provider response.";list.textContent=JSON.stringify(payload,null,2);return;}
+  message.textContent=voices.length+" Amharic voice(s) returned by Addis AI. Listen before choosing.";
+  for(const voice of voices){
+   const id=String(voice.id||voice.voice_id||"");
+   const card=document.createElement("div");card.className="game";card.style.display="block";
+   const title=document.createElement("strong");title.textContent=String(voice.name||voice.display_name||id||"Unnamed voice");
+   const detail=document.createElement("p");detail.className="muted";detail.textContent=[id,voice.gender,voice.style,voice.descriptor,voice.is_available===false||voice.isAvailable===false?"Unavailable":"Available"].filter(Boolean).join(" · ");
+   const preview=document.createElement("button");preview.className="view";preview.type="button";preview.textContent="Load voice preview";preview.disabled=!id;
+   const audio=document.createElement("audio");audio.controls=true;audio.preload="none";audio.style.display="none";audio.style.width="100%";
+   preview.addEventListener("click",async()=>{
+    preview.disabled=true;preview.textContent="Loading preview…";
+    try{
+     const result=await request("/owner/voice/preview?voiceId="+encodeURIComponent(id));
+     const data=result.data??result;const audioUrl=data.audio_url||data.audioUrl||data.preview_url||data.previewUrl;
+     if(!audioUrl)throw new Error("No preview audio URL was returned.");
+     audio.src=audioUrl;audio.style.display="block";preview.textContent="Preview ready — press play";
+    }catch(error){preview.textContent="Preview unavailable";message.textContent=error.message;}
+    finally{preview.disabled=false;}
+   });
+   card.append(title,detail,preview,audio);list.appendChild(card);
+  }
+  try{const u=await request("/owner/voice/usage");const d=u.data??u;usage.textContent="Addis AI usage: "+JSON.stringify(d);}catch(error){usage.textContent="Usage check: "+error.message;}
+ }catch(error){message.textContent=error.message;}
+ finally{button.disabled=false;}
+}
+$("loadAddisVoices").addEventListener("click",loadAddisVoices);
 async function renderTable(target,items,columns){
  const host=$(target);host.innerHTML="";
  if(!items||!items.length){host.textContent="No records.";return}
