@@ -768,7 +768,14 @@ function showCalledNumbers(){
   const number=calledNumbers.length?Number(calledNumbers[calledNumbers.length-1]):null;
   const numberEl=document.getElementById("currentCallNumber");
   if(!numberEl)return;
-  numberEl.textContent=Number.isInteger(number)&&number>=1&&number<=75?String(number):"—";
+  if(Number.isInteger(number)&&number>=1&&number<=75){
+     const letter="BINGO"[Math.floor((number-1)/15)];
+     numberEl.textContent=letter+" "+number;
+     numberEl.setAttribute("aria-label","Last called number "+letter+" "+number);
+   }else{
+     numberEl.textContent="—";
+     numberEl.setAttribute("aria-label","No number called yet");
+   }
 }
 function schedulePlayerReconnect(){
  if(!playerSessionPhone||playerReconnectTimer)return;
