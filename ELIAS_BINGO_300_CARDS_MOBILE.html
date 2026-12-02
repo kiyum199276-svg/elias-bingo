@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<meta name="theme-color" content="#10243a">
+<meta name="theme-color" content="#120D19">
 <title>ELIAS BINGO - Player Cards</title>
 <style>
 :root{--bg:#f3f6fa;--ink:#15263a;--blue:#173b62;--gold:#f4c542;--marked:#b8e7c7;--line:#d6dee8;}
@@ -125,8 +125,48 @@ select,input,textarea{background:#1B1025;color:#F1DFFF;border-color:#754B91}
 .current-call-circle{background:#D92E45;color:#FFF0F2}
 .player-game-stat strong,.player-game-stat span{color:#EAD9F7}
 footer{color:#BFA9D1}
+
+/* ELIAS BINGO black-purple-red player theme */
+:root{--bg:#120D19;--ink:#EAD9F7;--blue:#593C8C;--gold:#D9A7FF;--line:#593C8C;--marked:#F5B4B8}
+html,body{background:#120D19!important;color:#EAD9F7!important}
+header{background:linear-gradient(135deg,#120D19,#351C45)!important;color:#D9A7FF!important;border-bottom:1px solid #593C8C}
+header h1,header p{color:#D9A7FF!important}
+.panel,.player-card,.game-room,.selection-preview,.profile-link,.player-game-stat{background:#281638!important;color:#EAD9F7!important;border-color:#593C8C!important}
+.panel h2,.panel h3,.cardhead h2,.game-room-price,.player-game-stat span{color:#E7BFFF!important}
+.help,.note,.claim-status,.selection-preview-status,.game-room-meta,.player-game-stat strong,#status,#connectionStatus{color:#D8C4E8!important}
+input,select,textarea{background:#1B1025!important;color:#F1DFFF!important;border:1px solid #754B91!important}
+input::placeholder{color:#BDA6CC!important}
+button,.login-actions button,.game-room button,.bingo-claim,#purchaseCardsBtn,#previewSelectBtn{background:#D92E45!important;color:#FFF0F2!important;border:1px solid #A91F36!important}
+button.secondary,.wallet-tabs button{background:#593C8C!important;color:#F1DFFF!important;border-color:#754B91!important}
+.wallet-tabs button.active{background:#D92E45!important;color:#FFF0F2!important}
+.lobby-stat,.player-game-stat{background:#351C45!important;border-color:#593C8C!important}
+.lobby-stat strong,.lobby-stat span{color:#E7BFFF!important}
+.wallet-summary{background:#351C45!important;color:#F1DFFF!important;border:1px solid #754B91}
+.wallet-summary small{color:#D8C4E8!important}
+.wallet-summary strong{color:#F4D9FF!important}
+.bottom-nav{background:#09060D!important;border-top:1px solid #593C8C!important}
+.bottom-nav button{background:transparent!important;color:#D8C4E8!important;border:0!important}
+.bottom-nav button.active{background:#593C8C!important;color:#FFE0E5!important}
+.board{background:#593C8C!important}
+.cell{background:#3A244B!important;color:#F1DFFF!important;box-shadow:inset 0 0 0 1px #754B91!important}
+.cell.letter,.cell.free{background:#754B91!important;color:#FFE0E5!important}
+.cell.marked,.public-winner-card .cell.hit{background:#D92E45!important;color:#FFF0F2!important;box-shadow:inset 0 0 0 2px #FF8796!important}
+.pattern-banner,#selectionPattern,#playerAutoStartCountdown{background:#351C45!important;border:1px solid #754B91!important;color:#F4D9FF!important}
+#playerAutoStartCountdown{border-color:#D92E45!important}
+.admin-call-cell{background:#3A244B!important;color:#F1DFFF!important}
+.admin-call-cell.letter{background:#754B91!important;color:#FFE0E5!important}
+.admin-call-cell.called{background:#D92E45!important;color:#FFF0F2!important}
+.admin-call-cell.latest{background:#D92E45!important;color:#FFF0F2!important;outline-color:#D9A7FF!important}
+#winnerCardsPanel{background:#351C45!important;border-color:#D92E45!important;color:#F1DFFF!important}
+.public-winner-card{background:#281638!important;border-color:#754B91!important;color:#F1DFFF!important}
+#cardNumberGrid{background:#1B1025!important}
+.card-number-grid button{background:#3A244B!important;color:#F1DFFF!important}
+.card-number-grid button.selected,.card-number-grid button.owned{background:#D92E45!important;color:#FFF0F2!important}
+.card-number-grid button.unavailable{background:#593C8C!important;color:#D8C4E8!important}
+footer{color:#BDA6CC!important}
+
 </style>
-<meta name="theme-color" content="#10243a">
+<meta name="theme-color" content="#120D19">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/elias-bingo.svg" type="image/svg+xml">
 </head>
