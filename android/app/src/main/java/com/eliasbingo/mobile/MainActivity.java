@@ -28,7 +28,7 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient());
         webView.setWebChromeClient(new WebChromeClient());
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        if (savedInstanceState == null) webView.loadUrl(BuildConfig.START_URL);
+        if (savedInstanceState == null) webView.loadUrl("file:///android_asset/" + BuildConfig.START_PAGE);
         else webView.restoreState(savedInstanceState);
     }
 
