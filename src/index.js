@@ -2159,7 +2159,9 @@ export class OwnerRegistry {
       const phone=String(body.phone||""),gameId=String(body.gameId||"");
       if(!phone||!gameId||!body.salt||!body.passwordHash)return new Response(JSON.stringify({error:"Invalid Admin account."}),{status:400});
       if(this.admins[phone])return new Response(JSON.stringify({error:"An Admin account with this phone number already exists."}),{status:409});
-      this.admins[phone]={phone,gameId,salt:body.salt,passwordHash:body.passwordHash,iterations:body.iterations||PASSWORD_ITERATIONS,active:true,authVersion:0,createdAt:body.createdAt||Date.now(),createdBySubOwner:String(body.createdBySubOwner||""),depositProvider:String(body.depositProvider||""),depositLabel:String(body.depositLabel||""),depositNumber:String(body.depositNumber||"")};
+      const depositNumber=String(body.depositNumber||"").trim();
+      if(depositNumber&&Object.values(this.admins).some(a=>String(a.depositNumber||"").trim()===depositNumber))return new Response(JSON.stringify({error:"This deposit account number is already assigned to another Admin. Each Admin must have a different deposit account."}),{status:409});
+      this.admins[phone]={phone,gameId,salt:body.salt,passwordHash:body.passwordHash,iterations:body.iterations||PASSWORD_ITERATIONS,active:true,authVersion:0,createdAt:body.createdAt||Date.now(),createdBySubOwner:String(body.createdBySubOwner||""),depositProvider:String(body.depositProvider||""),depositLabel:String(body.depositLabel||""),depositNumber};
       await this.ctx.storage.put("admins",this.admins);
       return new Response(JSON.stringify({ok:true,message:"Admin account created."}),{headers:{"Content-Type":"application/json"}});
     }
@@ -2200,7 +2202,11 @@ export class OwnerRegistry {
       if(body.action==="enable")account.active=true;
       else if(body.action==="disable"){account.active=false;account.authVersion=(Number(account.authVersion)||0)+1;}
       else if(body.action==="reset-password"&&body.salt&&body.passwordHash){account.salt=body.salt;account.passwordHash=body.passwordHash;account.iterations=body.iterations||PASSWORD_ITERATIONS;account.authVersion=(Number(account.authVersion)||0)+1;}
-      else if(body.action==="update-deposit"&&["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"].includes(String(body.depositProvider||""))&&String(body.depositLabel||"").trim()&&String(body.depositNumber||"").trim()){account.depositProvider=String(body.depositProvider);account.depositLabel=String(body.depositLabel).slice(0,60);account.depositNumber=String(body.depositNumber).slice(0,80);}
+      else if(body.action==="update-deposit"&&["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"].includes(String(body.depositProvider||""))&&String(body.depositLabel||"").trim()&&String(body.depositNumber||"").trim()){
+        const depositNumber=String(body.depositNumber).trim();
+        if(Object.values(this.admins).some(a=>a.phone!==account.phone&&String(a.depositNumber||"").trim()===depositNumber))return new Response(JSON.stringify({error:"This deposit account number is already assigned to another Admin."}),{status:409});
+        account.depositProvider=String(body.depositProvider);account.depositLabel=String(body.depositLabel).slice(0,60);account.depositNumber=depositNumber;
+      }
       else return new Response(JSON.stringify({error:"Invalid Admin action."}),{status:400});
       account.updatedAt=body.updatedAt||Date.now();await this.ctx.storage.put("admins",this.admins);
       return new Response(JSON.stringify({ok:true,message:"Admin account updated."}),{headers:{"Content-Type":"application/json"}});
