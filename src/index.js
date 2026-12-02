@@ -210,7 +210,7 @@ export default {
         const token=await ownerToken({phone:OWNER_PHONE,exp:Date.now()+8*60*60*1000},env.OWNER_SESSION_SECRET);
         return ownerJson({token,expiresIn:28800});
       }
-      const auth=(request.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");
+      const auth=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
       if (!env.OWNER_SESSION_SECRET) return ownerJson({error:"Login required."},401);
       const session=await readSignedPayload(auth,env.OWNER_SESSION_SECRET);
       if(url.pathname.startsWith("/subowner/")){
