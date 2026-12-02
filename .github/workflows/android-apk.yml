@@ -24,7 +24,7 @@ jobs:
           java-version: "21"
       - run: npm install
       - run: npm run build
-      - run: npx cap add android
+      - run: if [ ! -d android ]; then npx cap add android; fi
       - run: npx cap sync android
       - run: cd android && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
