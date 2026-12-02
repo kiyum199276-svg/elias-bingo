@@ -153,13 +153,13 @@ async function loadAdmins(){
    const password=document.createElement("input");password.type="password";password.placeholder="New password (8+ chars)";password.autocomplete="new-password";password.style.maxWidth="240px";
    const reset=document.createElement("button");reset.className="view";reset.textContent="Reset password";
    reset.addEventListener("click",async()=>{if(password.value.length<8){$("adminMessage").textContent="Enter a new password with at least 8 characters.";return;}await updateAdmin(admin,"reset-password",password.value);password.value="";});
-   actions.append(toggle,password,reset);row.append(title,state,actions);host.appendChild(row);
+   const editDeposit=document.createElement("button");editDeposit.className="view";editDeposit.textContent="Edit deposit account";editDeposit.addEventListener("click",async()=>{const depositProvider=prompt("Provider: Telebirr, CBE, CBE Birr, Coopay E-Birr, or Kaafi E-Birr",admin.depositProvider||"Telebirr");if(!depositProvider)return;const depositLabel=prompt("Deposit account label",admin.depositLabel||"");if(depositLabel===null)return;const depositNumber=prompt("Deposit account number",admin.depositNumber||"");if(depositNumber===null)return;await updateAdmin(admin,"update-deposit","",{depositProvider,depositLabel,depositNumber})});actions.append(toggle,password,reset,editDeposit);row.append(title,state,actions);host.appendChild(row);
   }
  }catch(error){host.textContent=error.message}
 }
-async function updateAdmin(admin,action,password){
+async function updateAdmin(admin,action,password,extra={}){
  try{
-  const data=await request("/owner/admins/update",{method:"POST",body:JSON.stringify({phone:admin.phone,gameId:admin.gameId,action,password})});
+  const data=await request("/owner/admins/update",{method:"POST",body:JSON.stringify({phone:admin.phone,gameId:admin.gameId,action,password,...extra})});
   $("adminMessage").textContent=data.message||"Admin account updated.";await loadAdmins();
  }catch(error){$("adminMessage").textContent=error.message}
 }
