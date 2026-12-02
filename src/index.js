@@ -163,6 +163,42 @@ export default {
         return new Response("Webhook processing failed at "+stage,{status:503});
       }
     }
+    if(url.pathname==="/player/voice-clip"&&request.method==="GET"){
+      const key=String(url.searchParams.get("key")||"");
+      if(!/^(game-start|call-(?:[1-9]|[1-6][0-9]|7[0-5]))$/.test(key))return new Response("Invalid voice clip key",{status:400});
+      const registryId=env.OWNER_REGISTRY.idFromName("global");
+      const saved=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/voice-clip-get?key="+encodeURIComponent(key));
+      const record=await saved.json().catch(()=>null);
+      if(!saved.ok||!record?.clipId)return new Response("Bingo voice clip is not generated yet",{status:404});
+      try{
+        const clipResponse=await fetch("https://api.addisassistant.com/api/v1/voice/clips/"+encodeURIComponent(record.clipId),{headers:{"x-api-key":env.ADDIS_API_KEY,"Accept":"application/json"}});
+        const clipPayload=await clipResponse.json().catch(()=>({}));
+        const clipData=clipPayload.data??clipPayload;
+        const audioUrl=clipData.audio_url||clipData.audioUrl;
+        if(!clipResponse.ok||!audioUrl)return ownerJson({error:"Could not refresh the saved Bingo audio clip."},502);
+        return Response.redirect(audioUrl,302);
+      }catch(error){console.error("Bingo audio delivery failed",String(error));return new Response("Bingo audio is temporarily unavailable",{status:502});}
+    }
+    if(url.pathname==="/player/voice-winner"&&request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const gameId=String(body.gameId||""),gameOptionId=String(body.gameOptionId||""),round=Number(body.round),cardNumber=Number(body.cardNumber);
+      if(!/^[A-Za-z0-9_-]{3,80}$/.test(gameId)||!/^(manual|auto-(5|10|20|30|50|100|200))$/.test(gameOptionId)||!Number.isInteger(round)||round<1||!Number.isInteger(cardNumber)||cardNumber<1||cardNumber>300)return ownerJson({error:"Invalid confirmed-winner announcement."},400);
+      const roomId=env.BINGO_ROOMS.idFromName(gameId);
+      const check=await env.BINGO_ROOMS.get(roomId).fetch("https://room/voice-winner-verify?gameOptionId="+encodeURIComponent(gameOptionId)+"&round="+round+"&cardNumber="+cardNumber);
+      if(!check.ok)return ownerJson({error:"Winner has not been confirmed for this card."},403);
+      const registryId=env.OWNER_REGISTRY.idFromName("global");
+      const configResponse=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/voice-config-get");
+      const config=await configResponse.json().catch(()=>null);
+      if(!config?.voiceId||!env.ADDIS_API_KEY)return ownerJson({error:"Bingo voice is not configured yet."},503);
+      try{
+        const clientRequestId=("elias-winner-"+gameId+"-"+gameOptionId+"-"+round+"-"+cardNumber).slice(0,120);
+        const response=await fetch("https://api.addisassistant.com/api/v1/voice/generations",{method:"POST",headers:{"x-api-key":env.ADDIS_API_KEY,"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({text:"ካርታ ቁጥር "+cardNumber+" አሸንፏል።",voice_id:config.voiceId,language:"am",output_format:"mp3_44100",client_request_id:clientRequestId})});
+        const payload=await response.json().catch(()=>({}));
+        const data=payload.data??payload,audioUrl=data.audio_url||data.audioUrl;
+        if(!response.ok||!audioUrl)return ownerJson({error:String(payload.error||payload.message||"Winner announcement generation failed.")},502);
+        return ownerJson({audioUrl,clipId:data.id||data.clip_id||null});
+      }catch(error){console.error("Winner announcement generation failed",String(error));return ownerJson({error:"Could not generate the winner announcement."},502);}
+    }
     if (url.pathname.startsWith("/owner/") || url.pathname.startsWith("/subowner/") || url.pathname === "/admin/login" || request.method === "OPTIONS") {
       if (request.method === "OPTIONS") return ownerJson({},204);
       if (url.pathname === "/admin/login" && request.method === "POST") {
@@ -297,6 +333,22 @@ export default {
         return ownerJson({error:"Sub-Owner endpoint not found."},404);
       }
       if(!await verifyOwnerToken(auth,env.OWNER_SESSION_SECRET))return ownerJson({error:"Main Owner login required."},401);
+      if(url.pathname==="/owner/voice/generate"&&request.method==="POST"){
+        if(!env.ADDIS_API_KEY)return ownerJson({error:"Addis AI is not configured. Add ADDIS_API_KEY as a Worker secret."},503);
+        let body={};try{body=await request.json()}catch{}
+        const voiceId=String(body.voiceId||"").trim(),clipKey=String(body.clipKey||"").trim(),speechText=String(body.text||"").trim();
+        if(!/^[a-z0-9-]{2,80}$/i.test(voiceId)||!(/^(game-start|call-(?:[1-9]|[1-6][0-9]|7[0-5]))$/.test(clipKey))||!speechText||speechText.length>180)return ownerJson({error:"Invalid voice clip request."},400);
+        try{
+          const clientRequestId=("elias-bingo-"+voiceId+"-"+clipKey).slice(0,120);
+          const response=await fetch("https://api.addisassistant.com/api/v1/voice/generations",{method:"POST",headers:{"x-api-key":env.ADDIS_API_KEY,"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({text:speechText,voice_id:voiceId,language:"am",output_format:"mp3_44100",client_request_id:clientRequestId})});
+          const payload=await response.json().catch(()=>({})),data=payload.data??payload,clipId=data.id||data.clip_id;
+          if(!response.ok||!clipId)return ownerJson({error:String(payload.error||payload.message||"Addis AI could not generate this clip.")},502);
+          const registryId=env.OWNER_REGISTRY.idFromName("global"),registry=env.OWNER_REGISTRY.get(registryId);
+          await registry.fetch("https://registry/voice-config-save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({voiceId})});
+          await registry.fetch("https://registry/voice-clip-save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({clipKey,clipId})});
+          return ownerJson({ok:true,clipKey,clipId,usage:data.usage||payload.usage||null});
+        }catch(error){console.error("Bingo voice generation failed",String(error));return ownerJson({error:"Could not generate the Bingo voice clip."},502);}
+      }
       if(url.pathname==="/owner/voice/catalog"&&request.method==="GET"){
         if(!env.ADDIS_API_KEY)return ownerJson({error:"Addis AI is not configured. Add ADDIS_API_KEY as a Worker secret."},503);
         try{
@@ -2052,10 +2104,31 @@ export class BingoRoom {
 }
 
 export class OwnerRegistry {
-  constructor(ctx,env) { this.ctx=ctx; this.env=env; this.ready=this.ctx.blockConcurrencyWhile(async()=>{this.games=await this.ctx.storage.get("games")||{};this.admins=await this.ctx.storage.get("admins")||{};this.adminFailures=await this.ctx.storage.get("adminFailures")||{};this.subowners=await this.ctx.storage.get("subowners")||{};this.receivingAccounts=await this.ctx.storage.get("receivingAccounts")||{};this.verifyRequests=await this.ctx.storage.get("verifyRequests")||{};}); }
+  constructor(ctx,env) { this.ctx=ctx; this.env=env; this.ready=this.ctx.blockConcurrencyWhile(async()=>{this.games=await this.ctx.storage.get("games")||{};this.admins=await this.ctx.storage.get("admins")||{};this.adminFailures=await this.ctx.storage.get("adminFailures")||{};this.subowners=await this.ctx.storage.get("subowners")||{};this.receivingAccounts=await this.ctx.storage.get("receivingAccounts")||{};this.verifyRequests=await this.ctx.storage.get("verifyRequests")||{};this.voiceClips=await this.ctx.storage.get("voiceClips")||{};this.voiceConfig=await this.ctx.storage.get("voiceConfig")||null;}); }
   async fetch(request) {
     await this.ready;
     const url=new URL(request.url);
+    if(url.pathname==="/voice-config-save"&&request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const voiceId=String(body.voiceId||"");
+      if(!/^[a-z0-9-]{2,80}$/i.test(voiceId))return new Response("Invalid voice ID",{status:400});
+      this.voiceConfig={voiceId,updatedAt:Date.now()};await this.ctx.storage.put("voiceConfig",this.voiceConfig);
+      return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json"}});
+    }
+    if(url.pathname==="/voice-config-get"&&request.method==="GET"){
+      return new Response(JSON.stringify(this.voiceConfig||{}),{headers:{"Content-Type":"application/json"}});
+    }
+    if(url.pathname==="/voice-clip-save"&&request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const clipKey=String(body.clipKey||""),clipId=String(body.clipId||"");
+      if(!/^(game-start|call-(?:[1-9]|[1-6][0-9]|7[0-5]))$/.test(clipKey)||!/^clip_[A-Za-z0-9_-]+$/.test(clipId))return new Response("Invalid voice clip mapping",{status:400});
+      this.voiceClips[clipKey]={clipId,updatedAt:Date.now()};await this.ctx.storage.put("voiceClips",this.voiceClips);
+      return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json"}});
+    }
+    if(url.pathname==="/voice-clip-get"&&request.method==="GET"){
+      const clip=this.voiceClips[String(url.searchParams.get("key")||"")];
+      return clip?new Response(JSON.stringify(clip),{headers:{"Content-Type":"application/json"}}):new Response("Not found",{status:404});
+    }
     if(url.pathname==="/verify-map-save" && request.method==="POST"){
       let body={};try{body=await request.json()}catch{}
       const requestId=String(body.requestId||""),gameId=String(body.gameId||""),depositId=String(body.depositId||"");
