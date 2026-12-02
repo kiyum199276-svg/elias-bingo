@@ -341,7 +341,7 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
 <div id="winningPattern" class="pattern-banner" hidden></div>
 <section id="adminCallBoardPanel" class="panel" aria-label="Admin called number board"><h3>🎱 Admin BINGO Number Board</h3><div id="adminCallBoardMeta">0 / 75 numbers called</div><div id="adminCallBoard" class="admin-call-board"></div></section>
 <section id="winnerCardsPanel" class="panel" hidden aria-live="polite"><h3>🏆 Confirmed Winner Card(s)</h3><div id="winnerCards"></div></section>
-<div id="currentCallNumber" class="current-call-circle" aria-live="polite" aria-label="Last called number">—</div><section id="playerGameStats" aria-label="Current game information"><div class="player-game-stat"><strong>GAME AMOUNT</strong><span id="playerGameAmount">0.00 ETB</span></div><div class="player-game-stat"><strong>TOTAL WIN</strong><span id="playerTotalWin">0.00 ETB</span></div><div class="player-game-stat"><strong>PLAYERS</strong><span id="playerGamePlayers">0</span></div></section><div class="actions" style="margin:8px 0"><button id="clearAllMarks" class="secondary" type="button">Clear marks on all my cards</button></div><div id="cardBoards"></div>
+<div id="currentCallNumber" class="current-call-circle" aria-live="polite" aria-label="Last called number">—</div><div class="actions" style="justify-content:center;margin:4px 0 8px"><button id="enableBingoSound" class="secondary" type="button">Enable Bingo sound</button></div><section id="playerGameStats" aria-label="Current game information"><div class="player-game-stat"><strong>GAME AMOUNT</strong><span id="playerGameAmount">0.00 ETB</span></div><div class="player-game-stat"><strong>TOTAL WIN</strong><span id="playerTotalWin">0.00 ETB</span></div><div class="player-game-stat"><strong>PLAYERS</strong><span id="playerGamePlayers">0</span></div></section><div class="actions" style="margin:8px 0"><button id="clearAllMarks" class="secondary" type="button">Clear marks on all my cards</button></div><div id="cardBoards"></div>
 <div class="actions"><button id="backToSelection" class="secondary" type="button">Back to Card Selection</button><button id="fullBtn" type="button">Full Screen</button></div>
 <p class="note">የካርድ ምልክቶች አሁንም በዚህ ስልክ ላይ ይቀመጣሉ። የAdmin ጥሪዎች ከተገናኙ በቀጥታ እዚህ ይታያሉ።</p>
 </section>
@@ -383,6 +383,33 @@ const DECK={"1":[2,30,33,55,66,4,29,37,49,68,14,23,"FREE",52,71,5,27,44,51,73,1,
 const STORE_KEY="eliasBingoPlayerMarksV1";
 let voiceRound=null;
 const spokenVoiceNumbers=new Set();
+const PLAYER_VOICE_API="https://elias-bingo.elum199276kk.workers.dev";
+let playerAudioEnabled=false,playerAudioQueue=[],playerAudioPlaying=false,lastAudioGameStarted=false;
+const announcedWinnerCards=new Set();
+function queuePlayerAudio(item){if(!item)return;playerAudioQueue.push(item);playNextPlayerAudio();}
+async function playNextPlayerAudio(){
+ if(!playerAudioEnabled||playerAudioPlaying||!playerAudioQueue.length)return;
+ playerAudioPlaying=true;
+ const item=playerAudioQueue.shift();
+ try{
+  let src="";
+  if(item.type==="url")src=item.url;
+  else src=PLAYER_VOICE_API+"/player/voice-clip?key="+encodeURIComponent(item.key);
+  const audio=new Audio(src);audio.preload="auto";
+  await new Promise((resolve,reject)=>{audio.onended=resolve;audio.onerror=()=>reject(new Error("Bingo audio unavailable"));const started=audio.play();if(started&&typeof started.catch==="function")started.catch(reject);});
+ }catch(error){console.warn("Player Bingo audio:",error.message||error);}
+ finally{playerAudioPlaying=false;if(playerAudioQueue.length)playNextPlayerAudio();}
+}
+async function queueConfirmedWinnerAudio(room,cardNumber){
+ try{
+  const response=await fetch(PLAYER_VOICE_API+"/player/voice-winner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({gameId:gameInput.value.trim(),gameOptionId:selectedGameOptionId,round:Number(room.gameRound)||1,cardNumber})});
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok||!payload.audioUrl)throw new Error(payload.error||"Winner announcement unavailable");
+  queuePlayerAudio({type:"url",url:payload.audioUrl});
+ }catch(error){console.warn("Winner announcement:",error.message||error);}
+}
+const bingoSoundButton=document.getElementById("enableBingoSound");
+if(bingoSoundButton)bingoSoundButton.addEventListener("click",()=>{playerAudioEnabled=true;bingoSoundButton.textContent="Bingo sound enabled";bingoSoundButton.disabled=true;playNextPlayerAudio();});
 const select=document.getElementById("cardSelect");
 const boardsContainer=document.getElementById("cardBoards");
 let current=1;
@@ -764,29 +791,31 @@ function numberLabel(n){return "BINGO"[Math.floor((Number(n)-1)/15)]+"-"+n;}
 function syncBingoVoice(room){
  const round=Number(room&&room.gameRound)||0;
  const numbers=Array.isArray(room&&room.calledNumbers)?room.calledNumbers.map(Number):[];
- if(typeof window.speechSynthesis==="undefined")return;
- if(room&&room.winnerRoundPending){
-  window.speechSynthesis.cancel();
-  numbers.forEach(n=>spokenVoiceNumbers.add(round+":"+n));
-  voiceRound=round;
-  return;
- }
  if(voiceRound!==round){
-  window.speechSynthesis.cancel();
-  spokenVoiceNumbers.clear();
-  voiceRound=round;
+  const firstSync=voiceRound===null;
+  voiceRound=round;spokenVoiceNumbers.clear();announcedWinnerCards.clear();lastAudioGameStarted=false;
   numbers.forEach(n=>spokenVoiceNumbers.add(round+":"+n));
+  if(!firstSync&&room&&room.gameStarted){queuePlayerAudio({type:"key",key:"game-start"});lastAudioGameStarted=true;}
   return;
  }
- for(const n of numbers){
-  const key=round+":"+n;
-  if(!Number.isInteger(n)||n<1||n>75||spokenVoiceNumbers.has(key))continue;
-  spokenVoiceNumbers.add(key);
-  const letter="BINGO"[Math.floor((n-1)/15)];
-  const utterance=new SpeechSynthesisUtterance(letter+" "+n);
-  utterance.lang="en-US";
-  utterance.rate=0.9;
-  window.speechSynthesis.speak(utterance);
+ if(room&&room.gameStarted&&!lastAudioGameStarted){queuePlayerAudio({type:"key",key:"game-start"});lastAudioGameStarted=true;}
+ if(!room||!room.gameStarted)lastAudioGameStarted=false;
+ if(!(room&&room.winnerRoundPending)){
+  for(const n of numbers){
+   const key=round+":"+n;
+   if(!Number.isInteger(n)||n<1||n>75||spokenVoiceNumbers.has(key))continue;
+   spokenVoiceNumbers.add(key);
+   queuePlayerAudio({type:"key",key:"call-"+n});
+  }
+ }
+ const winnerCards=room&&room.winnerDisplay&&Array.isArray(room.winnerDisplay.cards)?room.winnerDisplay.cards:[];
+ if(room&&room.winnerRoundPending&&winnerCards.length){
+  for(const winner of winnerCards){
+   const cardNumber=Number(winner.cardNumber),key=round+":"+cardNumber;
+   if(!Number.isInteger(cardNumber)||cardNumber<1||cardNumber>300||announcedWinnerCards.has(key))continue;
+   announcedWinnerCards.add(key);
+   queueConfirmedWinnerAudio(room,cardNumber);
+  }
  }
 }
 function showCalledNumbers(){
