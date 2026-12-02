@@ -1969,3 +1969,5 @@ export class OwnerRegistry {
     return new Response("Not found",{status:404});
   }
 }
+
+// Production: independent automatic game rooms and separate Admin-controlled manual room.
