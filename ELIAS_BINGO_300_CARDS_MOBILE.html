@@ -105,6 +105,26 @@ body:has(.bottom-nav:not([hidden])) main{padding-bottom:82px}
 #cardPurchaseInfo,#selectedCards,.help{font-size:11px}
 #purchaseCardsBtn{font-size:12px!important;padding:9px!important}
 @media(max-width:360px){.card-number-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.card-number-grid button{padding:6px 1px;font-size:11px}.player-card{flex-basis:78vw}}
+
+/* ELIAS BINGO black-purple-red theme */
+:root{--bg:#120D19;--ink:#EAD9F7;--blue:#593C8C;--gold:#D9A7FF;--marked:#D92E45;--line:#593C8C}
+body{background:#120D19;color:#EAD9F7}
+header{background:linear-gradient(135deg,#120D19,#351C45);color:#D9A7FF;border-bottom:1px solid #593C8C}
+.panel,.player-card,.selection-preview,.player-game-stat{background:#281638;color:#EAD9F7;border-color:#593C8C}
+.cardhead h2,h2,h3{color:#D9A7FF}
+button,.bingo-claim{background:#D92E45;color:#FFF0F2}
+button.secondary{background:#593C8C;color:#F1DFFF}
+select,input,textarea{background:#1B1025;color:#F1DFFF;border-color:#754B91}
+.help,.note,.claim-status,#status,.selection-preview-status{color:#D8C4E8}
+.board{background:#351C45}
+.cell{background:#F8EAF4;color:#30172E;box-shadow:inset 0 0 0 1px #D8B9D1}
+.cell.letter,.cell.free{background:#D9A7FF;color:#30172E}
+.cell.marked{background:#D92E45;color:#FFF0F2;box-shadow:inset 0 0 0 2px #F3A0AC}
+.cell.pattern-target{outline-color:#FF7183}
+.pattern-banner{background:#351C45;border-color:#D92E45;color:#F6D8E7}
+.current-call-circle{background:#D92E45;color:#FFF0F2}
+.player-game-stat strong,.player-game-stat span{color:#EAD9F7}
+footer{color:#BFA9D1}
 </style>
 <meta name="theme-color" content="#10243a">
 <link rel="manifest" href="/manifest.webmanifest">
