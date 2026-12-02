@@ -395,7 +395,7 @@ export class BingoRoom {
   getGameOptionList() {
     return [5, 10, 20, 30, 50, 100, 200].map(price => {
       const game = this.gameRooms?.["auto-" + price];
-      const players=Object.values(game?.players||{}).filter(p=>(p.approvedCards||[]).length>0).length;
+      const players=Object.values(game?.players||{}).reduce((sum,p)=>sum+(Array.isArray(p.approvedCards)?p.approvedCards.length:0),0);
       return { id: "auto-" + price, price, controlMode: "automatic",
         status: game?.gameStarted ? "live" : "waiting", gameRound: Number(game?.gameRound) || 1,
         players, prizePool:(Number(game?.roundSalesTotal)||0)*0.8 };
@@ -403,7 +403,7 @@ export class BingoRoom {
       id: "manual", price: Number(this.gameRooms?.manual?.cardPrice) || 0,
       controlMode: "admin", status: this.gameRooms?.manual?.gameStarted ? "live" : "waiting",
       gameRound: Number(this.gameRooms?.manual?.gameRound) || 1,
-      players:Object.values(this.gameRooms?.manual?.players||{}).filter(p=>(p.approvedCards||[]).length>0).length,
+      players:Object.values(this.gameRooms?.manual?.players||{}).reduce((sum,p)=>sum+(Array.isArray(p.approvedCards)?p.approvedCards.length:0),0),
       prizePool:(Number(this.gameRooms?.manual?.roundSalesTotal)||0)*0.8
     }]);
   }
@@ -455,6 +455,7 @@ export class BingoRoom {
         game.gameRound=(Number(game.gameRound)||1)+1;game.gameStarted=false;game.gameStartedAt=0;game.gameStartedBy="";
         game.calledNumbers=[];game.roundSalesTotal=0;game.cards={};game.claims={};game.winnerRoundPending=false;
         game.winnerDisplay=null;game.autoStartStartedAt=0;game.autoStartCompletedAt=0;game.nextCallAt=0;
+        game.pattern="";game.patternName="";game.patternMode="auto";
         for(const player of Object.values(game.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;player.cardPurchases=[];}
         changed=true;await this.broadcastGameRoom(optionId);continue;
       }
@@ -687,6 +688,16 @@ export class BingoRoom {
       if (identity.role !== "admin" && identity.role !== "player") { sender.send(JSON.stringify({type:"ERROR",message:"Log in before selecting a game."})); return; }
       try { sender.serializeAttachment({...identity,gameOptionId:optionId}); } catch {}
       const game = this.gameRooms[optionId];
+      if(game.controlMode==="automatic"&&!game.gameStarted&&!game.pattern){
+        const patterns=["6lines","5lines","4lines","2v2h","3v3h","different","blackout"];
+        const names={"6lines":"6 Any Line","5lines":"5 Any Line","4lines":"4 Any Line","2v2h":"2 Up + 2 Row","3v3h":"3 Up + 3 Row","different":"4 Different Lines","blackout":"Fully Black / Blackout"};
+        const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
+        const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
+        game.pattern=pool[Math.floor(Math.random()*pool.length)];
+        game.patternName=names[game.pattern];game.patternMode="auto";
+        game.patternHistory=[...(game.patternHistory||[]),game.pattern].slice(-100);
+        game.updatedAt=Date.now();await this.saveGameRooms();
+      }
       const state = {...this.roomState, ...game, players:{...(this.roomState.players||{})}};
       for (const [playerId, account] of Object.entries(state.players)) {
         const cards = game.players?.[playerId] || {};
