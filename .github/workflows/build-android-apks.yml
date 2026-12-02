@@ -5,6 +5,12 @@ on:
   push:
     paths:
       - 'android/**'
+      - '*.html'
+      - '*.js'
+      - '*.css'
+      - 'src/**'
+      - 'icons/**'
+      - 'wrangler.jsonc'
       - '.github/workflows/build-android-apks.yml'
 
 permissions:
