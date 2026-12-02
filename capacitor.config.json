@@ -1,0 +1,11 @@
+{
+  "appId": "com.eliasbingo.app",
+  "appName": "ELIAS BINGO",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
