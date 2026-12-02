@@ -24,7 +24,9 @@ jobs:
           java-version: "21"
       - run: npm install
       - run: npm run build
-      - run: if [ ! -d android ]; then npx cap add android; fi
+      # The checked-in android/ directory is only a partial project and has no Gradle wrapper.
+      # Regenerate the Capacitor Android platform on every clean CI runner.
+      - run: rm -rf android && npx cap add android
       - run: npx cap sync android
       - run: cd android && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
