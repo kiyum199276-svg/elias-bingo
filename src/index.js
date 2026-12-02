@@ -280,11 +280,12 @@ export default {
         if(url.pathname==="/subowner/admins/update"&&request.method==="POST"){
           let body={};try{body=await request.json()}catch{}
           const phone=normalizePhone(body.phone),gameId=String(body.gameId||""),action=String(body.action||"");
-          if(!phone||!["enable","disable","reset-password"].includes(action))return ownerJson({error:"Invalid Admin update request."},400);
+          if(!phone||!["enable","disable","reset-password","update-deposit"].includes(action))return ownerJson({error:"Invalid Admin update request."},400);
           const existingResponse=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId})});
           const existingAdmin=await existingResponse.json().catch(()=>null);
           if(!existingResponse.ok||!existingAdmin||existingAdmin.createdBySubOwner!==account.phone)return ownerJson({error:"You can only manage Admin accounts you created."},403);
           let passwordData={};
+          if(action==="update-deposit"){const depositProvider=String(body.depositProvider||"").trim(),depositLabel=String(body.depositLabel||"").trim().slice(0,60),depositNumber=String(body.depositNumber||"").trim().slice(0,80);if(!["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"].includes(depositProvider)||!depositLabel||!depositNumber)return ownerJson({error:"Enter a supported provider, deposit label and account number."},400);passwordData={depositProvider,depositLabel,depositNumber};}
           if(action==="reset-password"){
             const password=String(body.password||"");
             if(password.length<8||password.length>128)return ownerJson({error:"New password must be 8 to 128 characters."},400);
@@ -391,8 +392,9 @@ export default {
       if (url.pathname === "/owner/admins/update" && request.method === "POST") {
         let body={}; try { body=await request.json(); } catch {}
         const phone=normalizePhone(body.phone), action=String(body.action||""), gameId=String(body.gameId||"");
-        if (!phone || !["enable","disable","reset-password"].includes(action)) return ownerJson({error:"Invalid Admin update request."},400);
+        if (!phone || !["enable","disable","reset-password","update-deposit"].includes(action)) return ownerJson({error:"Invalid Admin update request."},400);
         let passwordData={};
+        if(action==="update-deposit"){const depositProvider=String(body.depositProvider||"").trim(),depositLabel=String(body.depositLabel||"").trim().slice(0,60),depositNumber=String(body.depositNumber||"").trim().slice(0,80);if(!["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"].includes(depositProvider)||!depositLabel||!depositNumber)return ownerJson({error:"Enter a supported provider, deposit label and account number."},400);passwordData={depositProvider,depositLabel,depositNumber};}
         if(action==="reset-password"){
           const password=String(body.password||"");
           if(password.length<8||password.length>128)return ownerJson({error:"New password must be 8 to 128 characters."},400);
@@ -2198,6 +2200,7 @@ export class OwnerRegistry {
       if(body.action==="enable")account.active=true;
       else if(body.action==="disable"){account.active=false;account.authVersion=(Number(account.authVersion)||0)+1;}
       else if(body.action==="reset-password"&&body.salt&&body.passwordHash){account.salt=body.salt;account.passwordHash=body.passwordHash;account.iterations=body.iterations||PASSWORD_ITERATIONS;account.authVersion=(Number(account.authVersion)||0)+1;}
+      else if(body.action==="update-deposit"&&["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"].includes(String(body.depositProvider||""))&&String(body.depositLabel||"").trim()&&String(body.depositNumber||"").trim()){account.depositProvider=String(body.depositProvider);account.depositLabel=String(body.depositLabel).slice(0,60);account.depositNumber=String(body.depositNumber).slice(0,80);}
       else return new Response(JSON.stringify({error:"Invalid Admin action."}),{status:400});
       account.updatedAt=body.updatedAt||Date.now();await this.ctx.storage.put("admins",this.admins);
       return new Response(JSON.stringify({ok:true,message:"Admin account updated."}),{headers:{"Content-Type":"application/json"}});
