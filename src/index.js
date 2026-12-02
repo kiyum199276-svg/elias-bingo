@@ -163,7 +163,7 @@ export default {
         return new Response("Webhook processing failed at "+stage,{status:503});
       }
     }
-    if (url.pathname.startsWith("/owner/") || url.pathname === "/admin/login" || request.method === "OPTIONS") {
+    if (url.pathname.startsWith("/owner/") || url.pathname.startsWith("/subowner/") || url.pathname === "/admin/login" || request.method === "OPTIONS") {
       if (request.method === "OPTIONS") return ownerJson({},204);
       if (url.pathname === "/admin/login" && request.method === "POST") {
         if (!env.OWNER_SESSION_SECRET) return ownerJson({error:"Admin login is not configured. Owner session secret is missing."},503);
@@ -187,6 +187,21 @@ export default {
         const token=await ownerToken({role:"admin",phone,gameId,ver:Number(account.authVersion)||0,exp:Date.now()+8*60*60*1000},env.OWNER_SESSION_SECRET);
         return ownerJson({token,gameId,expiresIn:28800});
       }
+      if (url.pathname === "/subowner/login" && request.method === "POST") {
+        if (!env.OWNER_SESSION_SECRET) return ownerJson({error:"Sub-Owner login is not configured. Session secret is missing."},503);
+        let body={};try{body=await request.json()}catch{}
+        const phone=normalizePhone(body.phone),password=String(body.password||"");
+        if(!phone||password.length<8)return ownerJson({error:"Enter a valid phone number and password."},400);
+        const registryId=env.OWNER_REGISTRY.idFromName("global");
+        const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/subowner-get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone})});
+        const account=await response.json().catch(()=>null);
+        if(!response.ok||!account||!account.active)return ownerJson({error:"Sub-Owner account is not active."},401);
+        const attempt=await hashPassword(password,account.salt,account.iterations);
+        if(attempt!==account.passwordHash)return ownerJson({error:"Phone number or password is incorrect."},401);
+        await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/subowner-touch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone})});
+        const token=await ownerToken({role:"subowner",phone,ver:Number(account.authVersion)||0,exp:Date.now()+8*60*60*1000},env.OWNER_SESSION_SECRET);
+        return ownerJson({token,permissions:account.permissions||{},expiresIn:28800});
+      }
       if (url.pathname === "/owner/login" && request.method === "POST") {
         if (!env.OWNER_PASSWORD || !env.OWNER_SESSION_SECRET) return ownerJson({error:"Owner login is not configured yet. Set OWNER_PASSWORD and OWNER_SESSION_SECRET in Cloudflare Worker secrets."},503);
         let body={}; try { body=await request.json(); } catch {}
@@ -195,8 +210,46 @@ export default {
         const token=await ownerToken({phone:OWNER_PHONE,exp:Date.now()+8*60*60*1000},env.OWNER_SESSION_SECRET);
         return ownerJson({token,expiresIn:28800});
       }
-      const auth=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
-      if (!env.OWNER_SESSION_SECRET || !await verifyOwnerToken(auth,env.OWNER_SESSION_SECRET)) return ownerJson({error:"Owner login required."},401);
+      const auth=(request.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");
+      if (!env.OWNER_SESSION_SECRET) return ownerJson({error:"Login required."},401);
+      const session=await readSignedPayload(auth,env.OWNER_SESSION_SECRET);
+      if(url.pathname.startsWith("/subowner/")){
+        if(!session||session.role!=="subowner"||!session.phone||session.exp<=Date.now())return ownerJson({error:"Sub-Owner login required."},401);
+        const registryId=env.OWNER_REGISTRY.idFromName("global");
+        const accountResponse=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/subowner-get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone:session.phone})});
+        const account=await accountResponse.json().catch(()=>null);
+        if(!accountResponse.ok||!account||!account.active||Number(account.authVersion||0)!==Number(session.ver||0))return ownerJson({error:"Sub-Owner access has been disabled or revoked. Sign in again."},401);
+        const permissions=account.permissions||{};
+        if(url.pathname==="/subowner/profile"&&request.method==="GET")return ownerJson({phone:account.phone,permissions});
+        if(!permissions.manageAdmins)return ownerJson({error:"The Main Owner has not granted Admin-account management permission."},403);
+        if(url.pathname==="/subowner/admins"&&request.method==="GET"){
+          const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-list");
+          return ownerJson(await response.json(),response.status);
+        }
+        if(url.pathname==="/subowner/admins"&&request.method==="POST"){
+          let body={};try{body=await request.json()}catch{}
+          const phone=normalizePhone(body.phone),password=String(body.password||""),gameId=String(body.gameId||"").trim();
+          if(!phone||password.length<8||password.length>128||!/^[A-Za-z0-9_-]{3,80}$/.test(gameId))return ownerJson({error:"Enter a valid Admin phone number, password (8+ characters), and Game ID."},400);
+          const salt=randomHex(16),passwordHash=await hashPassword(password,salt);
+          const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-create",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId,salt,passwordHash,iterations:PASSWORD_ITERATIONS,active:true,createdAt:Date.now(),createdBySubOwner:account.phone})});
+          return ownerJson(await response.json(),response.status);
+        }
+        if(url.pathname==="/subowner/admins/update"&&request.method==="POST"){
+          let body={};try{body=await request.json()}catch{}
+          const phone=normalizePhone(body.phone),gameId=String(body.gameId||""),action=String(body.action||"");
+          if(!phone||!["enable","disable","reset-password"].includes(action))return ownerJson({error:"Invalid Admin update request."},400);
+          let passwordData={};
+          if(action==="reset-password"){
+            const password=String(body.password||"");
+            if(password.length<8||password.length>128)return ownerJson({error:"New password must be 8 to 128 characters."},400);
+            const salt=randomHex(16);passwordData={salt,passwordHash:await hashPassword(password,salt),iterations:PASSWORD_ITERATIONS};
+          }
+          const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-update",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId,action,...passwordData,updatedAt:Date.now()})});
+          return ownerJson(await response.json(),response.status);
+        }
+        return ownerJson({error:"Sub-Owner endpoint not found."},404);
+      }
+      if(!await verifyOwnerToken(auth,env.OWNER_SESSION_SECRET))return ownerJson({error:"Main Owner login required."},401);
       if (url.pathname === "/owner/receiving-accounts" && request.method === "GET") {
         const id=env.OWNER_REGISTRY.idFromName("global");
         const response=await env.OWNER_REGISTRY.get(id).fetch("https://registry/receiving-list");
@@ -232,6 +285,40 @@ export default {
         const response=await env.BINGO_ROOMS.get(id).fetch("https://room/owner-reset-player-password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,temporaryPassword})});
         const data=await response.json().catch(()=>({error:"Could not reset the player password."}));
         return ownerJson(data,response.status);
+      }
+      if(url.pathname==="/owner/subowners"&&request.method==="GET"){
+        const registryId=env.OWNER_REGISTRY.idFromName("global");
+        const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/subowner-list");
+        return ownerJson(await response.json(),response.status);
+      }
+      if(url.pathname==="/owner/subowners"&&request.method==="POST"){
+        let body={};try{body=await request.json()}catch{}
+        const phone=normalizePhone(body.phone),password=String(body.password||"");
+        if(!phone||password.length<8||password.length>128)return ownerJson({error:"Enter a valid phone number and password (8 to 128 characters)."},400);
+        const permissions={manageAdmins:body.permissions?.manageAdmins===true};
+        if(!permissions.manageAdmins)return ownerJson({error:"Grant Admin-account management permission before creating the Sub-Owner."},400);
+        const salt=randomHex(16),passwordHash=await hashPassword(password,salt);
+        const registryId=env.OWNER_REGISTRY.idFromName("global");
+        const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/subowner-create",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,salt,passwordHash,iterations:PASSWORD_ITERATIONS,permissions})});
+        return ownerJson(await response.json(),response.status);
+      }
+      if(url.pathname==="/owner/subowners/update"&&request.method==="POST"){
+        let body={};try{body=await request.json()}catch{}
+        const phone=normalizePhone(body.phone),action=String(body.action||"");
+        if(!phone||!["enable","disable","permissions","reset-password"].includes(action))return ownerJson({error:"Invalid Sub-Owner update request."},400);
+        const payload={phone,action};
+        if(action==="permissions"){
+          payload.permissions={manageAdmins:body.permissions?.manageAdmins===true};
+          if(!payload.permissions.manageAdmins)return ownerJson({error:"A Sub-Owner must retain at least one permission. Disable the account to revoke all access."},400);
+        }
+        if(action==="reset-password"){
+          const password=String(body.password||"");
+          if(password.length<8||password.length>128)return ownerJson({error:"New password must be 8 to 128 characters."},400);
+          const salt=randomHex(16);Object.assign(payload,{salt,passwordHash:await hashPassword(password,salt),iterations:PASSWORD_ITERATIONS});
+        }
+        const registryId=env.OWNER_REGISTRY.idFromName("global");
+        const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/subowner-update",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+        return ownerJson(await response.json(),response.status);
       }
       if (url.pathname === "/owner/admins" && request.method === "GET") {
         const registryId=env.OWNER_REGISTRY.idFromName("global");
@@ -1859,7 +1946,7 @@ export class BingoRoom {
 }
 
 export class OwnerRegistry {
-  constructor(ctx,env) { this.ctx=ctx; this.env=env; this.ready=this.ctx.blockConcurrencyWhile(async()=>{this.games=await this.ctx.storage.get("games")||{};this.admins=await this.ctx.storage.get("admins")||{};this.adminFailures=await this.ctx.storage.get("adminFailures")||{};this.receivingAccounts=await this.ctx.storage.get("receivingAccounts")||{};this.verifyRequests=await this.ctx.storage.get("verifyRequests")||{};}); }
+  constructor(ctx,env) { this.ctx=ctx; this.env=env; this.ready=this.ctx.blockConcurrencyWhile(async()=>{this.games=await this.ctx.storage.get("games")||{};this.admins=await this.ctx.storage.get("admins")||{};this.adminFailures=await this.ctx.storage.get("adminFailures")||{};this.subowners=await this.ctx.storage.get("subowners")||{};this.receivingAccounts=await this.ctx.storage.get("receivingAccounts")||{};this.verifyRequests=await this.ctx.storage.get("verifyRequests")||{};}); }
   async fetch(request) {
     await this.ready;
     const url=new URL(request.url);
@@ -1917,6 +2004,43 @@ export class OwnerRegistry {
       if(this.receivingAccounts[account.id])account.updatedAt=Number(body.updatedAt)||Date.now();
       await this.ctx.storage.put("receivingAccounts",this.receivingAccounts);
       return new Response(JSON.stringify({ok:true,message:"Receiving account updated."}),{headers:{"Content-Type":"application/json"}});
+    }
+    if(url.pathname==="/subowner-list" && request.method==="GET"){
+      const subowners=Object.values(this.subowners||{}).map(a=>({phone:a.phone,active:!!a.active,permissions:a.permissions||{},createdAt:a.createdAt,updatedAt:a.updatedAt,lastLoginAt:a.lastLoginAt||0}));
+      return new Response(JSON.stringify({subowners}),{headers:{"Content-Type":"application/json"}});
+    }
+    if(url.pathname==="/subowner-get" && request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const account=this.subowners[String(body.phone||"")];
+      if(!account)return new Response(JSON.stringify({error:"Sub-Owner account not found."}),{status:404,headers:{"Content-Type":"application/json"}});
+      return new Response(JSON.stringify(account),{headers:{"Content-Type":"application/json"}});
+    }
+    if(url.pathname==="/subowner-create" && request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const phone=String(body.phone||"");
+      if(!phone||!body.salt||!body.passwordHash)return new Response(JSON.stringify({error:"Invalid Sub-Owner account."}),{status:400,headers:{"Content-Type":"application/json"}});
+      if(this.subowners[phone])return new Response(JSON.stringify({error:"A Sub-Owner account with this phone number already exists."}),{status:409,headers:{"Content-Type":"application/json"}});
+      this.subowners[phone]={phone,salt:body.salt,passwordHash:body.passwordHash,iterations:body.iterations||PASSWORD_ITERATIONS,active:true,authVersion:0,permissions:body.permissions||{},createdAt:Date.now(),createdBy:"main-owner"};
+      await this.ctx.storage.put("subowners",this.subowners);
+      return new Response(JSON.stringify({ok:true,message:"Sub-Owner account created."}),{headers:{"Content-Type":"application/json"}});
+    }
+    if(url.pathname==="/subowner-update" && request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const account=this.subowners[String(body.phone||"")];
+      if(!account)return new Response(JSON.stringify({error:"Sub-Owner account not found."}),{status:404,headers:{"Content-Type":"application/json"}});
+      if(body.action==="enable")account.active=true;
+      else if(body.action==="disable"){account.active=false;account.authVersion=(Number(account.authVersion)||0)+1;}
+      else if(body.action==="permissions"&&body.permissions&&typeof body.permissions==="object")account.permissions=body.permissions;
+      else if(body.action==="reset-password"&&body.salt&&body.passwordHash){account.salt=body.salt;account.passwordHash=body.passwordHash;account.iterations=body.iterations||PASSWORD_ITERATIONS;account.authVersion=(Number(account.authVersion)||0)+1;}
+      else return new Response(JSON.stringify({error:"Invalid Sub-Owner action."}),{status:400,headers:{"Content-Type":"application/json"}});
+      account.updatedAt=Date.now();await this.ctx.storage.put("subowners",this.subowners);
+      return new Response(JSON.stringify({ok:true,message:"Sub-Owner account updated."}),{headers:{"Content-Type":"application/json"}});
+    }
+    if(url.pathname==="/subowner-touch" && request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const account=this.subowners[String(body.phone||"")];
+      if(account){account.lastLoginAt=Date.now();await this.ctx.storage.put("subowners",this.subowners);}
+      return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json"}});
     }
     if(url.pathname==="/admin-list" && request.method==="GET"){
       const admins=Object.values(this.admins).map(a=>({phone:a.phone,gameId:a.gameId,active:!!a.active,createdAt:a.createdAt,updatedAt:a.updatedAt,lastLoginAt:a.lastLoginAt||0}));
