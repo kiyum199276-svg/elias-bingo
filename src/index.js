@@ -914,9 +914,9 @@ export class BingoRoom {
     if (this.roomState.gameId !== gameId) return new Response("Game ID mismatch", { status: 404 });
     const pair = new WebSocketPair();
     const client = pair[0], server = pair[1];
+    // Complete the WebSocket upgrade immediately. Load account data later in GET_STATE,
+    // after the browser has completed the handshake and authenticated.
     this.ctx.acceptWebSocket(server);
-    await this.refreshReceivingAccounts();
-    server.send(JSON.stringify({ type: "ROOM_STATE", data: this.roomState }));
     return new Response(null, { status: 101, webSocket: client });
   }
 
