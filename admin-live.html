@@ -642,7 +642,32 @@ function showClaimInAdminPage(m){
  latestRoomState.claims[m.claimId]=m;
  renderWinnerClaims(latestRoomState);
 }
-document.getElementById("adminFrame").addEventListener("load",()=>{adminFrameReady=true;installPage2Panel();if(latestRoomState)renderWinnerClaims(latestRoomState);sync();});
+function applyAdminFrameTheme(){
+ try{
+  const d=getAdminDoc();if(!d||d.getElementById("eliasBlackPurpleRedTheme"))return;
+  const style=d.createElement("style");style.id="eliasBlackPurpleRedTheme";
+  style.textContent=`
+   :root{--bg:#120D19;--panel:#281638;--gold:#D9A7FF;--green:#D92E45;--red:#D92E45;--muted:#D8C4E8;--line:#593C8C}
+   html,body{background:#120D19!important;color:#EAD9F7!important}
+   body{background:linear-gradient(145deg,#120D19,#1B1025 65%,#351C45)!important;color:#EAD9F7!important}
+   header,.topbar,.toolbar{background:#281638!important;color:#D9A7FF!important;border-color:#593C8C!important}
+   .brand,h1,h2,h3,.section-title{color:#D9A7FF!important}
+   .panel,.card,.stat,.dashboard-card,.settings-card,.room-card,.modal-content{background:#281638!important;color:#EAD9F7!important;border-color:#593C8C!important}
+   p,small,label,.muted,.help,.hint,.description,.status-note{color:#D8C4E8!important}
+   input,select,textarea{background:#1B1025!important;color:#F1DFFF!important;border:1px solid #754B91!important}
+   input::placeholder,textarea::placeholder{color:#BDA6CC!important}
+   button,.primary,.btn-primary{background:#D92E45!important;color:#FFF0F2!important;border-color:#A91F36!important}
+   .secondary,.btn-secondary{background:#593C8C!important;color:#F1DFFF!important}
+   .danger,.btn-danger{background:#D92E45!important;color:#FFF0F2!important}
+   nav,.actions.no-print{background:#09060D!important;border-color:#593C8C!important}
+   table,th,td{border-color:#593C8C!important;color:#EAD9F7!important}
+   th{background:#351C45!important;color:#D9A7FF!important}
+   tr:nth-child(even){background:#1B1025!important}
+  `;
+  d.head.appendChild(style);
+ }catch(error){console.warn("Could not apply Admin color theme",error);}
+}
+document.getElementById("adminFrame").addEventListener("load",()=>{adminFrameReady=true;applyAdminFrameTheme();installPage2Panel();if(latestRoomState)renderWinnerClaims(latestRoomState);sync();});
 function sync(){
  if(!socket||socket.readyState!==WebSocket.OPEN)return;
  try{
