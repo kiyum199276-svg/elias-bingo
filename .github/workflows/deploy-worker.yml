@@ -2,6 +2,12 @@ name: Deploy ELIAS BINGO Worker
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "wrangler.jsonc"
 
 permissions:
   contents: read
