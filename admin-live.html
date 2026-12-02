@@ -168,7 +168,13 @@ function connect(){
     localStorage.setItem(roundKey,incomingRound);
     renderPlayers(m.data);renderDepositSettings(m.data);renderCardRequests(m.data);renderCardGrid(m.data);renderWithdrawals(m.data);renderWinnerClaims(m.data);processAutoStartRoom(m.data);
    }
-  if(m.type==="MANUAL_GAME_STARTED"){status.textContent="Manual game started. Admin controls number calling.";}
+  if(m.type==="MANUAL_GAME_STARTED"){
+    status.textContent="Manual game started. Admin controls number calling.";
+    const frameWindow=getAdminDoc()?.defaultView;
+    if(frameWindow&&typeof frameWindow.startGame==="function"){
+      try{frameWindow.startGame();sync();}catch(error){status.textContent="Manual game started on the server, but the Admin game panel did not initialize. Reload the Admin page.";console.error("Manual game panel start failed",error);}
+    }
+  }
   if(m.type==="CARD_PRICE_SAVED"){if(latestRoomState)latestRoomState.cardPrice=Number(m.price)||0;const priceInput=document.getElementById("manualCardPrice");if(priceInput)priceInput.value=String(m.price);status.textContent="Manual game card price saved: "+Number(m.price).toFixed(2)+" ETB.";}
   if(m.type==="BINGO_CLAIM_REVIEWED"){status.textContent="Bingo claim marked "+String(m.verdict||"reviewed")+".";reviewedClaimIds.delete(String(m.claimId||""));}
   if(m.type==="DEPOSIT_CONFIG_SAVED"){status.textContent="Deposit settings saved.";}
