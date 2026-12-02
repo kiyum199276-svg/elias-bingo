@@ -20,21 +20,23 @@ android {
             dimension 'role'
             applicationIdSuffix '.owner'
             resValue 'string', 'app_name', 'ELIAS BINGO OWNER'
-            buildConfigField 'String', 'START_URL', '"https://elias-bingo.pages.dev/owner.html"'
+            buildConfigField 'String', 'START_PAGE', '"owner.html"'
         }
         admin {
             dimension 'role'
             applicationIdSuffix '.admin'
             resValue 'string', 'app_name', 'ELIAS BINGO ADMIN'
-            buildConfigField 'String', 'START_URL', '"https://elias-bingo.pages.dev/admin-live.html"'
+            buildConfigField 'String', 'START_PAGE', '"admin-live.html"'
         }
         player {
             dimension 'role'
             applicationIdSuffix '.player'
             resValue 'string', 'app_name', 'ELIAS BINGO PLAYER'
-            buildConfigField 'String', 'START_URL', '"https://elias-bingo.pages.dev/ELIAS_BINGO_300_CARDS_MOBILE.html"'
+            buildConfigField 'String', 'START_PAGE', '"register.html"'
         }
     }
+
+    sourceSets { main { assets.srcDirs = ["$rootDir/../www"] } }
 
     buildFeatures { buildConfig true }
     compileOptions {
