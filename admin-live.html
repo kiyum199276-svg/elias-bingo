@@ -30,7 +30,7 @@ iframe{display:none;width:100%;height:calc(100vh - 62px);border:0;background:#ff
 <link rel="icon" href="/icons/elias-bingo.svg" type="image/svg+xml">
 </head><body>
 <section id="loginScreen"><div class="loginCard"><div class="loginBrand">🎱 ELIAS BINGO</div><div class="loginSubtitle">LIVE ROOM • ADMIN ACCESS</div><h2>Admin Login</h2><input id="adminPhone" inputmode="tel" placeholder="Admin phone number" autocomplete="username"><input id="adminPassword" type="password" placeholder="Admin password" autocomplete="current-password"><button id="adminLogin" type="button">LOGIN TO BINGO</button><span id="status">Sign in with your registered Admin phone number and password.</span></div></section>
-<div id="bar" hidden><strong>ELIAS BINGO LIVE ROOM</strong><input id="gameId" readonly aria-label="Game ID"><button id="newRoom">Create permanent Game ID</button><button id="copy">Copy ID</button><a href="admin-deposit-requests.html" target="_blank" rel="noopener" style="display:inline-block;padding:10px;border-radius:8px;background:#f4c542;color:#17243a;font-size:15px;font-weight:bold;text-decoration:none">Deposit History</a><button id="resetRound" type="button">Reset Game &amp; Release Cards</button></div>
+<div id="bar" hidden><strong>ELIAS BINGO LIVE ROOM</strong><input id="gameId" readonly aria-label="Game ID"><button id="newRoom">Create permanent Game ID</button><button id="copy">Copy ID</button><select id="adminGameOption" aria-label="Admin game option" style="font-size:14px;padding:9px;border-radius:8px;border:0"><option value="manual">Manual Game</option></select><input id="manualCardPrice" type="number" min="1" step="1" placeholder="ETB / card" aria-label="Manual game card price" style="width:95px;padding:9px"><button id="saveManualCardPrice" type="button">Save Price</button><button id="startManualGame" type="button">Start Manual Game</button><a href="admin-deposit-requests.html" target="_blank" rel="noopener" style="display:inline-block;padding:10px;border-radius:8px;background:#f4c542;color:#17243a;font-size:15px;font-weight:bold;text-decoration:none">Deposit History</a><button id="resetRound" type="button">Reset Game &amp; Release Cards</button></div>
 <section id="passwordResetQueue" hidden aria-live="polite"></section>
 <iframe id="adminFrame" src="ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html" title="ELIAS BINGO Admin"></iframe>
 <script>
@@ -129,9 +129,10 @@ function connect(){
  const ws=new WebSocket(SERVER+encodeURIComponent(input.value));socket=ws;
  ws.addEventListener("open",()=>{if(socket!==ws)return;reconnectAttempts=0;ws.send(JSON.stringify({type:"ADMIN_AUTH",token}));heartbeat=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)try{ws.send(JSON.stringify({type:"PING"}));}catch{}},15000);status.textContent="Connected. Share Game ID: "+input.value;});
  ws.addEventListener("message",e=>{if(socket!==ws)return;let m;try{m=JSON.parse(e.data)}catch{return}
-  if(m.type==="ADMIN_AUTH_OK"){document.getElementById("loginScreen").hidden=true;document.getElementById("bar").hidden=false;document.getElementById("bar").appendChild(status);status.textContent="Admin connected • Game ID: "+input.value;document.getElementById("adminFrame").style.display="block";ws.send(JSON.stringify({type:"GET_STATE"}));if(depositRefreshTimer)clearInterval(depositRefreshTimer);depositRefreshTimer=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},5000);sync();}
+  if(m.type==="ADMIN_AUTH_OK"){document.getElementById("loginScreen").hidden=true;document.getElementById("bar").hidden=false;document.getElementById("bar").appendChild(status);status.textContent="Admin connected • Game ID: "+input.value;document.getElementById("adminFrame").style.display="block";ws.send(JSON.stringify({type:"GET_STATE"}));ws.send(JSON.stringify({type:"ADMIN_SELECT_GAME_OPTION",gameOptionId:"manual"}));if(depositRefreshTimer)clearInterval(depositRefreshTimer);depositRefreshTimer=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},5000);sync();}
   if(m.type==="ROOM_STATE"&&m.data){
     latestRoomState=m.data;
+    const manualPriceInput=document.getElementById("manualCardPrice");if(manualPriceInput&&Number(m.data.cardPrice)>0&&document.activeElement!==manualPriceInput)manualPriceInput.value=String(m.data.cardPrice);
      renderPasswordResetRequests(m.data);
     const roundKey="eliasBingoAdminRound:"+input.value,previousRound=localStorage.getItem(roundKey),incomingRound=String(Number(m.data.gameRound)||0);
     if(previousRound!==null&&previousRound!==incomingRound){
@@ -141,7 +142,8 @@ function connect(){
     localStorage.setItem(roundKey,incomingRound);
     renderPlayers(m.data);renderDepositSettings(m.data);renderCardRequests(m.data);renderCardGrid(m.data);renderWithdrawals(m.data);renderWinnerClaims(m.data);processAutoStartRoom(m.data);
    }
-  if(m.type==="CARD_PRICE_SAVED"){status.textContent="Card price saved: "+Number(m.price).toFixed(2)+" ETB per card.";}
+  if(m.type==="MANUAL_GAME_STARTED"){status.textContent="Manual game started. Admin controls number calling.";}
+  if(m.type==="CARD_PRICE_SAVED"){if(latestRoomState)latestRoomState.cardPrice=Number(m.price)||0;const priceInput=document.getElementById("manualCardPrice");if(priceInput)priceInput.value=String(m.price);status.textContent="Manual game card price saved: "+Number(m.price).toFixed(2)+" ETB.";}
   if(m.type==="BINGO_CLAIM_REVIEWED"){status.textContent="Bingo claim marked "+String(m.verdict||"reviewed")+".";reviewedClaimIds.delete(String(m.claimId||""));}
   if(m.type==="DEPOSIT_CONFIG_SAVED"){status.textContent="Deposit settings saved.";}
   if(m.type==="ADMIN_CARD_ASSIGNED"){const d=getAdminDoc();if(d&&d.getElementById("assignCardStatus"))d.getElementById("assignCardStatus").textContent="Card "+m.cardNumber+" assigned successfully.";status.textContent="Card assigned.";}
@@ -182,7 +184,7 @@ function launchAutoGame(){
  finally{autoStartLaunching=false;}
 }
 function processAutoStartRoom(room){
- if(!room)return;const d=getAdminDoc(),toggle=d&&d.getElementById("autoGameStartEnabled"),enabled=room.autoStartEnabled===true;
+ if(!room)return;if(room.gameOptionId==="manual"||room.controlMode==="admin"){stopAutoStartCountdown();setAutoStartStatus("Manual game • Admin controls the start and number calling.");return;}const d=getAdminDoc(),toggle=d&&d.getElementById("autoGameStartEnabled"),enabled=room.autoStartEnabled===true;
  if(toggle){toggle.checked=true;toggle.disabled=true;}
  const round=String(Number(room.gameRound)||0);
  if(round!==autoStartRoundKey){stopAutoStartCountdown();autoStartRoundKey=round;autoStartStartAtSeen=0;autoStartTriggered=false;}
@@ -636,14 +638,26 @@ function sync(){
   if(!raw)return;
   const state=JSON.parse(raw),nums=Array.isArray(state.called)?state.called:[];
   const patternName=PATTERN_NAMES[state.pattern]||state.pattern||"Not selected";
-  const payload=JSON.stringify({calledNumbers:nums,pattern:state.pattern||"",patternName,patternMode:state.patternMode||"auto"});
+  const payload=JSON.stringify({calledNumbers:nums,pattern:state.pattern||"",patternName,patternMode:state.patternMode||"auto",gameStarted:!!state.gameStarted});
   if(payload===lastSent)return;
   lastSent=payload;
-  socket.send(JSON.stringify({type:"ADMIN_SYNC_STATE",calledNumbers:nums,pattern:state.pattern||"",patternName,patternMode:state.patternMode||"auto"}));
+  socket.send(JSON.stringify({type:"ADMIN_SYNC_STATE",calledNumbers:nums,pattern:state.pattern||"",patternName,patternMode:state.patternMode||"auto",gameStarted:!!state.gameStarted}));
   if(adminFrameReady){installPage2Panel();}
   status.textContent="Live • "+input.value+" • "+nums.length+" numbers called";
  }catch(e){status.textContent="Could not read Admin game state."}
 }
+document.getElementById("startManualGame").addEventListener("click",()=>{
+ if(!socket||socket.readyState!==WebSocket.OPEN){status.textContent="Connect Admin first.";return;}
+ socket.send(JSON.stringify({type:"ADMIN_MANUAL_START"}));
+ status.textContent="Starting the manual game…";
+});
+document.getElementById("saveManualCardPrice").addEventListener("click",()=>{
+ if(!socket||socket.readyState!==WebSocket.OPEN){status.textContent="Connect Admin first.";return;}
+ const price=Number(document.getElementById("manualCardPrice").value);
+ if(!Number.isFinite(price)||price<=0){status.textContent="Enter a valid manual game price.";return;}
+ socket.send(JSON.stringify({type:"ADMIN_SET_CARD_PRICE",price}));
+ status.textContent="Saving manual game price…";
+});
 document.getElementById("resetRound").addEventListener("click",()=>{
  if(!socket||socket.readyState!==WebSocket.OPEN){status.textContent="Connect Admin first.";return;}
  if(!confirm("Reset this game round? All cards will become available to every player. Wallets and transaction history will stay safe."))return;
