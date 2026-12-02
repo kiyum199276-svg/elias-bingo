@@ -447,11 +447,13 @@ function renderSelectionPreview(){
 }
 const PLAYER_ID_KEY="eliasBingoPlayerIdV1";
 const PLAYER_TOKEN_KEY="eliasBingoPlayerTokenV1";
-let playerId=localStorage.getItem(PLAYER_ID_KEY);
-if(!playerId){playerId=(crypto.randomUUID?crypto.randomUUID():"p"+Date.now()+Math.random().toString(16).slice(2));localStorage.setItem(PLAYER_ID_KEY,playerId)}
-let playerToken=localStorage.getItem(PLAYER_TOKEN_KEY);
-if(!playerToken){const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);playerToken=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");localStorage.setItem(PLAYER_TOKEN_KEY,playerToken)}
-try{gameInput.value=localStorage.getItem("eliasBingoGameIdV1")||"";nameInput.value=localStorage.getItem("eliasBingoPlayerNameV1")||"";document.getElementById("resumePlayerBtn").hidden=!(localStorage.getItem("eliasBingoPlayerPhoneV1")&&localStorage.getItem(PLAYER_TOKEN_KEY)&&localStorage.getItem(PLAYER_ID_KEY));}catch(e){}
+// Keep authentication only in this tab's session: it survives refresh, but is not a permanent login.
+try{localStorage.removeItem("eliasBingoPlayerPhoneV1");localStorage.removeItem(PLAYER_ID_KEY);localStorage.removeItem(PLAYER_TOKEN_KEY);}catch(e){}
+let playerId=sessionStorage.getItem(PLAYER_ID_KEY);
+if(!playerId){playerId=(crypto.randomUUID?crypto.randomUUID():"p"+Date.now()+Math.random().toString(16).slice(2));sessionStorage.setItem(PLAYER_ID_KEY,playerId)}
+let playerToken=sessionStorage.getItem(PLAYER_TOKEN_KEY);
+if(!playerToken){const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);playerToken=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");sessionStorage.setItem(PLAYER_TOKEN_KEY,playerToken)}
+try{gameInput.value=localStorage.getItem("eliasBingoGameIdV1")||"";nameInput.value=localStorage.getItem("eliasBingoPlayerNameV1")||"";document.getElementById("resumePlayerBtn").hidden=!(sessionStorage.getItem("eliasBingoPlayerPhoneV1")&&sessionStorage.getItem(PLAYER_TOKEN_KEY)&&sessionStorage.getItem(PLAYER_ID_KEY));}catch(e){}
 function amountPlaceholderText(){return "50–5,000 ETB to the selected account."}
 document.getElementById("copyDepositAccount").addEventListener("click",async()=>{const select=document.getElementById("depositReceivingAccount"),account=(latestRoomState&&latestRoomState.availableReceivingAccounts||[]).find(a=>a.id===select.value),number=String(account&&account.accountNumber||"").trim(),status=document.getElementById("depositStatus");if(!number){status.textContent="No receiving account number is available to copy.";return;}try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(number);}else{const field=document.createElement("textarea");field.value=number;field.style.position="fixed";field.style.opacity="0";document.body.appendChild(field);field.select();const copied=document.execCommand("copy");field.remove();if(!copied)throw new Error("Copy unavailable");}status.textContent="Account number copied: "+number;}catch(e){status.textContent="Could not copy automatically. Please select and copy the account number: "+number;}});
 function updateDepositProviderFields(){const select=document.getElementById("depositReceivingAccount"),phone=document.getElementById("depositSenderPhone"),ref=document.getElementById("depositReference");const account=(latestRoomState&&latestRoomState.availableReceivingAccounts||[]).find(a=>a.id===select.value);const provider=account&&account.provider;phone.hidden=provider!=="CBE Birr";phone.required=provider==="CBE Birr";ref.placeholder=provider==="Coopay E-Birr"?"Coopay receipt URL or case-sensitive receipt token (SMS Ref alone cannot be verified)":provider==="Kaafi E-Birr"?"Kaafi E-Birr reference or receipt URL":"Payment transaction ID / reference";}
@@ -541,14 +543,21 @@ function renderGameLobby(room=latestRoomState){
 }
 
 let currentPlayerWindow="window1";
+let playerScreenStack=[{screen:"window1",walletTab:"deposit"}];
+let playerBackExitAllowed=false;
+try{history.replaceState({eliasBingoBase:true},"",location.href);history.pushState({eliasBingoScreen:"window1"},"",location.href);}catch(e){}
 function setActiveNav(tab){
  ["games","wallet","profile"].forEach(name=>{
   const button=document.getElementById("nav"+name[0].toUpperCase()+name.slice(1));
   if(button)button.classList.toggle("active",name===tab);
  });
 }
-function showPlayerWindow(which){
+function showPlayerWindow(which,options={}){
  const target=which==="wallet"?"window2":which;
+ if(!options.fromHistory&&which!==currentPlayerWindow){
+  playerScreenStack.push({screen:which,walletTab:activeWalletTab||"deposit"});
+  try{history.pushState({eliasBingoScreen:which},"",location.href);}catch(e){}
+ }
  ["window1","windowLobby","window2","window3","profileWindow"].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=id!==target;});
  currentPlayerWindow=which;
  const nav=document.getElementById("bottomNav");if(nav)nav.hidden=which==="window1";
@@ -565,6 +574,23 @@ function showPlayerWindow(which){
  if(which==="profileWindow"){setActiveNav("profile");renderProfile();}
  if(which==="window1"&&nav)nav.hidden=true;
 }
+window.addEventListener("popstate",()=>{
+ if(playerBackExitAllowed)return;
+ if(playerScreenStack.length>1){
+  playerScreenStack.pop();
+  const previous=playerScreenStack[playerScreenStack.length-1];
+  if(previous&&previous.screen==="wallet")activeWalletTab=previous.walletTab||"deposit";
+  showPlayerWindow(previous?previous.screen:"window1",{fromHistory:true});
+  if(previous&&previous.screen==="wallet")showWalletTab(activeWalletTab);
+  return;
+ }
+ // At the app's first screen, ask before allowing the phone Back button to leave the site.
+ try{history.pushState({eliasBingoScreen:"window1"},"",location.href);}catch(e){}
+ if(window.confirm("Do you want to exit ELIAS BINGO?")){
+  playerBackExitAllowed=true;
+  try{history.back();}catch(e){}
+ }
+});
 function showWalletTab(tab){
  activeWalletTab=tab;
  showPlayerWindow("wallet");
@@ -664,9 +690,9 @@ function connectToGame(options={}){
       updateSelectionPattern(room,selectedGameOptionId);if(typeof renderPlayerState==="function")renderPlayerState(room);
     }
     if(message.type==="PLAYER_AUTH_OK"){
-      playerReconnectAttempts=0;playerId=message.playerId;localStorage.setItem(PLAYER_ID_KEY,playerId);
-      if(message.playerToken){playerToken=String(message.playerToken);localStorage.setItem(PLAYER_TOKEN_KEY,playerToken);}
-      playerSessionPhone=message.phone||phone;localStorage.setItem("eliasBingoPlayerPhoneV1",playerSessionPhone);document.getElementById("resumePlayerBtn").hidden=true;
+      playerReconnectAttempts=0;playerId=message.playerId;sessionStorage.setItem(PLAYER_ID_KEY,playerId);
+      if(message.playerToken){playerToken=String(message.playerToken);sessionStorage.setItem(PLAYER_TOKEN_KEY,playerToken);}
+      playerSessionPhone=message.phone||phone;sessionStorage.setItem("eliasBingoPlayerPhoneV1",playerSessionPhone);document.getElementById("resumePlayerBtn").hidden=true;
       phoneInput.value=playerSessionPhone;
       document.getElementById("passwordChangePanel").hidden=!message.mustChangePassword;
       passwordInput.value="";
@@ -728,7 +754,7 @@ function connectToGame(options={}){
     if(message.type==="ERROR"){
       const errorText=message.message||"Error",isLoginError=/Phone number or password is incorrect|Enter your phone number and password|Enter Game ID, phone number and password|Password must be at least 8 characters|Saved player session/i.test(errorText);
       connectionStatus.textContent="Server: "+errorText;
-      if(resume&&/saved player session|log in again|no longer valid/i.test(errorText)){playerSessionPhone="";localStorage.removeItem("eliasBingoPlayerPhoneV1");localStorage.removeItem(PLAYER_ID_KEY);localStorage.removeItem(PLAYER_TOKEN_KEY);document.getElementById("resumePlayerBtn").hidden=true;showPlayerWindow("window1");}
+      if(resume&&/saved player session|log in again|no longer valid/i.test(errorText)){playerSessionPhone="";sessionStorage.removeItem("eliasBingoPlayerPhoneV1");sessionStorage.removeItem(PLAYER_ID_KEY);sessionStorage.removeItem(PLAYER_TOKEN_KEY);document.getElementById("resumePlayerBtn").hidden=true;showPlayerWindow("window1");}
       if(!isLoginError){
         const depositStatus=document.getElementById("depositStatus");
         if(depositStatus&&depositStatus.textContent.startsWith("Sending payment reference"))depositStatus.textContent="Deposit not accepted: "+errorText;
@@ -760,11 +786,11 @@ document.getElementById("walletTabWithdraw").addEventListener("click",()=>showWa
 document.getElementById("walletTabHistory").addEventListener("click",()=>showWalletTab("history"));
 document.getElementById("profileOpenWalletHistory").addEventListener("click",()=>showWalletTab("history"));
 document.getElementById("profileChangePasswordBtn").addEventListener("click",()=>{if(!roomSocket||roomSocket.readyState!==WebSocket.OPEN){document.getElementById("profilePasswordStatus").textContent="Log in first.";return;}const next=document.getElementById("profileNewPassword").value;if(next.length<8||next.length>128){document.getElementById("profilePasswordStatus").textContent="Use a password from 8 to 128 characters.";return;}roomSocket.send(JSON.stringify({type:"PLAYER_CHANGE_PASSWORD",newPassword:next}));document.getElementById("profilePasswordStatus").textContent="Updating password…";});
-document.getElementById("playerLogout").addEventListener("click",()=>{if(roomSocket){try{roomSocket.close()}catch{}roomSocket=null;}if(playerReconnectTimer){clearTimeout(playerReconnectTimer);playerReconnectTimer=null;}playerSessionPhone="";playerId="";playerToken="";localStorage.removeItem("eliasBingoPlayerPhoneV1");localStorage.removeItem(PLAYER_TOKEN_KEY);localStorage.removeItem(PLAYER_ID_KEY);sessionStorage.removeItem(PLAYER_TOKEN_KEY);sessionStorage.removeItem(PLAYER_ID_KEY);document.getElementById("passwordChangePanel").hidden=true;passwordInput.value="";phoneInput.value="";showPlayerWindow("window1");connectionStatus.textContent="You have been logged out.";});
-document.getElementById("resumePlayerBtn").addEventListener("click",()=>{const savedPhone=localStorage.getItem("eliasBingoPlayerPhoneV1")||"";if(!savedPhone||!playerId||!playerToken){connectionStatus.textContent="Please log in with your phone number and password.";return;}playerSessionPhone=savedPhone;phoneInput.value=savedPhone;connectToGame({resume:true});});
+document.getElementById("playerLogout").addEventListener("click",()=>{if(roomSocket){try{roomSocket.close()}catch{}roomSocket=null;}if(playerReconnectTimer){clearTimeout(playerReconnectTimer);playerReconnectTimer=null;}playerSessionPhone="";playerId="";playerToken="";sessionStorage.removeItem("eliasBingoPlayerPhoneV1");sessionStorage.removeItem(PLAYER_TOKEN_KEY);sessionStorage.removeItem(PLAYER_ID_KEY);playerScreenStack=[{screen:"window1",walletTab:"deposit"}];try{history.replaceState({eliasBingoBase:true},"",location.href);history.pushState({eliasBingoScreen:"window1"},"",location.href);}catch(e){}document.getElementById("passwordChangePanel").hidden=true;passwordInput.value="";phoneInput.value="";showPlayerWindow("window1");connectionStatus.textContent="You have been logged out.";});
+document.getElementById("resumePlayerBtn").addEventListener("click",()=>{const savedPhone=sessionStorage.getItem("eliasBingoPlayerPhoneV1")||"";if(!savedPhone||!playerId||!playerToken){connectionStatus.textContent="Please log in with your phone number and password.";return;}playerSessionPhone=savedPhone;phoneInput.value=savedPhone;connectToGame({resume:true});});
 window.addEventListener("online",()=>{if(!playerSessionPhone||!playerId||!playerToken||!gameInput.value||(roomSocket&&roomSocket.readyState===WebSocket.OPEN))return;if(playerReconnectTimer){clearTimeout(playerReconnectTimer);playerReconnectTimer=null;}connectToGame({resume:true});});
-// Restore the saved player session automatically after refresh or reopening the page.
-try{const savedPhone=localStorage.getItem("eliasBingoPlayerPhoneV1")||"";const savedGame=localStorage.getItem("eliasBingoGameIdV1")||"";if(savedPhone&&savedGame&&playerId&&playerToken){playerSessionPhone=savedPhone;phoneInput.value=savedPhone;gameInput.value=savedGame;document.getElementById("resumePlayerBtn").hidden=true;connectToGame({resume:true});}}catch(e){console.warn("Could not restore saved player session",e);}
+// Restore only this tab's active login after refresh. A new tab/browser session must log in manually.
+try{const savedPhone=sessionStorage.getItem("eliasBingoPlayerPhoneV1")||"";const savedGame=localStorage.getItem("eliasBingoGameIdV1")||"";if(savedPhone&&savedGame&&playerId&&playerToken){playerSessionPhone=savedPhone;phoneInput.value=savedPhone;gameInput.value=savedGame;document.getElementById("resumePlayerBtn").hidden=true;connectToGame({resume:true});}}catch(e){console.warn("Could not restore current-tab player session",e);}
 document.getElementById("backToSelection").addEventListener("click",()=>showPlayerWindow("window2"));
 document.getElementById("changePlayerPasswordBtn").addEventListener("click",()=>{
  if(!roomSocket||roomSocket.readyState!==WebSocket.OPEN){connectionStatus.textContent="Log in first.";return;}
