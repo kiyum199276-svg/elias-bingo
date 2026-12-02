@@ -502,16 +502,35 @@ export default {
     }
     if (url.pathname === "/") return new Response("ELIAS BINGO SERVER ONLINE");
     if (url.pathname.startsWith("/room/")) {
-      if (request.headers.get("Upgrade") !== "websocket") return new Response("WebSocket connection required", { status: 426 });
+      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("WebSocket connection required", { status: 426 });
       const roomId = decodeURIComponent(url.pathname.slice("/room/".length));
-      if (!/^[A-Za-z0-9_-]{3,80}$/.test(roomId)) return new Response("Invalid Admin Game ID", { status: 400 });
-      const registryId=env.OWNER_REGISTRY.idFromName("global");
-      const registry=env.OWNER_REGISTRY.get(registryId);
-      const adminListResponse=await registry.fetch("https://registry/admin-list");
-      const adminList=await adminListResponse.json().catch(()=>({admins:[]}));
-      const activeGame=Array.isArray(adminList.admins)&&adminList.admins.some(admin=>admin&&admin.active===true&&String(admin.gameId)===roomId);
-      if(!activeGame)return new Response("Invalid or inactive Admin Game ID", { status: 403 });
-      await registry.fetch("https://registry/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({gameId:roomId})});
+      if (!/^[A-Za-z0-9_-]{3,80}$/.test(roomId)) return new Response("Invalid Game ID", { status: 400 });
+
+      // Do not make the shared Player/Admin WebSocket handshake depend on the
+      // Owner Registry being available. A registry timeout or transient DO error
+      // previously rejected BOTH clients before their room could authenticate them.
+      // When the registry responds normally, keep rejecting disabled/unknown Admin rooms.
+      let registryVerified = false;
+      try {
+        const registryId = env.OWNER_REGISTRY.idFromName("global");
+        const registry = env.OWNER_REGISTRY.get(registryId);
+        const adminListResponse = await registry.fetch("https://registry/admin-list");
+        if (adminListResponse.ok) {
+          const adminList = await adminListResponse.json();
+          if (Array.isArray(adminList.admins)) {
+            registryVerified = true;
+            const activeGame = adminList.admins.some(admin =>
+              admin && admin.active === true && String(admin.gameId) === roomId
+            );
+            if (!activeGame) return new Response("Invalid or inactive Admin Game ID", { status: 403 });
+          }
+        }
+      } catch (error) {
+        console.error("Room registry preflight unavailable; continuing to room authentication", String(error));
+      }
+
+      // Authentication is performed inside BingoRoom for Admin and Player sessions.
+      // Never let a best-effort game-list registration hold the WebSocket upgrade.
       const id = env.BINGO_ROOMS.idFromName(roomId);
       return env.BINGO_ROOMS.get(id).fetch(request);
     }
