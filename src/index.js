@@ -223,15 +223,16 @@ export default {
         if(url.pathname==="/subowner/profile"&&request.method==="GET")return ownerJson({phone:account.phone,permissions});
         if(!permissions.manageAdmins)return ownerJson({error:"The Main Owner has not granted Admin-account management permission."},403);
         if(url.pathname==="/subowner/admins"&&request.method==="GET"){
-          const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-list");
+          const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-list?subOwnerPhone="+encodeURIComponent(account.phone));
           return ownerJson(await response.json(),response.status);
         }
         if(url.pathname==="/subowner/admins"&&request.method==="POST"){
           let body={};try{body=await request.json()}catch{}
           const phone=normalizePhone(body.phone),password=String(body.password||""),gameId=String(body.gameId||"").trim();
-          if(!phone||password.length<8||password.length>128||!/^[A-Za-z0-9_-]{3,80}$/.test(gameId))return ownerJson({error:"Enter a valid Admin phone number, password (8+ characters), and Game ID."},400);
+          const depositProvider=String(body.depositProvider||"").trim(),depositLabel=String(body.depositLabel||"").trim().slice(0,60),depositNumber=String(body.depositNumber||"").trim().slice(0,80);
+          if(!phone||password.length<8||password.length>128||!/^[A-Za-z0-9_-]{3,80}$/.test(gameId)||!["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"].includes(depositProvider)||!depositLabel||!depositNumber)return ownerJson({error:"Enter valid Admin details and a supported deposit provider, label and account number."},400);
           const salt=randomHex(16),passwordHash=await hashPassword(password,salt);
-          const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-create",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId,salt,passwordHash,iterations:PASSWORD_ITERATIONS,active:true,createdAt:Date.now(),createdBySubOwner:account.phone})});
+          const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-create",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId,salt,passwordHash,iterations:PASSWORD_ITERATIONS,active:true,createdAt:Date.now(),createdBySubOwner:account.phone,depositProvider,depositLabel,depositNumber})});
           return ownerJson(await response.json(),response.status);
         }
         if(url.pathname==="/subowner/admins/update"&&request.method==="POST"){
@@ -295,8 +296,8 @@ export default {
         let body={};try{body=await request.json()}catch{}
         const phone=normalizePhone(body.phone),password=String(body.password||"");
         if(!phone||password.length<8||password.length>128)return ownerJson({error:"Enter a valid phone number and password (8 to 128 characters)."},400);
-        const permissions={manageAdmins:body.permissions?.manageAdmins===true};
-        if(!permissions.manageAdmins)return ownerJson({error:"Grant Admin-account management permission before creating the Sub-Owner."},400);
+        const permissions={manageAdmins:body.permissions?.manageAdmins===true,managePlayers:body.permissions?.managePlayers===true,managePayments:body.permissions?.managePayments===true,viewFinance:body.permissions?.viewFinance===true};
+        if(!Object.values(permissions).some(Boolean))return ownerJson({error:"Grant at least one permission before creating the Sub-Owner."},400);
         const salt=randomHex(16),passwordHash=await hashPassword(password,salt);
         const registryId=env.OWNER_REGISTRY.idFromName("global");
         const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/subowner-create",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,salt,passwordHash,iterations:PASSWORD_ITERATIONS,permissions})});
@@ -308,8 +309,8 @@ export default {
         if(!phone||!["enable","disable","permissions","reset-password"].includes(action))return ownerJson({error:"Invalid Sub-Owner update request."},400);
         const payload={phone,action};
         if(action==="permissions"){
-          payload.permissions={manageAdmins:body.permissions?.manageAdmins===true};
-          if(!payload.permissions.manageAdmins)return ownerJson({error:"A Sub-Owner must retain at least one permission. Disable the account to revoke all access."},400);
+          payload.permissions={manageAdmins:body.permissions?.manageAdmins===true,managePlayers:body.permissions?.managePlayers===true,managePayments:body.permissions?.managePayments===true,viewFinance:body.permissions?.viewFinance===true};
+          if(!Object.values(payload.permissions).some(Boolean))return ownerJson({error:"A Sub-Owner must retain at least one permission. Disable the account to revoke all access."},400);
         }
         if(action==="reset-password"){
           const password=String(body.password||"");
@@ -335,10 +336,11 @@ export default {
       if (url.pathname === "/owner/admins" && request.method === "POST") {
         let body={}; try { body=await request.json(); } catch {}
         const phone=normalizePhone(body.phone), password=String(body.password||""), gameId=String(body.gameId||"").trim();
-        if (!phone || password.length<8 || password.length>128 || !/^[A-Za-z0-9_-]{3,80}$/.test(gameId)) return ownerJson({error:"Enter a valid phone number, password (8+ characters), and Game ID."},400);
+        const depositProvider=String(body.depositProvider||"").trim(),depositLabel=String(body.depositLabel||"").trim().slice(0,60),depositNumber=String(body.depositNumber||"").trim().slice(0,80);
+        if (!phone || password.length<8 || password.length>128 || !/^[A-Za-z0-9_-]{3,80}$/.test(gameId) || !["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"].includes(depositProvider) || !depositLabel || !depositNumber) return ownerJson({error:"Enter valid Admin details and a supported deposit provider, label and account number."},400);
         const salt=randomHex(16), passwordHash=await hashPassword(password,salt);
         const registryId=env.OWNER_REGISTRY.idFromName("global");
-        const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-create",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId,salt,passwordHash,iterations:PASSWORD_ITERATIONS,active:true,createdAt:Date.now()})});
+        const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-create",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId,salt,passwordHash,iterations:PASSWORD_ITERATIONS,active:true,createdAt:Date.now(),depositProvider,depositLabel,depositNumber})});
         return ownerJson(await response.json(),response.status);
       }
       if (url.pathname === "/owner/admins/update" && request.method === "POST") {
@@ -1823,7 +1825,7 @@ export class BingoRoom {
   async refreshReceivingAccounts() {
     try{
       const id=this.env.OWNER_REGISTRY.idFromName("global");
-      const response=await this.env.OWNER_REGISTRY.get(id).fetch("https://registry/receiving-list");
+      const response=await this.env.OWNER_REGISTRY.get(id).fetch("https://registry/receiving-list?gameId="+encodeURIComponent(this.roomState.gameId||""));
       const data=await response.json();
       this.roomState.availableReceivingAccounts=Array.isArray(data.accounts)?data.accounts.filter(a=>a&&a.active).map(a=>({id:String(a.id),provider:String(a.provider),label:String(a.label),accountNumber:String(a.accountNumber)})):[];
     }catch{this.roomState.availableReceivingAccounts=[];}
@@ -1980,7 +1982,9 @@ export class OwnerRegistry {
       return new Response("Not found",{status:404});
     }
     if(url.pathname==="/receiving-list" && request.method==="GET"){
-      const accounts=Object.values(this.receivingAccounts||{}).map(a=>({...a,accountNumber:String(a.accountNumber||"")}));
+      const gameId=String(url.searchParams.get("gameId")||"");
+      const assigned=gameId?Object.values(this.admins||{}).find(a=>a.gameId===gameId):null;
+      const accounts=assigned&&assigned.depositNumber?[{id:"admin-"+gameId,provider:String(assigned.depositProvider||"Telebirr"),label:String(assigned.depositLabel||"Admin deposit"),accountNumber:String(assigned.depositNumber),active:!!assigned.active,assignedToAdmin:true}]:Object.values(this.receivingAccounts||{}).map(a=>({...a,accountNumber:String(a.accountNumber||"")}));
       return new Response(JSON.stringify({accounts}),{headers:{"Content-Type":"application/json"}});
     }
     if(url.pathname==="/receiving-save" && request.method==="POST"){
@@ -2043,7 +2047,8 @@ export class OwnerRegistry {
       return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json"}});
     }
     if(url.pathname==="/admin-list" && request.method==="GET"){
-      const admins=Object.values(this.admins).map(a=>({phone:a.phone,gameId:a.gameId,active:!!a.active,createdAt:a.createdAt,updatedAt:a.updatedAt,lastLoginAt:a.lastLoginAt||0}));
+      const subOwnerPhone=String(url.searchParams.get("subOwnerPhone")||"");
+      const admins=Object.values(this.admins).filter(a=>!subOwnerPhone||a.createdBySubOwner===subOwnerPhone).map(a=>({phone:a.phone,gameId:a.gameId,active:!!a.active,createdAt:a.createdAt,updatedAt:a.updatedAt,lastLoginAt:a.lastLoginAt||0,createdBySubOwner:a.createdBySubOwner||"",depositProvider:a.depositProvider||"",depositLabel:a.depositLabel||"",depositNumber:a.depositNumber||""}));
       return new Response(JSON.stringify({admins}),{headers:{"Content-Type":"application/json"}});
     }
     if(url.pathname==="/record-sale" && request.method==="POST"){
@@ -2077,7 +2082,7 @@ export class OwnerRegistry {
       const phone=String(body.phone||""),gameId=String(body.gameId||"");
       if(!phone||!gameId||!body.salt||!body.passwordHash)return new Response(JSON.stringify({error:"Invalid Admin account."}),{status:400});
       if(this.admins[phone])return new Response(JSON.stringify({error:"An Admin account with this phone number already exists."}),{status:409});
-      this.admins[phone]={phone,gameId,salt:body.salt,passwordHash:body.passwordHash,iterations:body.iterations||PASSWORD_ITERATIONS,active:true,authVersion:0,createdAt:body.createdAt||Date.now()};
+      this.admins[phone]={phone,gameId,salt:body.salt,passwordHash:body.passwordHash,iterations:body.iterations||PASSWORD_ITERATIONS,active:true,authVersion:0,createdAt:body.createdAt||Date.now(),createdBySubOwner:String(body.createdBySubOwner||""),depositProvider:String(body.depositProvider||""),depositLabel:String(body.depositLabel||""),depositNumber:String(body.depositNumber||"")};
       await this.ctx.storage.put("admins",this.admins);
       return new Response(JSON.stringify({ok:true,message:"Admin account created."}),{headers:{"Content-Type":"application/json"}});
     }
