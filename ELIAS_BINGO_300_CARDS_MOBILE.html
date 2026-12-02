@@ -384,6 +384,8 @@ let winningPatternMode="auto";
 let winningPatternName="";
 let depositConfig={enabled:false};
 let cardPrice=0;
+let availableGameOptions=[];
+let selectedGameOptionId="";
 let myDeposit=null;
 let myDeposits=[];
 let myPlayerRecord=null;
@@ -512,33 +514,29 @@ function renderProfile(){
 }
 function renderGameLobby(room=latestRoomState){
  const root=document.getElementById("gameRoomList");if(!root)return;
- const prices=[5,10,20,30,50,100,200],configured=Number(room&&room.cardPrice)||0;
- const sales=Math.max(0,Number(room&&room.roundSalesTotal)||0),prizePool=sales*.8,approvedPlayers=new Set();
- Object.entries(room&&room.cards||{}).forEach(([number,owner])=>{
-  const id=owner&&(typeof owner==="string"?owner:owner.playerId),state=owner&&typeof owner==="object"?String(owner.status||"approved"):"approved";
-  if(id&&state==="approved")approvedPlayers.add(String(id));
- });
- Object.entries(room&&room.players||{}).forEach(([id,player])=>{if(player&&Array.isArray(player.approvedCards)&&player.approvedCards.length)approvedPlayers.add(String(id));});
- document.getElementById("lobbyPlayers").textContent=String(approvedPlayers.size);
- document.getElementById("lobbyTotalWin").textContent=prizePool.toFixed(2)+" ETB";
- document.getElementById("activeGameNotice").textContent=configured>0?"This Admin Game ID currently has one active price: "+configured.toFixed(2)+" ETB per card. Other price options are closed for this Game ID.":"The Admin has not opened a card price for this Game ID yet.";
+ const options=availableGameOptions.filter(option=>option.controlMode==="automatic"||(option.controlMode==="admin"&&Number(option.price)>0));
  root.replaceChildren();
- const addRoom=(price,isActive,prepend=false)=>{
-  const card=document.createElement("div");card.className="game-room"+(isActive?" active":"");
-  const info=document.createElement("div"),heading=document.createElement("div");heading.className="game-room-price";heading.textContent=price+" ETB";
-  const meta=document.createElement("div");meta.className="game-room-meta";meta.textContent=isActive?"Players: "+approvedPlayers.size+" • Total Win: "+prizePool.toFixed(2)+" ETB":"Not open in this Game ID";
+ document.getElementById("lobbyPlayers").textContent="—";
+ document.getElementById("lobbyTotalWin").textContent="—";
+ document.getElementById("activeGameNotice").textContent="Choose a game price. Each price has its own independent Bingo round.";
+ const addRoom=option=>{
+  const card=document.createElement("div");card.className="game-room"+(selectedGameOptionId===option.id?" active":"");
+  const info=document.createElement("div"),heading=document.createElement("div");heading.className="game-room-price";heading.textContent=option.controlMode==="admin"?"Manual Game • "+Number(option.price).toFixed(0)+" ETB":Number(option.price).toFixed(0)+" ETB";
+  const meta=document.createElement("div");meta.className="game-room-meta";meta.textContent=(option.controlMode==="admin"?"Admin controlled":"Automatic 24/7")+" • "+(Number(option.players)||0)+" players • Win "+(Number(option.prizePool)||0).toFixed(2)+" ETB";
   info.append(heading,meta);
-  const button=document.createElement("button");button.type="button";button.textContent=isActive?(room&&room.gameStarted?"LIVE GAME":"JOIN NOW"):"CLOSED";button.disabled=!isActive;
+  const button=document.createElement("button");button.type="button";button.textContent=selectedGameOptionId===option.id?"SELECTED":option.status==="live"?"LIVE GAME":"JOIN GAME";
   button.addEventListener("click",()=>{
-   if(!isActive)return;
-   if(room&&room.gameStarted&&approvedCards.length){showPlayerWindow("window3");return;}
-   showPlayerWindow("window2");
+   if(!roomSocket||roomSocket.readyState!==WebSocket.OPEN){document.getElementById("connectionStatus").textContent="Reconnect to select a game.";return;}
+   selectedCards=[];updateSelectedCards();
+   selectedGameOptionId=option.id;
+   roomSocket.send(JSON.stringify({type:"PLAYER_SELECT_GAME_OPTION",gameOptionId:option.id}));
+   document.getElementById("connectionStatus").textContent="Opening "+option.price+" ETB game…";
   });
-  card.append(info,button);if(prepend)root.insertBefore(card,root.firstChild);else root.appendChild(card);
+  card.append(info,button);root.appendChild(card);
  };
- prices.forEach(price=>addRoom(price,configured===price));
- if(configured>0&&!prices.includes(configured))addRoom(configured,true,true);
+ options.forEach(addRoom);
 }
+
 let currentPlayerWindow="window1";
 function setActiveNav(tab){
  ["games","wallet","profile"].forEach(name=>{
@@ -650,6 +648,18 @@ function connectToGame(options={}){
   ws.addEventListener("message",event=>{
     if(roomSocket!==ws)return;
     let message;try{message=JSON.parse(event.data)}catch(e){return}
+    if(message.type==="GAME_OPTIONS"&&Array.isArray(message.options)){
+      availableGameOptions=message.options;renderGameLobby();
+    }
+    if(message.type==="GAME_SELECTED"&&message.gameState){
+      selectedGameOptionId=String(message.gameOptionId||"");
+      latestRoomState=message.gameState;
+      showPlayerWindow("window2");
+      renderGameLobby();
+      const room=message.gameState;
+      cardPrice=Number(room.cardPrice)||0;roomCards=room.cards||{};
+      if(typeof renderPlayerState==="function")renderPlayerState(room);
+    }
     if(message.type==="PLAYER_AUTH_OK"){
       playerReconnectAttempts=0;playerId=message.playerId;sessionStorage.setItem(PLAYER_ID_KEY,playerId);
       if(message.playerToken){playerToken=String(message.playerToken);sessionStorage.setItem(PLAYER_TOKEN_KEY,playerToken);}
@@ -658,7 +668,7 @@ function connectToGame(options={}){
       document.getElementById("passwordChangePanel").hidden=!message.mustChangePassword;
       passwordInput.value="";
       connectionStatus.textContent=message.mustChangePassword?"Password reset by Admin. Create a new password to continue.":"Player account connected.";
-      if(!message.mustChangePassword){showPlayerWindow("windowLobby");try{ws.send(JSON.stringify({type:"GET_STATE"}));}catch(error){connectionStatus.textContent="Logged in, but could not request the latest game state.";}}
+      if(!message.mustChangePassword){showPlayerWindow("windowLobby");try{ws.send(JSON.stringify({type:"GET_GAME_OPTIONS"}));ws.send(JSON.stringify({type:"GET_STATE"}));}catch(error){connectionStatus.textContent="Logged in, but could not request the latest game state.";}}
       if(message.mustChangePassword){document.getElementById("passwordChangePanel").scrollIntoView({behavior:"smooth",block:"center"});}
     }
     if(message.type==="BINGO_CLAIM_RECEIVED"){connectionStatus.textContent=message.serverVerified?(message.verified?"Server verified your BINGO claim for card "+message.cardNumber+". Wait for prize confirmation.":"Server rejected the claim for card "+message.cardNumber+": "+(message.reason||"The card does not meet the winning pattern.")):"BINGO claim received for card "+message.cardNumber+". Wait for Admin confirmation.";}
@@ -675,7 +685,7 @@ function connectToGame(options={}){
        syncBingoVoice(message.data);
       calledNumbers=Array.isArray(message.data.calledNumbers)?message.data.calledNumbers:[];
       currentGameRound=Number(message.data.gameRound)||0;updatePlayerAutoStartCountdown(message.data);
-      const roundGameId=gameInput.value.trim(),roundKey="eliasBingoRoundV1:"+roundGameId,incomingRound=Number(message.data.gameRound)||0,previousRound=localStorage.getItem(roundKey);
+      const roundGameId=gameInput.value.trim(),roundKey="eliasBingoRoundV1:"+roundGameId+":"+String(selectedGameOptionId||"legacy"),incomingRound=Number(message.data.gameRound)||0,previousRound=localStorage.getItem(roundKey);
       if(previousRound!==null&&Number(previousRound)!==incomingRound){saved={};save();}
       localStorage.setItem(roundKey,String(incomingRound));
       winningPattern=typeof message.data.pattern==="string"?message.data.pattern:"";
@@ -696,7 +706,7 @@ function connectToGame(options={}){
       approvedCards=me&&Array.isArray(me.approvedCards)?me.approvedCards:[];
       pendingCards=me&&Array.isArray(me.pendingCards)?me.pendingCards:[];
       renderWalletPanel();renderTransactionHistory();renderProfile();renderGameLobby(message.data);
-      if(me&&!message.mustChangePassword&&message.data.gameStarted===true&&approvedCards.length&&currentPlayerWindow==="window2")showPlayerWindow("window3");
+      if(me&&!message.mustChangePassword&&message.data.gameStarted===true&&currentPlayerWindow==="window2")showPlayerWindow("window3");
       updateGamePrizeInfo(message.data);
       updateSelectedCards();
       showCalledNumbers();render();
