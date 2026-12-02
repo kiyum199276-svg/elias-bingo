@@ -32,7 +32,7 @@ android {
             dimension 'role'
             applicationIdSuffix '.player'
             resValue 'string', 'app_name', 'ELIAS BINGO PLAYER'
-            buildConfigField 'String', 'START_URL', '"https://elias-bingo.pages.dev/register.html"'
+            buildConfigField 'String', 'START_URL', '"https://elias-bingo.pages.dev/ELIAS_BINGO_300_CARDS_MOBILE.html"'
         }
     }
 
