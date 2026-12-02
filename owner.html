@@ -78,6 +78,9 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
  <button id="generateAdminGame" class="view" type="button">Generate Game ID</button>
  <input id="newAdminPhone" placeholder="Admin phone number" inputmode="tel" autocomplete="off">
  <input id="newAdminPassword" type="password" placeholder="Initial password (8+ characters)" autocomplete="new-password">
+ <select id="newAdminDepositProvider"><option>Telebirr</option><option>CBE</option><option>CBE Birr</option><option>Coopay E-Birr</option><option>Kaafi E-Birr</option></select>
+ <input id="newAdminDepositLabel" placeholder="Admin deposit account label">
+ <input id="newAdminDepositNumber" placeholder="Admin deposit account number" inputmode="tel" autocomplete="off">
  <button id="createAdmin" type="button">Create Admin account</button>
  <div id="adminMessage" class="muted">No Admin account changes yet.</div>
  <h3>Existing Admin accounts</h3>
@@ -143,7 +146,7 @@ async function loadAdmins(){
   for(const admin of data.admins){
    const row=document.createElement("div");row.className="game";row.style.display="block";
    const title=document.createElement("strong");title.textContent=admin.phone+" • "+admin.gameId;
-   const state=document.createElement("div");state.className="muted";state.textContent=(admin.active?"Active":"Disabled")+" • Created: "+(admin.createdAt?new Date(admin.createdAt).toLocaleString():"—")+" • Last login: "+(admin.lastLoginAt?new Date(admin.lastLoginAt).toLocaleString():"Never");
+   const state=document.createElement("div");state.className="muted";state.textContent=(admin.active?"Active":"Disabled")+" • Deposit: "+(admin.depositProvider||"")+" • "+(admin.depositLabel||"")+" • "+(admin.depositNumber||"Not assigned")+" • Created: "+(admin.createdAt?new Date(admin.createdAt).toLocaleString():"—")+" • Last login: "+(admin.lastLoginAt?new Date(admin.lastLoginAt).toLocaleString():"Never");
    const actions=document.createElement("div");actions.style.cssText="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px";
    const toggle=document.createElement("button");toggle.className="view";toggle.textContent=admin.active?"Disable Admin":"Enable Admin";
    toggle.addEventListener("click",async()=>{await updateAdmin(admin,admin.active?"disable":"enable","");});
@@ -277,13 +280,13 @@ $("generateAdminGame").addEventListener("click",()=>{
  $("newAdminGame").value=id;
 });
 $("createAdmin").addEventListener("click",async()=>{
- const gameId=$("newAdminGame").value.trim(),phone=$("newAdminPhone").value.trim(),password=$("newAdminPassword").value;
- if(!gameId||!phone||password.length<8){$("adminMessage").textContent="Enter a Game ID, phone number, and password of at least 8 characters.";return;}
+ const gameId=$("newAdminGame").value.trim(),phone=$("newAdminPhone").value.trim(),password=$("newAdminPassword").value,depositProvider=$("newAdminDepositProvider").value,depositLabel=$("newAdminDepositLabel").value.trim(),depositNumber=$("newAdminDepositNumber").value.trim();
+ if(!gameId||!phone||password.length<8||!depositLabel||!depositNumber){$("adminMessage").textContent="Enter Game ID, phone, password, deposit label and deposit account number.";return;}
  $("createAdmin").disabled=true;
  try{
-  const data=await request("/owner/admins",{method:"POST",body:JSON.stringify({gameId,phone,password})});
+  const data=await request("/owner/admins",{method:"POST",body:JSON.stringify({gameId,phone,password,depositProvider,depositLabel,depositNumber})});
   $("adminMessage").textContent=data.message||"Admin account created.";
-  $("newAdminPassword").value="";$("newAdminPhone").value="";await loadAdmins();
+  $("newAdminPassword").value="";$("newAdminPhone").value="";$("newAdminDepositLabel").value="";$("newAdminDepositNumber").value="";await loadAdmins();
  }catch(error){$("adminMessage").textContent=error.message}
  finally{$("createAdmin").disabled=false}
 });
