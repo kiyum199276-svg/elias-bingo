@@ -456,6 +456,7 @@ export class BingoRoom {
         game.calledNumbers=[];game.roundSalesTotal=0;game.cards={};game.claims={};game.winnerRoundPending=false;
         game.winnerDisplay=null;game.autoStartStartedAt=0;game.autoStartCompletedAt=0;game.nextCallAt=0;
         game.pattern="";game.patternName="";game.patternMode="auto";
+        game.pattern="";game.patternName="";game.patternMode="auto";
         for(const player of Object.values(game.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;player.cardPurchases=[];}
         changed=true;await this.broadcastGameRoom(optionId);continue;
       }
