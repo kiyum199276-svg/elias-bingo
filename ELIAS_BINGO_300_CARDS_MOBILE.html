@@ -866,7 +866,7 @@ function connectToGame(options={}){
       playerReconnectAttempts=0;
       latestRoomState=message.data;
        syncBingoVoice(message.data);
-      calledNumbers=Array.isArray(message.data.calledNumbers)?message.data.calledNumbers:[];
+      calledNumbers=Array.isArray(message.data.calledNumbers)?message.data.calledNumbers.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=75):[];
       currentGameRound=Number(message.data.gameRound)||0;updatePlayerAutoStartCountdown(message.data);
       const roundGameId=gameInput.value.trim(),roundKey="eliasBingoRoundV1:"+roundGameId+":"+String(selectedGameOptionId||"legacy"),incomingRound=Number(message.data.gameRound)||0,previousRound=localStorage.getItem(roundKey);
       if(previousRound!==null&&Number(previousRound)!==incomingRound){saved={};save();}
