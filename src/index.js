@@ -221,6 +221,36 @@ export default {
         if(!accountResponse.ok||!account||!account.active||Number(account.authVersion||0)!==Number(session.ver||0))return ownerJson({error:"Sub-Owner access has been disabled or revoked. Sign in again."},401);
         const permissions=account.permissions||{};
         if(url.pathname==="/subowner/profile"&&request.method==="GET")return ownerJson({phone:account.phone,permissions});
+        if(url.pathname==="/subowner/finance"&&request.method==="GET"){
+          if(!permissions.viewFinance)return ownerJson({error:"The Main Owner has not granted financial-report permission."},403);
+          const month=String(url.searchParams.get("month")||new Date().toISOString().slice(0,7));
+          if(!/^\\d{4}-\\d{2}$/.test(month))return ownerJson({error:"Invalid month."},400);
+          const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/finance?month="+encodeURIComponent(month)+"&subOwnerPhone="+encodeURIComponent(account.phone));
+          return ownerJson(await response.json(),response.status);
+        }
+        if(url.pathname==="/subowner/payments"&&request.method==="GET"){
+          if(!permissions.managePayments)return ownerJson({error:"The Main Owner has not granted payment-management permission."},403);
+          const gameId=String(url.searchParams.get("gameId")||"").trim();
+          if(!/^[A-Za-z0-9_-]{3,80}$/.test(gameId))return ownerJson({error:"Invalid Game ID."},400);
+          const adminResponse=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({gameId})});
+          const admin=await adminResponse.json().catch(()=>null);
+          if(!adminResponse.ok||!admin||admin.createdBySubOwner!==account.phone)return ownerJson({error:"This Admin account is not assigned to your Sub-Owner account."},403);
+          const roomId=env.BINGO_ROOMS.idFromName(gameId);
+          const response=await env.BINGO_ROOMS.get(roomId).fetch("https://room/owner-snapshot");
+          return ownerJson(await response.json().catch(()=>({error:"Could not load payment records."})),response.status);
+        }
+        if(url.pathname==="/subowner/player-password-reset"&&request.method==="POST"){
+          if(!permissions.managePlayers)return ownerJson({error:"The Main Owner has not granted player-management permission."},403);
+          let body={};try{body=await request.json()}catch{}
+          const gameId=String(body.gameId||"").trim(),phone=normalizePhone(body.phone),temporaryPassword=String(body.temporaryPassword||"");
+          if(!/^[A-Za-z0-9_-]{3,80}$/.test(gameId)||!phone||temporaryPassword.length<8||temporaryPassword.length>128)return ownerJson({error:"Enter a valid Game ID, player phone number, and temporary password (8 to 128 characters)."},400);
+          const adminResponse=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({gameId})});
+          const admin=await adminResponse.json().catch(()=>null);
+          if(!adminResponse.ok||!admin||admin.createdBySubOwner!==account.phone)return ownerJson({error:"This Admin account is not assigned to your Sub-Owner account."},403);
+          const roomId=env.BINGO_ROOMS.idFromName(gameId);
+          const response=await env.BINGO_ROOMS.get(roomId).fetch("https://room/owner-reset-player-password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,temporaryPassword})});
+          return ownerJson(await response.json().catch(()=>({error:"Could not reset the player password."})),response.status);
+        }
         if(!permissions.manageAdmins)return ownerJson({error:"The Main Owner has not granted Admin-account management permission."},403);
         if(url.pathname==="/subowner/admins"&&request.method==="GET"){
           const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-list?subOwnerPhone="+encodeURIComponent(account.phone));
@@ -239,6 +269,9 @@ export default {
           let body={};try{body=await request.json()}catch{}
           const phone=normalizePhone(body.phone),gameId=String(body.gameId||""),action=String(body.action||"");
           if(!phone||!["enable","disable","reset-password"].includes(action))return ownerJson({error:"Invalid Admin update request."},400);
+          const existingResponse=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId})});
+          const existingAdmin=await existingResponse.json().catch(()=>null);
+          if(!existingResponse.ok||!existingAdmin||existingAdmin.createdBySubOwner!==account.phone)return ownerJson({error:"You can only manage Admin accounts you created."},403);
           let passwordData={};
           if(action==="reset-password"){
             const password=String(body.password||"");
@@ -2066,7 +2099,9 @@ export class OwnerRegistry {
     if(url.pathname==="/finance" && request.method==="GET"){
       if(!this.financeEvents)this.financeEvents=await this.ctx.storage.get("financeEvents")||{};
       const month=String(url.searchParams.get("month")||new Date().toISOString().slice(0,7));
-      const rows=Object.values(this.financeEvents).filter(e=>e.month===month);
+      const subOwnerPhone=String(url.searchParams.get("subOwnerPhone")||"");
+      const ownedGames=subOwnerPhone?new Set(Object.values(this.admins||{}).filter(a=>a.createdBySubOwner===subOwnerPhone).map(a=>a.gameId)):null;
+      const rows=Object.values(this.financeEvents).filter(e=>e.month===month&&(!ownedGames||ownedGames.has(e.gameId)));
       const byAdmin={};
       for(const e of rows){
         const key=e.adminPhone+"|"+e.gameId;
