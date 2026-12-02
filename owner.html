@@ -72,8 +72,8 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
 </section>
 <section class="game" style="display:block">
  <strong>Amharic Bingo Voice — Addis AI</strong>
- <p class="muted">Check the live Amharic voice catalog and listen to provider previews. This does not generate or charge for new speech.</p>
- <button id="loadAddisVoices" class="view" type="button">Find Amharic voices</button>
+ <p class="muted">Choose Simon's Amharic voice, preview it, then generate reusable Player Bingo sounds. Generation uses your Addis AI balance.</p>
+ <button id="loadAddisVoices" class="view" type="button">Find Amharic voices</button><button id="generatePlayerBingoSounds" class="view" type="button" disabled>Generate Player Bingo sounds</button><div id="bingoVoiceProgress" class="muted">Select Simon first. This creates the game-start sound and 75 reusable number calls.</div>
  <div id="addisVoiceMessage" class="muted">Sign in, then check available Amharic voices.</div>
  <div id="addisVoiceList"></div>
  <div id="addisVoiceUsage" class="muted"></div>
@@ -219,6 +219,26 @@ $("loginButton").addEventListener("click",async()=>{
  }catch(error){showError(error.message)}
  finally{$("loginButton").disabled=false}
 });
+let selectedAddisVoiceId="";
+async function generatePlayerBingoSounds(){
+ const button=$("generatePlayerBingoSounds"),progress=$("bingoVoiceProgress");
+ if(!selectedAddisVoiceId){progress.textContent="Select Simon from the voice list first.";return;}
+ if(!confirm("Generate 76 reusable Amharic Player Bingo clips with this voice? Addis AI charges by generated audio duration."))return;
+ button.disabled=true;
+ const clips=[{clipKey:"game-start",text:"ጨዋታው ሊጀምር ነው።"}];
+ const bingoLetters=["ቢ","አይ","ኤን","ጂ","ኦ"];
+ for(let n=1;n<=75;n++)clips.push({clipKey:"call-"+n,text:bingoLetters[Math.floor((n-1)/15)]+"፣ "+n+"።"});
+ let completed=0;
+ try{
+  for(const clip of clips){
+   progress.textContent="Generating Simon voice clips: "+(completed+1)+" / "+clips.length+" — "+clip.clipKey;
+   await request("/owner/voice/generate",{method:"POST",body:JSON.stringify({voiceId:selectedAddisVoiceId,clipKey:clip.clipKey,text:clip.text})});
+   completed++;
+  }
+  progress.textContent="Complete: game-start and all 75 Bingo number sounds are saved. Player audio can now use them.";
+ }catch(error){progress.textContent="Stopped after "+completed+" clips: "+error.message+". Press Generate again to retry safely.";}
+ finally{button.disabled=false;}
+}
 async function loadAddisVoices(){
  const button=$("loadAddisVoices"),message=$("addisVoiceMessage"),list=$("addisVoiceList"),usage=$("addisVoiceUsage");
  button.disabled=true;message.textContent="Checking Addis AI Amharic voice catalog…";list.innerHTML="";usage.textContent="";
@@ -234,6 +254,10 @@ async function loadAddisVoices(){
    const title=document.createElement("strong");title.textContent=String(voice.name||voice.display_name||id||"Unnamed voice");
    const detail=document.createElement("p");detail.className="muted";detail.textContent=[id,voice.gender,voice.style,voice.descriptor,voice.is_available===false||voice.isAvailable===false?"Unavailable":"Available"].filter(Boolean).join(" · ");
    const preview=document.createElement("button");preview.className="view";preview.type="button";preview.textContent="Load voice preview";preview.disabled=!id;
+   const choose=document.createElement("button");choose.className="view";choose.type="button";choose.textContent="Use this voice";choose.disabled=!id;
+   choose.addEventListener("click",()=>{selectedAddisVoiceId=id;document.querySelectorAll("#addisVoiceList .voice-selected").forEach(el=>el.classList.remove("voice-selected"));card.classList.add("voice-selected");$("generatePlayerBingoSounds").disabled=false;$("bingoVoiceProgress").textContent="Selected voice: "+String(voice.name||id)+". Ready to generate Player sounds.";});
+   if(String(voice.name||"").toLowerCase().includes("simon")){selectedAddisVoiceId=id;choose.textContent="Simon selected";card.classList.add("voice-selected");$("generatePlayerBingoSounds").disabled=false;$("bingoVoiceProgress").textContent="Simon found in the live catalog. Ready to generate Player sounds.";}
+
    const audio=document.createElement("audio");audio.controls=true;audio.preload="none";audio.style.display="none";audio.style.width="100%";
    preview.addEventListener("click",async()=>{
     preview.disabled=true;preview.textContent="Loading preview…";
@@ -245,13 +269,14 @@ async function loadAddisVoices(){
     }catch(error){preview.textContent="Preview unavailable";message.textContent=error.message;}
     finally{preview.disabled=false;}
    });
-   card.append(title,detail,preview,audio);list.appendChild(card);
+   card.append(title,detail,preview,choose,audio);list.appendChild(card);
   }
   try{const u=await request("/owner/voice/usage");const d=u.data??u;usage.textContent="Addis AI usage: "+JSON.stringify(d);}catch(error){usage.textContent="Usage check: "+error.message;}
  }catch(error){message.textContent=error.message;}
  finally{button.disabled=false;}
 }
 $("loadAddisVoices").addEventListener("click",loadAddisVoices);
+$("generatePlayerBingoSounds").addEventListener("click",generatePlayerBingoSounds);
 async function renderTable(target,items,columns){
  const host=$(target);host.innerHTML="";
  if(!items||!items.length){host.textContent="No records.";return}
