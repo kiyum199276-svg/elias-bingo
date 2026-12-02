@@ -734,7 +734,7 @@ export class BingoRoom {
         await this.saveGameRooms(); await this.broadcastGameRoom(optionId);
         sender.send(JSON.stringify({type:"CARD_REQUEST_RESULT",pendingCards:playerGame.pendingCards,approvedCards:playerGame.approvedCards||[],requested:cards,total,paymentMethod:"cash",gameOptionId:optionId})); return;
       }
-      if (!account.depositApproved) { sender.send(JSON.stringify({type:"ERROR",message:"Your deposit must be approved before you can buy cards with your wallet."})); return; }
+      // Wallet funds are credited only by approved deposits (or game winnings). A separate pending/rejected deposit must not freeze an existing approved wallet balance.
       const balance = Number(account.walletBalance)||0;
       if (balance < total) { sender.send(JSON.stringify({type:"ERROR",message:"Insufficient balance. Need "+total.toFixed(2)+" ETB; available "+balance.toFixed(2)+" ETB."})); return; }
       account.walletBalance = balance-total;
