@@ -1530,7 +1530,9 @@ export class BingoRoom {
       await this.ctx.storage.delete(failKey);
       const player = this.roomState.players[account.playerId];
       if (!player) { sender.send(JSON.stringify({type:"ERROR",message:"Player account data was not found. Contact the Admin."})); return; }
-      const playerToken = await this.ctx.storage.get("playerToken:" + account.playerId);
+      let playerToken = await this.ctx.storage.get("playerToken:" + account.playerId);
+      // Migrate older player accounts that were created before persistent resume tokens existed.
+      if (!playerToken) { playerToken = randomHex(32); await this.ctx.storage.put("playerToken:" + account.playerId, playerToken); }
       try { sender.serializeAttachment({role:"player",playerId:account.playerId,phone}); } catch {}
       player.status = "joined"; player.lastLoginAt = Date.now(); await this.saveState();
       sender.send(JSON.stringify({type:"PLAYER_AUTH_OK",playerId:account.playerId,phone,playerToken:playerToken||"",mustChangePassword:!!account.mustChangePassword,approvedCards:player.approvedCards||[]}));
