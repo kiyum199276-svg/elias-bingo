@@ -297,6 +297,35 @@ export default {
         return ownerJson({error:"Sub-Owner endpoint not found."},404);
       }
       if(!await verifyOwnerToken(auth,env.OWNER_SESSION_SECRET))return ownerJson({error:"Main Owner login required."},401);
+      if(url.pathname==="/owner/voice/catalog"&&request.method==="GET"){
+        if(!env.ADDIS_API_KEY)return ownerJson({error:"Addis AI is not configured. Add ADDIS_API_KEY as a Worker secret."},503);
+        try{
+          const response=await fetch("https://api.addisassistant.com/api/v1/voice/voices?language=am",{headers:{"x-api-key":env.ADDIS_API_KEY,"Accept":"application/json"}});
+          const payload=await response.json().catch(()=>({}));
+          if(!response.ok)return ownerJson({error:String(payload.error||payload.message||"Addis AI voice catalog request failed."),providerStatus:response.status},response.status>=400&&response.status<600?response.status:502);
+          return ownerJson(payload);
+        }catch(error){console.error("Addis voice catalog failed",String(error));return ownerJson({error:"Could not reach Addis AI voice catalog."},502);}
+      }
+      if(url.pathname==="/owner/voice/preview"&&request.method==="GET"){
+        if(!env.ADDIS_API_KEY)return ownerJson({error:"Addis AI is not configured. Add ADDIS_API_KEY as a Worker secret."},503);
+        const voiceId=String(url.searchParams.get("voiceId")||"").trim();
+        if(!/^[a-z0-9-]{2,80}$/i.test(voiceId))return ownerJson({error:"Enter a valid voice ID."},400);
+        try{
+          const response=await fetch("https://api.addisassistant.com/api/v1/voice/voices/"+encodeURIComponent(voiceId)+"/preview",{headers:{"x-api-key":env.ADDIS_API_KEY,"Accept":"application/json"}});
+          const payload=await response.json().catch(()=>({}));
+          if(!response.ok)return ownerJson({error:String(payload.error||payload.message||"Addis AI preview request failed."),providerStatus:response.status},response.status>=400&&response.status<600?response.status:502);
+          return ownerJson(payload);
+        }catch(error){console.error("Addis voice preview failed",String(error));return ownerJson({error:"Could not retrieve the voice preview."},502);}
+      }
+      if(url.pathname==="/owner/voice/usage"&&request.method==="GET"){
+        if(!env.ADDIS_API_KEY)return ownerJson({error:"Addis AI is not configured. Add ADDIS_API_KEY as a Worker secret."},503);
+        try{
+          const response=await fetch("https://api.addisassistant.com/api/v1/voice/usage",{headers:{"x-api-key":env.ADDIS_API_KEY,"Accept":"application/json"}});
+          const payload=await response.json().catch(()=>({}));
+          if(!response.ok)return ownerJson({error:String(payload.error||payload.message||"Addis AI usage request failed."),providerStatus:response.status},response.status>=400&&response.status<600?response.status:502);
+          return ownerJson(payload);
+        }catch(error){console.error("Addis voice usage failed",String(error));return ownerJson({error:"Could not retrieve Addis AI usage."},502);}
+      }
       if (url.pathname === "/owner/receiving-accounts" && request.method === "GET") {
         const id=env.OWNER_REGISTRY.idFromName("global");
         const response=await env.OWNER_REGISTRY.get(id).fetch("https://registry/receiving-list");
