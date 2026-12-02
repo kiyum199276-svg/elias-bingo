@@ -2,6 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "elias-bingo",
   "main": "src/index.js",
+  "account_id": "130244743804753982f4a8d813bbc2a2",
   "compatibility_date": "2026-11-25",
   "durable_objects": {
     "bindings": [
