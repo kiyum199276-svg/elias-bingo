@@ -717,4 +717,43 @@ window.addEventListener("appinstalled", () => {
 </script>
 
 
+<!-- ELIAS BINGO admin iframe theme -->
+<script>
+(function(){
+  const frame=document.getElementById("adminFrame");
+  if(!frame)return;
+  const applyTheme=()=>{
+    try{
+      const doc=frame.contentDocument;
+      if(!doc||!doc.head)return;
+      if(doc.getElementById("eliasBlackPurpleRedTheme"))return;
+      const style=doc.createElement("style");
+      style.id="eliasBlackPurpleRedTheme";
+      style.textContent=`
+        :root{--bg:#120D19;--panel:#281638;--gold:#D9A7FF;--green:#D92E45;--red:#B91F39;--muted:#D8C4E8;--line:#593C8C}
+        body{background:linear-gradient(135deg,#120D19 0%,#1B1025 65%,#351C45 100%)!important;color:#EAD9F7!important}
+        header{background:#1B1025!important;border-bottom-color:#593C8C!important}
+        .brand,h3,#current,.public-winner-title{color:#D9A7FF!important}
+        .panel{background:linear-gradient(145deg,#351C45,#281638)!important;border-color:#593C8C!important}
+        input,select{background:#160E20!important;color:#F1DFFF!important;border-color:#754B91!important}
+        button,.primary,.red{background:#D92E45!important;color:#FFF0F2!important}
+        .secondary,.patternMenu summary{background:#593C8C!important;color:#F1DFFF!important}
+        .danger{background:#7D2338!important;color:#FFE3E8!important}
+        .gold,.tvLaunch{background:#D9A7FF!important;color:#30172E!important}
+        .stat,.card,.patternOption,.cardpick span,.result{background:#1B1025!important;border-color:#593C8C!important;color:#EAD9F7!important}
+        .stat strong,.reportTable th{color:#D9A7FF!important}
+        .ball.hit,.cell.hit,.cardcell.hit,.cardpick input:checked+span{background:#D92E45!important;color:#FFF0F2!important}
+        .cardcell.free{background:#D9A7FF!important;color:#30172E!important}
+        .public-draw-list span{background:#351C45!important;border-color:#754B91!important;color:#F1DFFF!important}
+        .banner{background:#351C45!important;border-color:#D92E45!important}
+        .banner.bad{background:#3A1422!important;border-color:#B91F39!important}
+        .good,.pill{color:#FF9AAA!important}
+      `;
+      doc.head.appendChild(style);
+    }catch(e){console.warn("Could not apply ELIAS BINGO admin theme",e);}
+  };
+  frame.addEventListener("load",applyTheme);
+  applyTheme();
+})();
+</script>
 </body></html>
