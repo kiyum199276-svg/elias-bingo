@@ -10,6 +10,30 @@
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#120D19;color:#F5B4B8;font-family:Arial,sans-serif;padding:20px}
 main{width:min(100%,360px);text-align:center;background:#281638;padding:22px 18px;border:1px solid #59344F;border-radius:16px}
 h1{color:#D9A7FF}a{display:inline-block;margin-top:10px;padding:9px 12px;border-radius:8px;background:#D92E45;color:#fff;text-decoration:none;font-weight:700;font-size:13px}p{color:#F5B4B8}
+
+/* ELIAS BINGO FINAL BRAND PALETTE */
+:root{color-scheme:dark;--eb-bg:#120D19;--eb-card:#281638;--eb-purple:#D9A7FF;--eb-red:#D92E45;--eb-pink:#F5B4B8;--eb-gold:#F5C75E;--eb-line:#59344F}
+html,body{background:var(--eb-bg)!important;color:var(--eb-pink)!important}
+header{background:linear-gradient(135deg,#120D19,#281638)!important;color:var(--eb-purple)!important;border-color:var(--eb-line)!important}
+main,.panel,section,article,.card,.game,.deposit,.stat,.metric,.player-card,.selection-preview,.lobby-stat,.game-room,.profile-hero,.wallet-tabs{background:var(--eb-card)!important;color:var(--eb-pink)!important;border-color:var(--eb-line)!important}
+h1,h2,h3,h4,.cardhead h2{color:var(--eb-purple)!important}
+p,label,.muted,.help,.note,.meta,#status,#loginStatus,.claim-status,.selection-preview-status,small{color:var(--eb-pink)!important}
+input,select,textarea{background:#1B1025!important;color:var(--eb-pink)!important;border:1px solid #754B91!important}
+button,.bingo-claim,.actions button,.login-actions button,a.link{background:var(--eb-red)!important;color:#fff!important;border:0!important}
+button.secondary,.wallet-tabs button,.profile-link{background:#281638!important;color:var(--eb-gold)!important;border:1px solid var(--eb-line)!important}
+button:disabled{opacity:.55}
+a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
+.bottom-nav{background:#281638!important;border-top:1px solid var(--eb-line)!important}
+.bottom-nav button.active{background:#3A214B!important;color:var(--eb-gold)!important}
+.wallet-summary{background:#281638!important;border:1px solid var(--eb-gold)!important;color:var(--eb-gold)!important}
+.wallet-summary small,.wallet-summary strong,.wallet-summary span,.wallet-amount,.prize,.prize-amount,.total-win,.important-label,.lobby-stat span,.player-game-stat span,.metric strong,.stat strong{color:var(--eb-gold)!important}
+.wallet-summary strong{font-variant-numeric:tabular-nums}
+.cell{background:#F5EAF5!important;color:#281638!important}
+.cell.letter,.cell.free{background:var(--eb-purple)!important;color:#281638!important}
+.cell.marked,.cell.pattern-target,.card-number-grid button.selected,.card-number-grid button.owned{background:var(--eb-red)!important;color:#fff!important}
+.pattern-banner,#selectionPattern,#playerAutoStartCountdown{background:#281638!important;color:var(--eb-gold)!important;border:1px solid var(--eb-gold)!important}
+#success,.notice{background:#281638!important;color:var(--eb-gold)!important;border:1px solid var(--eb-gold)!important}
+
 </style>
 </head>
 <body>
