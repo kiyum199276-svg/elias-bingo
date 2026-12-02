@@ -515,17 +515,17 @@ function renderProfile(){
 }
 function renderGameLobby(room=latestRoomState){
  const root=document.getElementById("gameRoomList");if(!root)return;
- const options=availableGameOptions.filter(option=>option.controlMode==="automatic"||(option.controlMode==="admin"&&Number(option.price)>0));
+ const options=availableGameOptions.filter(option=>option.controlMode==="automatic"||option.controlMode==="admin");
  root.replaceChildren();
  document.getElementById("lobbyPlayers").textContent="—";
  document.getElementById("lobbyTotalWin").textContent="—";
  document.getElementById("activeGameNotice").textContent="Choose a game price. Each price has its own independent Bingo round.";
  const addRoom=option=>{
   const card=document.createElement("div");card.className="game-room"+(selectedGameOptionId===option.id?" active":"");
-  const info=document.createElement("div"),heading=document.createElement("div");heading.className="game-room-price";heading.textContent=option.controlMode==="admin"?"Manual Game • "+Number(option.price).toFixed(0)+" ETB":Number(option.price).toFixed(0)+" ETB";
-  const meta=document.createElement("div");meta.className="game-room-meta";meta.textContent=(option.controlMode==="admin"?"Admin controlled":"Automatic 24/7")+" • "+(Number(option.players)||0)+" players • Win "+(Number(option.prizePool)||0).toFixed(2)+" ETB";
+  const info=document.createElement("div"),heading=document.createElement("div");heading.className="game-room-price";heading.textContent=option.controlMode==="admin"?(Number(option.price)>0?"Manual Game • "+Number(option.price).toFixed(0)+" ETB":"Manual Game • Price not set"):Number(option.price).toFixed(0)+" ETB";
+  const meta=document.createElement("div");meta.className="game-room-meta";meta.textContent=(option.controlMode==="admin"?(Number(option.price)>0?"Admin controlled":"Admin controlled • Waiting for Admin to set price"):"Automatic 24/7")+" • "+(Number(option.players)||0)+" players • Win "+(Number(option.prizePool)||0).toFixed(2)+" ETB";
   info.append(heading,meta);
-  const button=document.createElement("button");button.type="button";button.textContent=selectedGameOptionId===option.id?"SELECTED":option.status==="live"?"LIVE GAME":"JOIN GAME";
+  const button=document.createElement("button");button.type="button";button.textContent=selectedGameOptionId===option.id?"SELECTED":option.controlMode==="admin"&&!(Number(option.price)>0)?"SETUP PENDING":option.status==="live"?"LIVE GAME":"JOIN GAME";button.disabled=option.controlMode==="admin"&&!(Number(option.price)>0);
   button.addEventListener("click",()=>{
    if(!roomSocket||roomSocket.readyState!==WebSocket.OPEN){document.getElementById("connectionStatus").textContent="Reconnect to select a game.";return;}
    selectedCards=[];updateSelectedCards();
