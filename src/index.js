@@ -1011,6 +1011,31 @@ export class BingoRoom {
       let role = null;
       try { role = sender.deserializeAttachment()?.role; } catch {}
       if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
+      const adminIdentity=sender.deserializeAttachment()||{};
+      if(adminIdentity.gameOptionId==="manual"){
+        const game=this.gameRooms?.manual;
+        if(!game){sender.send(JSON.stringify({type:"ERROR",message:"Manual game storage is not ready."}));return;}
+        if(!game.gameStarted){sender.send(JSON.stringify({type:"ERROR",message:"Start the Manual Game before calling numbers."}));return;}
+        const nums=Array.isArray(data.calledNumbers)?data.calledNumbers.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=75).slice(0,75):[];
+        const unique=[...new Set(nums)];
+        if(unique.length!==nums.length){sender.send(JSON.stringify({type:"ERROR",message:"A Bingo number cannot be called more than once."}));return;}
+        const previous=Array.isArray(game.calledNumbers)?game.calledNumbers:[];
+        if(unique.length<previous.length||previous.some((n,index)=>unique[index]!==n)){sender.send(JSON.stringify({type:"ERROR",message:"Called numbers cannot be removed or reordered during a live round."}));return;}
+        game.calledNumbers=unique;
+        if(unique.length){
+          game.gameStarted=true;
+          game.gameStartedAt=game.gameStartedAt||Date.now();
+        }
+        if(!previous.length||!game.pattern){
+          game.pattern=typeof data.pattern==="string"?data.pattern.slice(0,32):game.pattern||"6lines";
+          game.patternName=typeof data.patternName==="string"?data.patternName.slice(0,80):game.patternName||"6 Any Line";
+        }
+        game.patternMode="manual";
+        game.updatedAt=Date.now();
+        await this.saveGameRooms();
+        await this.broadcastGameRoom("manual");
+        return;
+      }
       if((this.roomState.gameStarted&&this.roomState.gameStartedBy==="server")||Number(this.roomState.autoStartStartedAt)>0){sender.send(JSON.stringify({type:"ROOM_STATE",data:this.roomState}));return;}
       const nums = Array.isArray(data.calledNumbers) ? data.calledNumbers.map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 75).slice(-75) : [];
       const previousCalledNumbers = Array.isArray(this.roomState.calledNumbers) ? this.roomState.calledNumbers : [];
