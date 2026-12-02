@@ -969,8 +969,8 @@ function connectToGame(options={}){
       if(errorText.startsWith("Insufficient balance"))document.getElementById("withdrawalStatus").textContent=errorText;
     }
   });
-  ws.addEventListener("close",()=>{if(roomSocket!==ws)return;roomSocket=null;if(!connectionStatus.textContent.startsWith("Server:"))schedulePlayerReconnect();});
-  ws.addEventListener("error",()=>{if(roomSocket===ws)connectionStatus.textContent="Connection interrupted. Reconnecting…";});
+  ws.addEventListener("close",(event)=>{if(roomSocket!==ws)return;roomSocket=null;const detail="WebSocket closed (code "+event.code+(event.reason? ", reason: "+String(event.reason).slice(0,120):"") + ").";if(!connectionStatus.textContent.startsWith("Server:")){if(playerSessionPhone){connectionStatus.textContent=detail+" Reconnecting automatically…";schedulePlayerReconnect();}else{connectionStatus.textContent=detail+" Login did not reach the server. Please send this code to support.";}}});
+  ws.addEventListener("error",()=>{if(roomSocket===ws)connectionStatus.textContent="WebSocket connection error. Waiting for close details…";});
 }
 // Login is invoked by the button inline handler so initialization errors cannot silently leave it inert.
 document.getElementById("toggleResetRequest").addEventListener("click",()=>{const panel=document.getElementById("resetRequestPanel");panel.hidden=!panel.hidden;if(!panel.hidden)document.getElementById("resetRequestStatus").textContent="";});
