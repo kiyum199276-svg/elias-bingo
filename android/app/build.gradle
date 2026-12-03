@@ -19,19 +19,19 @@ android {
         owner {
             dimension 'role'
             applicationIdSuffix '.owner'
-            resValue 'string', 'app_name', 'ELIAS BINGO OWNER'
+            resValue 'string', 'app_name', 'VICTORY BINGO OWNER'
             buildConfigField 'String', 'START_PAGE', '"owner.html"'
         }
         admin {
             dimension 'role'
             applicationIdSuffix '.admin'
-            resValue 'string', 'app_name', 'ELIAS BINGO ADMIN'
+            resValue 'string', 'app_name', 'VICTORY BINGO ADMIN'
             buildConfigField 'String', 'START_PAGE', '"admin-live.html"'
         }
         player {
             dimension 'role'
             applicationIdSuffix '.player'
-            resValue 'string', 'app_name', 'ELIAS BINGO PLAYER'
+            resValue 'string', 'app_name', 'VICTORY BINGO PLAYER'
             buildConfigField 'String', 'START_PAGE', '"register.html"'
         }
     }
