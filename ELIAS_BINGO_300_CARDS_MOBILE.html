@@ -418,7 +418,30 @@ async function playOriginalBingoCall(number){
   stopActivePlayerAudio=stopCurrent;
   try{
    player.pause();
-   if(seg)player.currentTime=seg[0];else player.currentTime=0;
+   // Wait until the browser has loaded audio metadata before seeking to a
+   // numbered clip. Seeking earlier can be ignored and play the wrong call.
+   if(player.readyState===0){
+    await new Promise((resolve,reject)=>{
+     const ready=()=>{cleanupReady();resolve();};
+     const failed=()=>{cleanupReady();reject(new Error("Bingo voice audio failed to load"));};
+     const cleanupReady=()=>{player.removeEventListener("loadedmetadata",ready);player.removeEventListener("canplay",ready);player.removeEventListener("error",failed);};
+     player.addEventListener("loadedmetadata",ready,{once:true});
+     player.addEventListener("canplay",ready,{once:true});
+     player.addEventListener("error",failed,{once:true});
+     player.load();
+    });
+   }
+   const targetTime=seg?seg[0]:0;
+   if(Math.abs(player.currentTime-targetTime)>0.05){
+    await new Promise((resolve,reject)=>{
+     const sought=()=>{cleanupSeek();resolve();};
+     const failed=()=>{cleanupSeek();reject(new Error("Could not seek to the correct bingo voice clip"));};
+     const cleanupSeek=()=>{player.removeEventListener("seeked",sought);player.removeEventListener("error",failed);};
+     player.addEventListener("seeked",sought,{once:true});
+     player.addEventListener("error",failed,{once:true});
+     try{player.currentTime=targetTime;}catch(error){cleanupSeek();reject(error);}
+    });
+   }
    player.addEventListener("ended",onEnded,{once:true});
    player.addEventListener("error",onError,{once:true});
    player.addEventListener("timeupdate",checkEnd);
