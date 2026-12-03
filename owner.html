@@ -45,6 +45,16 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
 .pattern-banner,#selectionPattern,#playerAutoStartCountdown{background:#281638!important;color:var(--eb-gold)!important;border:1px solid var(--eb-gold)!important}
 #success,.notice{background:#281638!important;color:var(--eb-gold)!important;border:1px solid var(--eb-gold)!important}
 
+
+.dashboard-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;margin:0 0 14px;border:1px solid var(--eb-line);border-radius:18px;background:linear-gradient(135deg,#120D19,#281638)}
+.dashboard-header h2{margin:0;color:var(--eb-purple)!important;font-size:21px}.dashboard-header p{margin:4px 0 0;font-size:12px}
+.owner-balance{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px;margin:12px 0;border-radius:18px;background:linear-gradient(120deg,#48206D,#281638);border:1px solid #8A55B5}
+.owner-balance strong{display:block;color:var(--eb-gold);font-size:25px;font-variant-numeric:tabular-nums;margin-top:5px}.owner-balance small{color:#F5B4B8}
+.owner-balance a{display:inline-block;text-decoration:none;padding:9px 12px;border-radius:10px;background:#D92E45;color:white!important;font-size:12px;font-weight:700}
+.dashboard-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}.dashboard-stat{padding:12px 8px;text-align:center;border:1px solid var(--eb-line);border-radius:14px;background:#1B1025}.dashboard-stat b{display:block;color:var(--eb-gold);font-size:19px;margin-top:5px}.dashboard-stat span{font-size:11px;color:var(--eb-pink)}
+.dashboard-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 18px}.dashboard-nav a{display:flex;align-items:center;gap:10px;min-height:52px;padding:11px;border:1px solid var(--eb-line);border-radius:13px;background:#281638;color:var(--eb-purple);text-decoration:none;font-weight:700;font-size:13px}
+#dashboard>.game,#dashboard>#details{border-radius:15px;padding:14px;margin:10px 0}#dashboard h2{font-size:17px}#dashboard h3{font-size:15px}#dashboard input,#dashboard select{font-size:14px;padding:10px}#dashboard button{font-size:13px;padding:9px 12px;margin-top:7px;width:auto}
+@media(max-width:520px){body{padding:9px}main{margin:8px auto;padding:12px}.dashboard-header h2{font-size:18px}.dashboard-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.owner-balance strong{font-size:22px}}
 </style><meta name="theme-color" content="#120D19">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/elias-bingo.svg" type="image/svg+xml">
@@ -56,11 +66,11 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
 <label for="password">Owner password</label><input id="password" type="password" autocomplete="current-password" placeholder="Enter Owner password">
 <button id="loginButton">Log in</button>
 </section>
-<section id="dashboard">
+<section id="dashboard"><header class="dashboard-header"><div><h2>ELIAS BINGO</h2><p>Main Owner Dashboard</p></div><span style="color:#F5C75E;font-weight:bold">OWNER</span></header><section class="owner-balance"><div><small>YOUR TOTAL BALANCE · 25% OF ADMIN INCOME</small><strong id="ownerShareBalance">Loading…</strong><small id="ownerBalanceMonth">Current month</small></div><a href="/owner-finance.html">Details ›</a></section><div class="dashboard-stats"><div class="dashboard-stat"><span>Total Admins</span><b id="ownerAdminCount">—</b></div><div class="dashboard-stat"><span>Active Games</span><b id="ownerGameCount">—</b></div><div class="dashboard-stat"><span>Total Players</span><b id="ownerPlayerCount">—</b></div><div class="dashboard-stat"><span>Sub-Owners</span><b>Manage</b></div></div><nav class="dashboard-nav"><a href="#owner-player-tools">♟ Players</a><a href="#owner-admin-tools">♟ Admins</a><a href="/owner-subowners.html">♛ Sub-Owners</a><a href="/owner-finance.html">▣ Finance</a><a href="#owner-game-tools">🎮 Games</a><a href="#owner-account-tools">⚙ Settings & Accounts</a></nav>
 <section class="game" style="display:block"><strong>Owner Finance</strong><p class="muted">Open the separate monthly card-sales revenue report, including each Admin's 20% income and the Owner's 20% share of Admin income.</p><a href="/owner-finance.html" style="display:inline-block;background:#f4c542;color:#17243a;font-weight:bold;text-decoration:none;padding:12px 16px;border-radius:8px">Open Owner Finance</a></section>
-<h2>All registered games</h2><p class="muted">Game IDs are added automatically when an Admin or player connects to a game.</p><section id="overview" class="game" style="display:block"><strong>Financial overview</strong><div id="financialOverview" class="muted">Loading totals…</div></section><section class="game" style="display:block"><strong>Search players across all games</strong><input id="playerSearch" placeholder="Enter player name or Player ID" autocomplete="off"><button id="exportPlayers" class="view" type="button">Download all players (CSV)</button><div id="playerSearchResults" class="muted">Enter a name or Player ID to search.</div><hr><strong>Reset any player password</strong><p class="muted">Owner access applies across all games. Give the temporary password to the player privately; they must change it after logging in.</p><input id="ownerResetGame" placeholder="Player Game ID"><input id="ownerResetPhone" inputmode="tel" placeholder="Player phone number"><input id="ownerResetPassword" type="password" placeholder="Temporary password (8+ characters)" autocomplete="new-password"><button id="ownerResetPlayer" type="button">Reset player password</button><div id="ownerResetMessage" class="muted">No reset requested.</div></section>
-<input id="gameSearch" placeholder="Filter games by Game ID" autocomplete="off"><button id="refresh">Refresh game list</button><ul id="games"></ul>
-<section class="game" style="display:block">
+<h2>All registered games</h2><p class="muted">Game IDs are added automatically when an Admin or player connects to a game.</p><section id="overview" class="game" style="display:block"><strong>Financial overview</strong><div id="financialOverview" class="muted">Loading totals…</div></section><section class="game" id="owner-player-tools" style="display:block"><strong>Search players across all games</strong><input id="playerSearch" placeholder="Enter player name or Player ID" autocomplete="off"><button id="exportPlayers" class="view" type="button">Download all players (CSV)</button><div id="playerSearchResults" class="muted">Enter a name or Player ID to search.</div><hr><strong>Reset any player password</strong><p class="muted">Owner access applies across all games. Give the temporary password to the player privately; they must change it after logging in.</p><input id="ownerResetGame" placeholder="Player Game ID"><input id="ownerResetPhone" inputmode="tel" placeholder="Player phone number"><input id="ownerResetPassword" type="password" placeholder="Temporary password (8+ characters)" autocomplete="new-password"><button id="ownerResetPlayer" type="button">Reset player password</button><div id="ownerResetMessage" class="muted">No reset requested.</div></section>
+<section class="game" id="owner-game-tools" style="display:block"><strong>Game Management</strong><input id="gameSearch" placeholder="Filter games by Game ID" autocomplete="off"><button id="refresh">Refresh game list</button><ul id="games"></ul></section>
+<section class="game" id="owner-account-tools" style="display:block">
  <strong>Payment receiving accounts</strong>
  <p class="muted">Owner-only account registry. Only active accounts will be offered to players after the player deposit-selection flow is connected.</p>
  <select id="receivingProvider"><option>Telebirr</option><option>CBE</option><option>CBE Birr</option><option>Coopay E-Birr</option><option>Kaafi E-Birr</option></select>
@@ -71,7 +81,7 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
  <div id="receivingAccountList" class="muted">Sign in to load receiving accounts.</div>
 </section>
 <section class="game" style="display:block"><strong>Sub-Owner accounts</strong><p class="muted">Only the Main Owner can create and control Sub-Owner accounts.</p><a href="/owner-subowners.html" style="display:inline-block;padding:10px 13px;border-radius:8px;background:#D92E45;color:#fff;text-decoration:none;font-weight:bold">Manage Sub-Owners</a></section>
-<section class="game" style="display:block">
+<section class="game" id="owner-admin-tools" style="display:block">
  <strong>Admin account management</strong>
  <p class="muted">Create one Admin login for a Game ID. Admins can sign in with their phone number and password.</p><p class="muted">Admin sign-in page: <a href="https://elias-bingo.pages.dev/admin-live.html" target="_blank" rel="noopener" style="color:#f4c542">Open Admin dashboard</a>. Give each Admin their phone number and initial password privately.</p>
  <input id="newAdminGame" placeholder="Game ID (e.g. ELIAS-ABC123)" autocomplete="off">
@@ -107,6 +117,7 @@ async function request(path,options={}) {
  return data;
 }
 
+async function loadOwnerShareBalance(){try{const now=new Date();const month=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");const data=await request("/owner/finance?month="+month);$("ownerShareBalance").textContent=Number(data.totals?.ownerShare||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+" ETB";$("ownerBalanceMonth").textContent="Current month · "+month;}catch(e){$("ownerShareBalance").textContent="Unavailable";$("ownerBalanceMonth").textContent=e.message;}}
 async function loadReceivingAccounts(){
  const host=$("receivingAccountList");if(!host)return;host.textContent="Loading receiving accounts…";
  try{
@@ -141,6 +152,7 @@ async function loadAdmins(){
  const host=$("adminList");host.textContent="Loading Admin accounts…";
  try{
   const data=await request("/owner/admins");
+  $("ownerAdminCount").textContent=(data.admins||[]).length;
   host.innerHTML="";
   if(!data.admins||!data.admins.length){host.textContent="No Admin accounts created yet.";return}
   for(const admin of data.admins){
@@ -181,6 +193,7 @@ async function loadGames(){
   const data=await request("/owner/games");
   if(!data.games||!data.games.length){allGames=[];$("games").innerHTML="<li class='game'>No games have connected yet.</li>";return}
   allGames=data.games;
+  $("ownerGameCount").textContent=data.games.length;
   let walletETB=0,approvedDeposits={},pendingDeposits={},approvedWithdrawals={},pendingWithdrawals=0;
   const reports=await Promise.all(data.games.map(game=>request("/owner/game?gameId="+encodeURIComponent(game.gameId)).catch(()=>null)));
   allPlayers=[];
@@ -198,6 +211,7 @@ async function loadGames(){
   }
   const formatTotals=obj=>Object.keys(obj).length?Object.entries(obj).map(([c,v])=>Number(v).toFixed(2)+" "+c).join(" · "):"0.00";
   $("financialOverview").textContent="Player wallets: "+walletETB.toFixed(2)+" ETB | Approved deposits: "+formatTotals(approvedDeposits)+" | Pending deposits: "+formatTotals(pendingDeposits)+" | Approved/paid withdrawals: "+formatTotals(approvedWithdrawals)+" | Pending withdrawal requests: "+pendingWithdrawals;
+  $("ownerPlayerCount").textContent=allPlayers.length;
   runPlayerSearch();
   renderGameList();
   showError("");
@@ -207,7 +221,7 @@ $("loginButton").addEventListener("click",async()=>{
  showError("");$("loginButton").disabled=true;
  try{
   const data=await request("/owner/login",{method:"POST",body:JSON.stringify({phone:$("phone").value,password:$("password").value})});
-  token=data.token;$("login").style.display="none";$("dashboard").style.display="block";$("password").value="";await loadGames();await loadAdmins();await loadReceivingAccounts();
+  token=data.token;$("login").style.display="none";$("dashboard").style.display="block";$("password").value="";await loadGames();await loadAdmins();await loadReceivingAccounts();await loadOwnerShareBalance();
  }catch(error){showError(error.message)}
  finally{$("loginButton").disabled=false}
 });
