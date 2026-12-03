@@ -317,6 +317,7 @@ export default {
           let body={};try{body=await request.json()}catch{}
           const phone=normalizePhone(body.phone),gameId=String(body.gameId||""),action=String(body.action||"");
           if(!phone||!["enable","disable","reset-password","update-deposit"].includes(action))return ownerJson({error:"Invalid Admin update request."},400);
+          if(action==="update-deposit"&&!permissions.managePayments)return ownerJson({error:"The Main Owner has not granted payment-management permission."},403);
           const existingResponse=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId})});
           const existingAdmin=await existingResponse.json().catch(()=>null);
           if(!existingResponse.ok||!existingAdmin||existingAdmin.createdBySubOwner!==account.phone)return ownerJson({error:"You can only manage Admin accounts you created."},403);
