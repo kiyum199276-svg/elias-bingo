@@ -356,8 +356,12 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
       <div class="profile-avatar">👤</div>
       <div><strong id="profilePlayerName">Player</strong><div id="profilePlayerPhone" style="font-size:11px;color:#d2e3f4;margin-top:3px"></div></div>
     </div>
-    <div class="profile-link"><span>Personal information</span><strong>›</strong></div>
-    <div class="profile-link"><span>Phone number</span><strong>›</strong></div>
+    <div class="profile-link" style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <span>Personal information</span><strong id="profileRegistrationName" style="font-size:12px;font-weight:600;overflow-wrap:anywhere">—</strong>
+    </div>
+    <div class="profile-link" style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <span>Phone number</span><strong id="profilePhoneNumber" style="font-size:12px;font-weight:600;overflow-wrap:anywhere">—</strong>
+    </div>
     <div style="padding:9px 2px;border-bottom:1px solid #e5eaf0">
       <strong style="font-size:12px">Change password</strong>
       <input id="profileNewPassword" type="password" autocomplete="new-password" placeholder="New password (8+ characters)" style="width:100%;margin:7px 0;padding:9px;border:1px solid #b8c6d6;border-radius:8px">
@@ -784,7 +788,10 @@ function renderTransactionHistory(){
 function renderProfile(){
  const name=(myPlayerRecord&&myPlayerRecord.name)||nameInput.value||"Player",phone=playerSessionPhone||phoneInput.value||"";
  const n=document.getElementById("profilePlayerName"),p=document.getElementById("profilePlayerPhone");
+ const registrationName=document.getElementById("profileRegistrationName"),phoneNumber=document.getElementById("profilePhoneNumber");
  if(n)n.textContent=name;if(p)p.textContent=phone;
+ if(registrationName)registrationName.textContent=name;
+ if(phoneNumber)phoneNumber.textContent=phone;
  const history=document.getElementById("profileGameHistory");if(history){
   const purchases=Array.isArray(myPlayerRecord&&myPlayerRecord.cardPurchases)?myPlayerRecord.cardPurchases:[];
   history.textContent=purchases.length?purchases.slice(-5).reverse().map(item=>"Cards "+(item.cards||[]).join(", ")+" • "+Number(item.total||0).toFixed(2)+" ETB").join(" | "):"No game purchases recorded yet.";
