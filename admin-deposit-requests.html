@@ -208,15 +208,14 @@ function handleGameOptions(options){
 }
 function handleRoomState(room){
  if(!room)return;
+ latestRoom=room;
+ showDeposits(room);
+ showWithdrawals(room);
  if(room.gameOptionId){
   scannedGames.set(String(room.gameOptionId),room);
   scanIndex++;
   renderSales();
   scanNextGame();
- }else{
-  latestRoom=room;
-  showDeposits(room);
-  showWithdrawals(room);
  }
 }
 document.getElementById("withdrawalList").addEventListener("click",e=>{
