@@ -475,6 +475,7 @@ function cardMatchesWinningPattern(values,called,pattern){
  const lines=[...rows,...cols,[0,6,12,18,24],[4,8,12,16,20]];
  const completed=lines.filter(line=>line.every(hit)).length;
  const required={"6lines":6,"5lines":5,"4lines":4,"2v2h":4,"3v3h":6,"different":4};
+ if(pattern==="all5")return completed>0||[0,4,20,24].every(hit)||[2,7,10,11,12,13,14,17,22].every(hit);
  if(required[pattern])return completed>=required[pattern];
  const cells=PATTERN_CELLS[pattern];
  return Array.isArray(cells)&&cells.length>0&&cells.every(hit);
