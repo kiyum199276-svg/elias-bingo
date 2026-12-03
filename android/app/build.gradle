@@ -34,6 +34,12 @@ android {
             resValue 'string', 'app_name', 'VICTORY BINGO PLAYER'
             buildConfigField 'String', 'START_PAGE', '"register.html"'
         }
+        subowner {
+            dimension 'role'
+            applicationIdSuffix '.subowner'
+            resValue 'string', 'app_name', 'VICTORY BINGO SUB-OWNER'
+            buildConfigField 'String', 'START_PAGE', '"subowner.html"'
+        }
     }
 
     sourceSets { main { assets.srcDirs = ["$rootDir/../www"] } }
