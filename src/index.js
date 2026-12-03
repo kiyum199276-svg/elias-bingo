@@ -464,9 +464,14 @@ export class BingoRoom {
       this.roomState = await this.ctx.storage.get("roomState");
       this.adminToken = await this.ctx.storage.get("adminToken") || null;
       if (!this.roomState) {
-        this.roomState = { gameId: null, status: "waiting", calledNumbers: [], pattern: "", patternName: "", patternMode: "auto", autoStartEnabled: true, autoStartStartedAt: 0, autoStartCompletedAt: 0, depositConfig: {enabled:false,amount:0,currency:"ETB",method:"Telebirr",account:""}, deposits: {}, players: {}, cards: {}, passwordResetRequests: {}, updatedAt: Date.now() };
+        this.roomState = { gameId: null, status: "waiting", calledNumbers: [], pattern: "", patternName: "", patternMode: "auto", autoStartEnabled: true, autoStartStartedAt: 0, autoStartCompletedAt: 0, depositConfig: {enabled:true,amount:0,currency:"ETB",method:"Telebirr",account:""}, deposits: {}, withdrawals: {}, players: {}, cards: {}, passwordResetRequests: {}, updatedAt: Date.now() };
         await this.ctx.storage.put("roomState", this.roomState);
       }
+      // Player payment availability is independent of Admin permissions and legacy Admin toggles.
+      this.roomState.depositConfig = {...(this.roomState.depositConfig || {}), enabled:true, currency:"ETB"};
+      if (!this.roomState.deposits) this.roomState.deposits = {};
+      if (!this.roomState.withdrawals) this.roomState.withdrawals = {};
+      await this.ctx.storage.put("roomState", this.roomState);
       // Independent game-round storage. Player accounts, wallets and financial records remain in roomState.
       this.gameRooms = await this.ctx.storage.get("gameRooms");
       if (!this.gameRooms || typeof this.gameRooms !== "object") {
@@ -1320,31 +1325,16 @@ export class BingoRoom {
       return;
     }
     if (data.type === "ADMIN_SET_DEPOSIT_CONFIG") {
-      let role = null;
-      try { role = sender.deserializeAttachment()?.role; } catch {}
-      if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
-      const enabled = data.enabled === true;
-      const currency = "ETB";
-      const method = ["Telebirr","CBE Birr","E-Birr"].includes(data.method) ? data.method : "Telebirr";
-      const account = String(data.account || "").trim().slice(0, 100);
-      if(enabled)await this.refreshReceivingAccounts();
-      if (enabled && !account && !(this.roomState.availableReceivingAccounts||[]).length) {
-        sender.send(JSON.stringify({type:"ERROR",message:"Add at least one active receiving account in the Owner dashboard before enabling deposits."})); return;
-      }
-      this.roomState.depositConfig = {enabled,amount:0,currency,method,account};
-      await this.saveState();
-      this.broadcast({type:"ROOM_STATE",data:this.roomState});
-      sender.send(JSON.stringify({type:"DEPOSIT_CONFIG_SAVED"}));
+      sender.send(JSON.stringify({type:"ERROR",message:"Admin cannot enable or disable player deposits. Deposits run independently of Admin controls."}));
       return;
     }
     if (data.type === "DEPOSIT_REQUEST") {
       let identity = null; try { identity = sender.deserializeAttachment(); } catch {}
       if (identity?.role !== "player" || !identity.playerId) { sender.send(JSON.stringify({type:"ERROR",message:"Reconnect to the game before submitting a deposit"})); return; }
       const playerId = identity.playerId, player = this.roomState.players[playerId];
-      const config = this.roomState.depositConfig || {enabled:false};
       const reference = String(data.reference || "").trim().slice(0, 100);
       const amount = Number(data.amount), accountId=String(data.accountId||"").trim();
-      if (!player || !config.enabled) { sender.send(JSON.stringify({type:"ERROR",message:"Deposit is not enabled or player is not connected"})); return; }
+      if (!player) { sender.send(JSON.stringify({type:"ERROR",message:"Player is not connected"})); return; }
       if (!Number.isFinite(amount) || amount < 50 || amount > 5000) { sender.send(JSON.stringify({type:"ERROR",message:"Deposit amount must be between 50 and 5,000 ETB."})); return; }
       if (reference.length < 3) { sender.send(JSON.stringify({type:"ERROR",message:"Enter a valid payment reference"})); return; }
       await this.refreshReceivingAccounts();
@@ -1442,52 +1432,7 @@ export class BingoRoom {
       return;
     }
     if (data.type === "ADMIN_REVIEW_DEPOSIT") {
-      let admin = null;
-      try { admin = sender.deserializeAttachment(); } catch {}
-      if (admin?.role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
-      const id = String(data.depositId || "");
-      const deposit = this.roomState.deposits && this.roomState.deposits[id];
-      const decision = data.decision === "approved" || data.decision === "rejected" ? data.decision : "";
-      if (!deposit || !["pending","manual_review"].includes(deposit.status) || !decision) {
-        sender.send(JSON.stringify({type:"ERROR",message:"This deposit is no longer available for manual review."})); return;
-      }
-      const player = this.roomState.players?.[deposit.playerId];
-      if (!player) { sender.send(JSON.stringify({type:"ERROR",message:"The deposit player account was not found. No wallet change was made."})); return; }
-      const amount = Number(deposit.amount);
-      if (!Number.isFinite(amount) || amount < 50 || amount > 5000 || String(deposit.currency || "ETB").toUpperCase() !== "ETB") {
-        sender.send(JSON.stringify({type:"ERROR",message:"Invalid deposit amount or currency. No wallet change was made."})); return;
-      }
-      const now = Date.now();
-      if (decision === "approved") {
-        const referenceKey = value => String(value || "").trim().toUpperCase();
-        const ref = referenceKey(deposit.reference);
-        const alreadyCredited = Object.values(this.roomState.deposits || {}).some(d =>
-          d && d.id !== id && d.status === "approved" &&
-          referenceKey(d.verifiedTransactionReference || d.reference) === ref
-        );
-        if (!ref || alreadyCredited || deposit.creditedToWallet === true) {
-          sender.send(JSON.stringify({type:"ERROR",message:"This reference has already been credited or is invalid. No wallet change was made."})); return;
-        }
-        player.depositApproved = true;
-        player.walletBalance = (Number(player.walletBalance) || 0) + amount;
-        deposit.status = "approved";
-        deposit.verificationStatus = "manually_approved";
-        deposit.creditedToWallet = true;
-        deposit.creditedAt = now;
-        deposit.reviewedAt = now;
-        deposit.manualApproval = {adminPhone:String(admin.adminPhone || ""),method:"admin_checked_receiving_account",confirmedReceived:true,amount,reference:ref,approvedAt:now};
-        deposit.verificationMessage = "Manually approved by Admin after checking the receiving account. Wallet credited once.";
-      } else {
-        deposit.status = "rejected";
-        deposit.verificationStatus = "rejected";
-        deposit.reviewedAt = now;
-        deposit.reviewedBy = String(admin.adminPhone || "");
-        deposit.verificationMessage = "Rejected manually by Admin.";
-        player.depositApproved = false;
-      }
-      await this.saveState();
-      this.broadcast({type:"ROOM_STATE",data:this.roomState});
-      sender.send(JSON.stringify({type:"ADMIN_DEPOSIT_REVIEWED",depositId:id,decision,status:deposit.status}));
+      sender.send(JSON.stringify({type:"ERROR",message:"Admin transaction history is read-only. Deposits are verified automatically; Admin cannot approve or reject them."}));
       return;
     }
     if ((data.type === "ADMIN_APPROVE_CARD" || data.type === "ADMIN_REJECT_CARD") && (() => { try { return sender.deserializeAttachment()?.gameOptionId === "manual"; } catch { return false; } })()) {
@@ -1706,22 +1651,9 @@ export class BingoRoom {
       this.roomState.withdrawals[id] = {id,playerId,playerName:player.name,amount,currency:String(data.currency||"ETB").slice(0,8),method,account,status:"pending",createdAt:Date.now()};
       await this.saveState(); this.broadcast({type:"ROOM_STATE",data:this.roomState}); sender.send(JSON.stringify({type:"WITHDRAWAL_REQUEST_RECEIVED",withdrawalId:id})); return;
     }
-    if (data.type === "ADMIN_REVIEW_WITHDRAWAL") {
-      let role = null; try { role = sender.deserializeAttachment()?.role; } catch {}
-      if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
-      const id = String(data.withdrawalId||""), item = this.roomState.withdrawals && this.roomState.withdrawals[id];
-      const decision = data.decision === "approved" ? "approved" : data.decision === "rejected" ? "rejected" : "";
-      if (!item || item.status !== "pending" || !decision) { sender.send(JSON.stringify({type:"ERROR",message:"Withdrawal request is not pending"})); return; }
-      item.status = decision; item.reviewedAt = Date.now();
-      if (decision === "rejected") { const player = this.roomState.players[item.playerId]; if (player) player.walletBalance = (Number(player.walletBalance)||0) + item.amount; }
-      await this.saveState(); this.broadcast({type:"ROOM_STATE",data:this.roomState}); return;
-    }
-    if (data.type === "ADMIN_MARK_WITHDRAWAL_PAID") {
-      let role = null; try { role = sender.deserializeAttachment()?.role; } catch {}
-      if (role !== "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"})); return; }
-      const item = this.roomState.withdrawals && this.roomState.withdrawals[String(data.withdrawalId||"")];
-      if (!item || item.status !== "approved") { sender.send(JSON.stringify({type:"ERROR",message:"Only approved withdrawals can be marked paid"})); return; }
-      item.status = "paid"; item.paidAt = Date.now(); await this.saveState(); this.broadcast({type:"ROOM_STATE",data:this.roomState}); return;
+    if (data.type === "ADMIN_REVIEW_WITHDRAWAL" || data.type === "ADMIN_MARK_WITHDRAWAL_PAID") {
+      sender.send(JSON.stringify({type:"ERROR",message:"Admin transaction history is read-only. Admin cannot approve, reject, or mark withdrawals paid."}));
+      return;
     }
 
     if (data.type === "PLAYER_REGISTER") {
