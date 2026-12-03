@@ -393,18 +393,25 @@ function playOriginalBingoCall(number){
  const n=Number(number);if(!Number.isInteger(n)||n<1||n>75)return Promise.resolve(false);
  const useCorrection=n===46,player=useCorrection?playerOriginalCaller46Audio:playerOriginalCallerAudio,segment=PLAYER_ORIGINAL_CALL_SEGMENTS[n-1];
  if(!useCorrection&&!playerOriginalCallerAudio.src)return playerUserRecordingReady.then(ready=>ready?playOriginalBingoCall(n):false);
+ if(!useCorrection&&(!segment||segment[1]>player.duration+0.5)){console.warn("Original recording segment unavailable for number",n,player.duration);return Promise.resolve(false);}
  return new Promise(resolve=>{
-  let finished=false,poll=null,guard=null;
-  const cleanup=()=>{player.removeEventListener("ended",onEnded);player.removeEventListener("error",onError);player.removeEventListener("timeupdate",checkEnd);if(poll)clearInterval(poll);if(guard)clearTimeout(guard);if(stopActivePlayerAudio===stopCurrent)stopActivePlayerAudio=null;};
-  const finish=ok=>{if(finished)return;finished=true;cleanup();if(!useCorrection)player.pause();resolve(ok);};
-  const checkEnd=()=>{if(!useCorrection&&segment&&player.currentTime>=segment[1]-0.04)finish(true);};
-  const onEnded=()=>finish(true),onError=()=>finish(false),stopCurrent=()=>{player.pause();finish(false);};
+  let finished=false,poll=null,guard=null,seekHandler=null,seekTimeout=null;
+  const cleanup=()=>{player.removeEventListener("ended",onEnded);player.removeEventListener("error",onError);player.removeEventListener("timeupdate",checkEnd);player.removeEventListener("seeked",onSeeked);if(poll)clearInterval(poll);if(guard)clearTimeout(guard);if(seekTimeout)clearTimeout(seekTimeout);if(stopActivePlayerAudio===stopCurrent)stopActivePlayerAudio=null;};
+  const finish=ok=>{if(finished)return;finished=true;cleanup();player.pause();resolve(ok);};
+  const checkEnd=()=>{if(!useCorrection&&segment&&player.currentTime>=segment[1]-0.06)finish(true);};
+  const onEnded=()=>finish(true),onError=()=>finish(false),stopCurrent=()=>finish(false);
+  const onSeeked=()=>{if(finished)return;player.play().catch(()=>finish(false));};
   stopActivePlayerAudio=stopCurrent;
-  player.pause();player.currentTime=0;
-  if(!useCorrection&&segment)player.currentTime=segment[0];
+  player.pause();
   player.addEventListener("ended",onEnded);player.addEventListener("error",onError);player.addEventListener("timeupdate",checkEnd);
-  poll=setInterval(checkEnd,100);guard=setTimeout(()=>finish(false),useCorrection?12000:Math.max(6000,((segment?.[1]||0)-(segment?.[0]||0))*2500+5000));
-  player.play().catch(()=>finish(false));
+  poll=setInterval(checkEnd,60);guard=setTimeout(()=>finish(false),useCorrection?12000:Math.max(8000,((segment[1]-segment[0])*2500)+6000));
+  if(useCorrection){player.currentTime=0;player.play().catch(()=>finish(false));}
+  else{
+   const target=segment[0];
+   if(Math.abs(player.currentTime-target)<0.03){onSeeked();}
+   else{player.addEventListener("seeked",onSeeked,{once:true});player.currentTime=target;
+    seekTimeout=setTimeout(()=>{if(!finished&&Math.abs(player.currentTime-target)<0.25)onSeeked();},1200);}
+  }
  });
 }
 const announcedWinnerCards=new Set();
