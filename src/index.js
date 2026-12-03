@@ -621,8 +621,9 @@ export class BingoRoom {
       // Manual Lobby 8 is never advanced by the server. Admin starts its next round.
       if(game.controlMode!=="automatic")continue;
       const isHighPatternLobby=["auto-50","auto-100","auto-200"].includes(optionId);
-      const patterns=isHighPatternLobby?["4lines","5lines","6lines"]:["all5"];
-      const names={"all5":"Any 1 Line","4lines":"4 Any Line","5lines":"5 Any Line","6lines":"6 Any Line"};
+      const patterns=isHighPatternLobby?["4lines","5lines","6lines","blackout","different","2v2h","3v3h"]:["all5"];
+      const names={"all5":"Any 1 Line","4lines":"4 Any Line","5lines":"5 Any Line","6lines":"6 Any Line","blackout":"Full Black","different":"Four Different Lines","2v2h":"2 Up + 2 Row","3v3h":"3 Up + 3 Row"};
+
       if(game.winnerRoundPending){
         if(Number(game.winnerDisplay?.expiresAt||0)>now)continue;
         game.gameRound=(Number(game.gameRound)||1)+1;game.gameStarted=false;game.gameStartedAt=0;game.gameStartedBy="";
@@ -933,8 +934,8 @@ export class BingoRoom {
       const game = this.gameRooms[optionId];
       if(game.controlMode==="automatic"&&!game.gameStarted){
         const isHighPatternLobby=["auto-50","auto-100","auto-200"].includes(optionId);
-        const patterns=isHighPatternLobby?["4lines","5lines","6lines"]:["all5"];
-        const names={"all5":"Any 1 Line","4lines":"4 Any Line","5lines":"5 Any Line","6lines":"6 Any Line"};
+        const patterns=isHighPatternLobby?["4lines","5lines","6lines","blackout","different","2v2h","3v3h"]:["all5"];
+        const names={"all5":"Any 1 Line","4lines":"4 Any Line","5lines":"5 Any Line","6lines":"6 Any Line","blackout":"Full Black","different":"Four Different Lines","2v2h":"2 Up + 2 Row","3v3h":"3 Up + 3 Row"};
         if(!game.pattern||!patterns.includes(game.pattern)){
           const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
           const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
