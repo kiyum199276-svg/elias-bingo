@@ -1019,7 +1019,7 @@ export class BingoRoom {
       const identity=(()=>{try{return sender.deserializeAttachment()||{};}catch{return {};}})();
       const optionId=String(identity.gameOptionId||"");
       if(optionId&&this.gameRooms?.[optionId]){
-        const game=this.gameRooms[optionId],state={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
+        const game=this.gameRooms[optionId],state={...this.roomState,...game,gameOptionId:optionId,availableReceivingAccounts:Array.isArray(this.roomState.availableReceivingAccounts)?this.roomState.availableReceivingAccounts:[],players:{...(this.roomState.players||{})}};
         for(const [pid,p] of Object.entries(state.players)){const gp=game.players?.[pid]||{};state.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};}
         sender.send(JSON.stringify({type:"ROOM_STATE",data:state}));
       }else sender.send(JSON.stringify({ type: "ROOM_STATE", data: this.roomState }));
@@ -2135,7 +2135,8 @@ export class OwnerRegistry {
     }
     if(url.pathname==="/receiving-list" && request.method==="GET"){
       const gameId=String(url.searchParams.get("gameId")||"");
-      const assigned=gameId?Object.values(this.admins||{}).find(a=>a.gameId===gameId):null;
+      const normalizedGameId=String(gameId||"").trim();
+      const assigned=normalizedGameId?Object.values(this.admins||{}).find(a=>String(a.gameId||"").trim()===normalizedGameId):null;
       // A known Admin Game ID must use only that Admin's assigned deposit account.
       // Never fall back to the Main Owner's shared accounts for an Admin game.
       const accounts=gameId
