@@ -534,7 +534,13 @@ export class BingoRoom {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
-    this.ready = this.ctx.blockConcurrencyWhile(async () => {
+    // Start storage initialization without blocking the Durable Object's fetch event.
+    // WebSocket upgrades can complete immediately; message handlers await this.ready.
+    this.ready = this.initialize();
+  }
+
+  async initialize() {
+    await (async () => {
       this.roomState = await this.ctx.storage.get("roomState");
       this.adminToken = await this.ctx.storage.get("adminToken") || null;
       if (!this.roomState) {
@@ -616,7 +622,7 @@ export class BingoRoom {
       if (!Number.isFinite(Number(this.roomState.cardPrice))) this.roomState.cardPrice = 0;
       if (!Number.isFinite(Number(this.roomState.roundSalesTotal))) this.roomState.roundSalesTotal = 0;
       await this.scheduleCombinedRoomAlarm();
-    });
+    })();
   }
 
 
