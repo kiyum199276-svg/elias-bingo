@@ -410,11 +410,18 @@ async function playNextPlayerAudio(){
  if(!playerAudioEnabled||playerAudioPlaying||!playerAudioQueue.length)return;
  playerAudioPlaying=true;
  const item=playerAudioQueue.shift();
+ let isNumberCall=false;
  try{
   const callMatch=item.type!=="url"&&/^call-(\d+)$/.exec(item.key||"");
-  if(callMatch)await playOriginalBingoCall(Number(callMatch[1]));
+  if(callMatch){isNumberCall=true;await playOriginalBingoCall(Number(callMatch[1]));}
  }catch(error){console.warn("Player Bingo audio:",error.message||error);}
- finally{playerAudioPlaying=false;if(playerAudioQueue.length)playNextPlayerAudio();}
+ finally{
+  // Keep the player audio channel locked until the current number finishes,
+  // then leave a 5-second gap before the next called number can start.
+  if(isNumberCall)await new Promise(resolve=>setTimeout(resolve,5000));
+  playerAudioPlaying=false;
+  if(playerAudioQueue.length)playNextPlayerAudio();
+ }
 }
 const bingoSoundButton=document.getElementById("enableBingoSound");
 if(bingoSoundButton)bingoSoundButton.addEventListener("click",()=>{playerAudioEnabled=true;bingoSoundButton.textContent="Bingo sound enabled";bingoSoundButton.disabled=true;playNextPlayerAudio();});
