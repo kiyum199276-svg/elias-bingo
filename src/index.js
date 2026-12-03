@@ -2221,8 +2221,8 @@ export class OwnerRegistry {
         if(!byAdmin[key])byAdmin[key]={adminPhone:e.adminPhone,gameId:e.gameId,sales:0,currency:e.currency,transactions:0};
         byAdmin[key].sales+=Number(e.amount)||0;byAdmin[key].transactions++;
       }
-      const admins=Object.values(byAdmin).map(a=>({...a,adminIncome:a.sales*0.20,ownerShare:a.sales*0.20*0.25,adminNet:a.sales*0.20*0.75}));
-      const totals=admins.reduce((t,a)=>({sales:t.sales+a.sales,adminIncome:t.adminIncome+a.adminIncome,ownerShare:t.ownerShare+a.ownerShare,adminNet:t.adminNet+a.adminNet}),{sales:0,adminIncome:0,ownerShare:0,adminNet:0});
+      const admins=Object.values(byAdmin).map(a=>({...a,adminIncome:a.sales*0.20,ownerShare:a.sales*0.20*0.20,subOwnerShare:a.sales*0.20*0.10,adminNet:a.sales*0.20*0.70}));
+      const totals=admins.reduce((t,a)=>({sales:t.sales+a.sales,adminIncome:t.adminIncome+a.adminIncome,ownerShare:t.ownerShare+a.ownerShare,subOwnerShare:t.subOwnerShare+a.subOwnerShare,adminNet:t.adminNet+a.adminNet}),{sales:0,adminIncome:0,ownerShare:0,subOwnerShare:0,adminNet:0});
       return new Response(JSON.stringify({month,admins,totals,transactionCount:rows.length}),{headers:{"Content-Type":"application/json"}});
     }
     if(url.pathname==="/admin-create" && request.method==="POST"){
