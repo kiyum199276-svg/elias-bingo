@@ -31,7 +31,7 @@ function verifyServerBingoCard(card, calledNumbers, pattern) {
     case "all5": return done.length>0;
     case "fourcorners": return all(corners);
     case "xpattern": return all([0,6,12,18,24,4,8,16,20]);
-    case "plus": return all([2,7,10,11,12,13,14,17,22]);
+    case "plus": return all([7,11,12,13,17]);
     case "topbottom": return all([0,1,2,3,4,20,21,22,23,24]);
     case "frame": return all([0,1,2,3,4,5,9,10,14,15,19,20,21,22,23,24]);
     case "innerbox": return all([6,7,8,11,13,16,17,18]);
@@ -629,8 +629,9 @@ export class BingoRoom {
         game.calledNumbers=[];game.roundSalesTotal=0;game.cards={};game.claims={};game.winnerRoundPending=false;
         game.winnerDisplay=null;game.autoStartStartedAt=0;game.autoStartCompletedAt=0;game.nextCallAt=0;
         const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
-        const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
-        game.pattern=pool[secureRandomIndex(pool.length)];game.patternName=names[game.pattern];game.patternMode="auto";
+        if(!game.pattern||!patterns.includes(game.pattern)){
+          const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
+          game.pattern=pool[secureRandomIndex(pool.length)];game.patternName=names[game.pattern];game.patternMode="auto";
         game.patternHistory=[...(game.patternHistory||[]),game.pattern].slice(-100);
         for(const player of Object.values(game.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;player.cardPurchases=[];}
         changed=true;await this.broadcastGameRoom(optionId);continue;
@@ -674,7 +675,7 @@ export class BingoRoom {
       if(!game.autoStartStartedAt||Number(game.autoStartCompletedAt)||cardCount<1)continue;
       const autoStartDelay=cardCount>1?80000:7000;
       if(now<Number(game.autoStartStartedAt)+autoStartDelay)continue;
-      if(!game.pattern){
+      if(!game.pattern||!patterns.includes(game.pattern)){
         const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
         const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
         game.pattern=pool[secureRandomIndex(pool.length)];game.patternName=names[game.pattern];
@@ -931,7 +932,7 @@ export class BingoRoom {
       if (identity.role !== "admin" && identity.role !== "player") { sender.send(JSON.stringify({type:"ERROR",message:"Log in before selecting a game."})); return; }
       try { sender.serializeAttachment({...identity,gameOptionId:optionId}); } catch {}
       const game = this.gameRooms[optionId];
-      if(game.controlMode==="automatic"&&!game.gameStarted&&!game.pattern){
+      if(game.controlMode==="automatic"&&!game.gameStarted){
         const isHighPatternLobby=["auto-50","auto-100","auto-200"].includes(optionId);
         const patterns=isHighPatternLobby?["4lines","5lines","6lines"]:["all5"];
         const names={"all5":"Any 1 Line","4lines":"4 Any Line","5lines":"5 Any Line","6lines":"6 Any Line"};
@@ -940,6 +941,8 @@ export class BingoRoom {
         game.pattern=pool[secureRandomIndex(pool.length)];
         game.patternName=names[game.pattern];game.patternMode="auto";
         game.patternHistory=[...(game.patternHistory||[]),game.pattern].slice(-100);
+        }
+        game.patternName=names[game.pattern]||game.pattern;
         game.updatedAt=Date.now();await this.saveGameRooms();
       }
       const state = {...this.roomState, ...game, players:{...(this.roomState.players||{})}};
