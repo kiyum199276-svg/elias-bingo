@@ -293,7 +293,7 @@ export default {
         if(url.pathname==="/subowner/admins/update"&&request.method==="POST"){
           let body={};try{body=await request.json()}catch{}
           const phone=normalizePhone(body.phone),gameId=String(body.gameId||""),action=String(body.action||"");
-          if(!phone||!["enable","disable","reset-password","update-deposit"].includes(action))return ownerJson({error:"Invalid Admin update request."},400);
+          if(!phone||!["enable","disable","remove","reset-password","update-deposit"].includes(action))return ownerJson({error:"Invalid Admin update request."},400);
           if(action==="update-deposit"&&!permissions.managePayments)return ownerJson({error:"The Main Owner has not granted payment-management permission."},403);
           const existingResponse=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId})});
           const existingAdmin=await existingResponse.json().catch(()=>null);
@@ -408,7 +408,7 @@ export default {
       if (url.pathname === "/owner/admins/update" && request.method === "POST") {
         let body={}; try { body=await request.json(); } catch {}
         const phone=normalizePhone(body.phone), action=String(body.action||""), gameId=String(body.gameId||"");
-        if (!phone || !["enable","disable","reset-password","update-deposit"].includes(action)) return ownerJson({error:"Invalid Admin update request."},400);
+        if (!phone || !["enable","disable","remove","reset-password","update-deposit"].includes(action)) return ownerJson({error:"Invalid Admin update request."},400);
         let passwordData={};
         if(action==="update-deposit"){const depositProvider=String(body.depositProvider||"").trim(),depositLabel=String(body.depositLabel||"").trim().slice(0,60),depositNumber=String(body.depositNumber||"").trim().slice(0,80);if(!["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"].includes(depositProvider)||!depositLabel||!depositNumber)return ownerJson({error:"Enter a supported provider, deposit label and account number."},400);passwordData={depositProvider,depositLabel,depositNumber};}
         if(action==="reset-password"){
@@ -2190,6 +2190,7 @@ export class OwnerRegistry {
       let body={};try{body=await request.json()}catch{}
       const account=this.subowners[String(body.phone||"")];
       if(!account)return new Response(JSON.stringify({error:"Sub-Owner account not found."}),{status:404,headers:{"Content-Type":"application/json"}});
+      if(body.action==="remove"){delete this.admins[String(body.phone)];await this.ctx.storage.put("admins",this.admins);return new Response(JSON.stringify({ok:true,message:"Admin account removed."}),{headers:{"Content-Type":"application/json"}})}
       if(body.action==="enable")account.active=true;
       else if(body.action==="disable"){account.active=false;account.authVersion=(Number(account.authVersion)||0)+1;}
       else if(body.action==="permissions"&&body.permissions&&typeof body.permissions==="object")account.permissions=body.permissions;
