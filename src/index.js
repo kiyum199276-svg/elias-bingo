@@ -24,6 +24,7 @@ function verifyServerBingoCard(card, calledNumbers, pattern) {
     case "3v3h": return v>=3&&h>=3;
     case "different": return corners.every(i=>marked[i])&&v>=1&&h>=1&&done.some(x=>x.type==="d");
     case "blackout": return marked.every(Boolean);
+    case "all5": return done.length>0||all(corners)||all([2,7,10,11,12,13,14,17,22]);
     case "fourcorners": return all(corners);
     case "xpattern": return all([0,6,12,18,24,4,8,16,20]);
     case "plus": return all([2,7,10,11,12,13,14,17,22]);
@@ -603,8 +604,8 @@ export class BingoRoom {
   }
   async processIndependentGameRooms(now=Date.now()) {
     let changed=false;
-    const patterns=["6lines","5lines","4lines","2v2h","3v3h","different","blackout"];
-    const names={"6lines":"6 Any Line","5lines":"5 Any Line","4lines":"4 Any Line","2v2h":"2 Up + 2 Row","3v3h":"3 Up + 3 Row","different":"4 Different Lines","blackout":"Fully Black / Blackout"};
+    const patterns=["all5"];
+    const names={"all5":"Any of 5 Patterns"};
     for(const [optionId,game] of Object.entries(this.gameRooms||{})){
       if(game.winnerRoundPending && game.controlMode==="admin"){
         if(Number(game.winnerDisplay?.expiresAt||0)>now)continue;
@@ -922,7 +923,7 @@ export class BingoRoom {
       const game = this.gameRooms[optionId];
       if(game.controlMode==="automatic"&&!game.gameStarted&&!game.pattern){
         const patterns=["6lines","5lines","4lines","2v2h","3v3h","different","blackout"];
-        const names={"6lines":"6 Any Line","5lines":"5 Any Line","4lines":"4 Any Line","2v2h":"2 Up + 2 Row","3v3h":"3 Up + 3 Row","different":"4 Different Lines","blackout":"Fully Black / Blackout"};
+        const names={"all5":"Any of 5 Patterns"};
         const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
         const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
         game.pattern=pool[secureRandomIndex(pool.length)];
@@ -1920,7 +1921,7 @@ export class BingoRoom {
     if (this.roomState.gameStarted || Number(this.roomState.autoStartCompletedAt) || this.roomState.winnerRoundPending) return false;
     const mode=this.roomState.patternMode==="manual"?"manual":"auto";
     if(mode==="auto"){
-      const all=["6lines","5lines","4lines","2v2h","3v3h","different","blackout"];
+      const all=["all5"];
       const history=Array.isArray(this.roomState.patternHistory)?this.roomState.patternHistory:[];
       const recent=history.slice(-6),available=all.filter(x=>!recent.includes(x));
       const pool=available.length?available:all.filter(x=>x!==this.roomState.pattern);
