@@ -55,9 +55,22 @@ with tempfile.TemporaryDirectory() as temp_dir:
              "-map_metadata", "-1", str(target)],
             check=True,
         )
-        if not target.exists() or target.stat().st_size < 1000:
-            raise SystemExit(f"Generated segment is missing or unexpectedly small: {name}")
-        print(f"{name}: {float(start):.2f}s–{float(end):.2f}s ({target.stat().st_size} bytes)")
+        if not target.exists() or target.stat().st_size < 128:
+            raise SystemExit(f"Generated segment is missing or invalid: {name}")
+        clip_probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=noprint_wrappers=1:nokey=1", str(target)],
+            check=True, capture_output=True, text=True,
+        )
+        clip_duration = float(clip_probe.stdout.strip())
+        expected_duration = float(end) - float(start)
+        if abs(clip_duration - expected_duration) > 0.35:
+            raise SystemExit(
+                f"{name} duration mismatch: expected {expected_duration:.2f}s, "
+                f"got {clip_duration:.2f}s."
+            )
+        print(f"{name}: {float(start):.2f}s–{float(end):.2f}s "
+              f"({target.stat().st_size} bytes, {clip_duration:.2f}s)")
 
     # Preserve the separate owner-provided G46 correction clip without re-encoding it.
     correction = ROOT / "bingo-caller-46.mp3"
