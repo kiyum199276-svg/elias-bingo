@@ -13,6 +13,18 @@ h1{font-size:22px;margin:0 0 8px}#status{font-size:13px;color:#dbeafe}
 .stat{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:12px;min-width:130px}
 .stat strong{display:block;font-size:22px}.stat span{font-size:12px;color:#64748b}
 #depositList{display:grid;gap:10px}
+.tabs{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}
+.tabs button{padding:9px 12px;font-size:13px}
+.tabs button.active{outline:2px solid var(--eb-gold)}
+.view-panel[hidden]{display:none}
+#withdrawalList{display:grid;gap:10px}
+.withdrawal{background:var(--eb-card);border:1px solid var(--eb-line);border-radius:10px;padding:14px;overflow-wrap:anywhere}
+.withdrawal .meta{margin:5px 0}
+.withdrawal-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.withdrawal-actions button{padding:8px 11px;font-size:13px}
+.sales-grid{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.sales-grid .stat{min-width:145px}
+#scanStatus{font-size:12px;color:var(--eb-pink);margin:8px 0}
 .deposit{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:14px;overflow-wrap:anywhere}
 .deposit h2{font-size:17px;margin:0 0 8px}.meta{font-size:13px;color:#475569;margin:5px 0;line-height:1.45}
 .status{font-weight:bold}.pending{color:#a16207}.approved{color:#15803d}.rejected{color:#b91c1c}
@@ -59,7 +71,29 @@ h1,.brand,.loginBrand,.dashboard-header h2,header h1,header h2{color:#F5C75E!imp
  <div class="stat"><strong id="rejected">0</strong><span>Rejected</span></div>
 </div>
 <div style="margin:0 0 14px"><button id="refresh" type="button">Refresh now</button> <button id="back" type="button">Back to Admin</button> <button id="logout" type="button">Log out</button></div>
-<div id="depositList"><div class="notice">Waiting for deposit data…</div></div>
+<nav class="tabs" aria-label="Admin financial sections">
+ <button type="button" class="active" data-view="deposits">Deposit History</button>
+ <button type="button" data-view="withdrawals">Withdrawal Approval</button>
+ <button type="button" data-view="sales">Cards Sold & Admin Share</button>
+</nav>
+<section id="depositsView" class="view-panel"><div id="depositList"><div class="notice">Waiting for deposit data…</div></div></section>
+<section id="withdrawalsView" class="view-panel" hidden>
+ <div class="summary">
+  <div class="stat"><strong id="withdrawalTotal">0</strong><span>Total withdrawals</span></div>
+  <div class="stat"><strong id="withdrawalPending">0</strong><span>Pending</span></div>
+  <div class="stat"><strong id="withdrawalApproved">0</strong><span>Approved</span></div>
+  <div class="stat"><strong id="withdrawalPaid">0</strong><span>Paid</span></div>
+ </div>
+ <div id="withdrawalList"><div class="notice">Waiting for withdrawal data…</div></div>
+</section>
+<section id="salesView" class="view-panel" hidden>
+ <div class="sales-grid">
+  <div class="stat"><strong id="cardsSold">0</strong><span>Total cards sold</span></div>
+  <div class="stat"><strong id="salesTotal">0.00 ETB</strong><span>Total card sales</span></div>
+  <div class="stat"><strong id="adminShare">0.00 ETB</strong><span>Admin 20% share</span></div>
+ </div>
+ <div id="scanStatus">Checking all game lobbies…</div>
+</section>
 </div>
 <script>
 "use strict";
@@ -67,7 +101,15 @@ const API="https://elias-bingo.elum199276kk.workers.dev";
 const SERVER="wss://elias-bingo.elum199276kk.workers.dev/room/";
 const statusEl=document.getElementById("status");
 let socket=null,refreshTimer=null,reconnectTimer=null,session=null;
+let gameOptions=[],scanIndex=0,scannedGames=new Map(),latestRoom=null;
 function setStatus(t){statusEl.textContent=t;}
+function switchView(name){
+ document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("active",b.dataset.view===name));
+ document.getElementById("depositsView").hidden=name!=="deposits";
+ document.getElementById("withdrawalsView").hidden=name!=="withdrawals";
+ document.getElementById("salesView").hidden=name!=="sales";
+}
+document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("button[data-view]");if(b)switchView(b.dataset.view);});
 function showDeposits(room){
  const deposits=Object.values(room&&room.deposits||{}).filter(Boolean).sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
  const count=x=>deposits.filter(d=>String(d.status||"pending").toLowerCase()===x).length;
@@ -107,6 +149,87 @@ function showDeposits(room){
   root.appendChild(card);
  });
 }
+function showWithdrawals(room){
+ const items=Object.values(room&&room.withdrawals||{}).filter(Boolean).sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
+ const count=s=>items.filter(x=>String(x.status||"pending").toLowerCase()===s).length;
+ document.getElementById("withdrawalTotal").textContent=items.length;
+ document.getElementById("withdrawalPending").textContent=count("pending")+count("failed")+count("manual_review");
+ document.getElementById("withdrawalApproved").textContent=count("approved");
+ document.getElementById("withdrawalPaid").textContent=count("paid");
+ const root=document.getElementById("withdrawalList");root.replaceChildren();
+ if(!items.length){root.innerHTML='<div class="notice">No withdrawal requests have been received for this Game ID.</div>';return;}
+ items.forEach(item=>{
+  const card=document.createElement("article");card.className="withdrawal";
+  const title=document.createElement("h2");title.textContent=(item.playerName||"Player")+" • "+Number(item.amount||0).toFixed(2)+" "+(item.currency||"ETB");card.appendChild(title);
+  const line=(label,value)=>{const el=document.createElement("div");el.className="meta";el.textContent=label+": "+(value||"—");card.appendChild(el);};
+  const state=String(item.status||"pending").toLowerCase();
+  line("Status",state.toUpperCase());line("Method",item.method);line("Account",item.account);
+  line("Requested",Number(item.createdAt)?new Date(Number(item.createdAt)).toLocaleString():"—");
+  if(item.approvedAt)line("Approved",new Date(Number(item.approvedAt)).toLocaleString());
+  if(item.paidAt)line("Paid",new Date(Number(item.paidAt)).toLocaleString());
+  const actions=document.createElement("div");actions.className="withdrawal-actions";
+  if(["pending","failed","manual_review"].includes(state)){
+   const approve=document.createElement("button");approve.type="button";approve.textContent="Approve withdrawal";approve.dataset.action="ADMIN_APPROVE_WITHDRAWAL";approve.dataset.id=String(item.id||"");actions.appendChild(approve);
+  }else if(state==="approved"){
+   const paid=document.createElement("button");paid.type="button";paid.textContent="Mark paid (only after sending money)";paid.dataset.action="ADMIN_MARK_WITHDRAWAL_PAID";paid.dataset.id=String(item.id||"");actions.appendChild(paid);
+  }
+  if(actions.children.length)card.appendChild(actions);
+  root.appendChild(card);
+ });
+}
+function renderSales(){
+ let cards=0,revenue=0;
+ for(const game of scannedGames.values()){
+  for(const player of Object.values(game.players||{})){
+   for(const purchase of (Array.isArray(player.cardPurchases)?player.cardPurchases:[])){
+    if(!purchase||!Array.isArray(purchase.cards))continue;
+    cards+=purchase.cards.length;
+    revenue+=Math.max(0,Number(purchase.total)||0);
+   }
+  }
+ }
+ document.getElementById("cardsSold").textContent=cards.toLocaleString();
+ document.getElementById("salesTotal").textContent=revenue.toFixed(2)+" ETB";
+ document.getElementById("adminShare").textContent=(revenue*.2).toFixed(2)+" ETB";
+ document.getElementById("scanStatus").textContent="Scanned "+scannedGames.size+" of "+gameOptions.length+" game lobbies. Sales include recorded card purchases across rounds.";
+}
+function scanNextGame(){
+ if(!socket||socket.readyState!==WebSocket.OPEN)return;
+ if(scanIndex>=gameOptions.length){renderSales();return;}
+ const option=gameOptions[scanIndex];
+ document.getElementById("scanStatus").textContent="Checking "+(option.price?option.price+" ETB":"Manual")+" lobby ("+(scanIndex+1)+"/"+gameOptions.length+")…";
+ socket.send(JSON.stringify({type:"ADMIN_SELECT_GAME_OPTION",gameOptionId:option.id}));
+}
+function handleGameOptions(options){
+ gameOptions=Array.isArray(options)?options:[];
+ scanIndex=0;scannedGames.clear();
+ if(!gameOptions.length){document.getElementById("scanStatus").textContent="No game lobbies were returned by the server.";renderSales();return;}
+ scanNextGame();
+}
+function handleRoomState(room){
+ if(!room)return;
+ if(room.gameOptionId){
+  scannedGames.set(String(room.gameOptionId),room);
+  scanIndex++;
+  renderSales();
+  scanNextGame();
+ }else{
+  latestRoom=room;
+  showDeposits(room);
+  showWithdrawals(room);
+ }
+}
+document.getElementById("withdrawalList").addEventListener("click",e=>{
+ const button=e.target.closest("button[data-action]");
+ if(!button||!socket||socket.readyState!==WebSocket.OPEN)return;
+ const id=button.dataset.id,action=button.dataset.action;
+ if(!id)return;
+ if(action==="ADMIN_MARK_WITHDRAWAL_PAID"&&!window.confirm("Confirm the money has already been sent to the player's account. Only then mark this withdrawal paid."))return;
+ if(action==="ADMIN_APPROVE_WITHDRAWAL"&&!window.confirm("Approve this withdrawal request? It will not be marked paid until you send the money and mark it paid."))return;
+ button.disabled=true;button.textContent="Processing…";
+ socket.send(JSON.stringify({type:action,withdrawalId:id}));
+ setStatus(action==="ADMIN_APPROVE_WITHDRAWAL"?"Approving withdrawal…":"Updating payment status…");
+});
 function disconnect(){if(refreshTimer)clearInterval(refreshTimer);refreshTimer=null;if(reconnectTimer)clearTimeout(reconnectTimer);reconnectTimer=null;if(socket){try{socket.close()}catch{}socket=null;}}
 function showLogin(message){disconnect();session=null;document.getElementById("dashboard").hidden=true;document.getElementById("loginScreen").hidden=false;if(message)document.getElementById("loginStatus").textContent=message;}
 function connect(){
@@ -119,10 +242,13 @@ function connect(){
   if(m.type==="ADMIN_AUTH_OK"){
    setStatus("Connected • Game ID: "+session.gameId+" • Live updates every 5 seconds");
    ws.send(JSON.stringify({type:"GET_STATE"}));
+   ws.send(JSON.stringify({type:"GET_GAME_OPTIONS"}));
    if(refreshTimer)clearInterval(refreshTimer);
    refreshTimer=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},5000);
-  }else if(m.type==="ROOM_STATE"&&m.data){showDeposits(m.data);}
-  else if(m.type==="ERROR"){document.querySelectorAll(".actions button").forEach(button=>button.disabled=false);setStatus("Admin action error: "+(m.message||"Access denied"));if(/invalid|expired|unauthor/i.test(m.message||""))showLogin("Admin authentication failed. Please sign in again.");}
+  }else if(m.type==="GAME_OPTIONS"){handleGameOptions(m.options);}
+  else if(m.type==="ROOM_STATE"&&m.data){handleRoomState(m.data);}
+  else if(m.type==="WITHDRAWAL_STATUS_UPDATED"){setStatus("Withdrawal status updated: "+String(m.status||"").toUpperCase());if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:"GET_STATE"}));}
+  else if(m.type==="ERROR"){document.querySelectorAll(".withdrawal-actions button").forEach(button=>button.disabled=false);document.querySelectorAll(".actions button").forEach(button=>button.disabled=false);setStatus("Admin action error: "+(m.message||"Access denied"));if(/invalid|expired|unauthor/i.test(m.message||""))showLogin("Admin authentication failed. Please sign in again.");}
  });
  ws.addEventListener("close",()=>{if(socket!==ws)return;setStatus("Disconnected. Reconnecting…");reconnectTimer=setTimeout(connect,3000);});
  ws.addEventListener("error",()=>{if(socket===ws)setStatus("Connection error. Retrying…");});
@@ -145,7 +271,7 @@ document.getElementById("loginForm").addEventListener("submit",async e=>{
  }catch(err){document.getElementById("loginStatus").textContent=err.message||"Admin login failed. Check your phone number and password.";}
  finally{button.disabled=false;}
 });
-document.getElementById("refresh").addEventListener("click",()=>{if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:"GET_STATE"}));else connect();});
+document.getElementById("refresh").addEventListener("click",()=>{if(socket&&socket.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:"GET_STATE"}));socket.send(JSON.stringify({type:"GET_GAME_OPTIONS"}));}else connect();});
 document.getElementById("back").addEventListener("click",()=>{location.href="admin-live.html";});
 document.getElementById("logout").addEventListener("click",()=>{showLogin("You have logged out. Sign in again to view deposit requests.");document.getElementById("adminPhone").value="";});
 showLogin();
