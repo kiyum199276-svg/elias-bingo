@@ -17,7 +17,7 @@
 </main><script>
 "use strict";
 const API="https://elias-bingo.elum199276kk.workers.dev";
-const token=sessionStorage.getItem("eliasOwnerToken")||"";
+const token=sessionStorage.getItem("eliasOwnerToken")||localStorage.getItem("eliasOwnerToken")||"";
 const $=id=>document.getElementById(id);
 async function request(path,options={}){const r=await fetch(API+path,{...options,headers:{"Content-Type":"application/json",Authorization:"Bearer "+token,...(options.headers||{})}});const d=await r.json().catch(()=>({error:"Invalid server response."}));if(!r.ok)throw new Error(d.error||"Request failed.");return d}
 function message(s){$("message").textContent=s}
