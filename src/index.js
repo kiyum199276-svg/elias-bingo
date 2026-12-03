@@ -647,7 +647,10 @@ export class BingoRoom {
       if (game.winnerRoundPending) due = Number(game.winnerDisplay?.expiresAt) || now + 7000;
       else if (game.controlMode !== "automatic") continue;
       else if (game.gameStarted) due = Number(game.nextCallAt) || now + 5000;
-      else if (game.autoStartStartedAt) due = Number(game.autoStartStartedAt) + 80000;
+      else if (game.autoStartStartedAt) {
+        const cardCount=Object.values(game.players||{}).reduce((sum,p)=>sum+(p.cardPurchases||[]).filter(x=>x.paymentMethod==="wallet"&&Number(x.gameRound)===Number(game.gameRound)).reduce((n,x)=>n+(x.cards||[]).length,0),0);
+        due = Number(game.autoStartStartedAt) + (cardCount>1?80000:7000);
+      }
       if (due) nextAt = nextAt ? Math.min(nextAt, due) : due;
     }
     if(nextAt)await this.ctx.storage.setAlarm(nextAt);
@@ -726,9 +729,10 @@ export class BingoRoom {
         } else game.nextCallAt=now+5000;
         changed=true;await this.broadcastGameRoom(optionId);continue;
       }
-      if(!game.autoStartStartedAt||Number(game.autoStartCompletedAt)||now<Number(game.autoStartStartedAt)+80000)continue;
       const cardCount=Object.values(game.players||{}).reduce((sum,p)=>sum+(p.cardPurchases||[]).filter(x=>x.paymentMethod==="wallet"&&Number(x.gameRound)===Number(game.gameRound)).reduce((n,x)=>n+(x.cards||[]).length,0),0);
-      if(cardCount<=1){game.autoStartStartedAt=0;changed=true;continue;}
+      if(!game.autoStartStartedAt||Number(game.autoStartCompletedAt)||cardCount<1)continue;
+      const autoStartDelay=cardCount>1?80000:7000;
+      if(now<Number(game.autoStartStartedAt)+autoStartDelay)continue;
       if(!game.pattern){
         const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
         const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
@@ -1013,7 +1017,7 @@ export class BingoRoom {
       game.autoStartEnabled = optionId !== "manual";
       if (optionId !== "manual" && !game.autoStartStartedAt) {
         const count=Object.values(game.players).reduce((sum,p)=>sum+(p.cardPurchases||[]).filter(x=>x.paymentMethod==="wallet"&&Number(x.gameRound)===Number(game.gameRound)).reduce((n,x)=>n+(x.cards||[]).length,0),0);
-        if (count>1) game.autoStartStartedAt=Date.now();
+        if (count>=1) game.autoStartStartedAt=Date.now();
       }
       game.updatedAt=Date.now();
       await this.saveState(); await this.saveGameRooms(); await this.scheduleCombinedRoomAlarm();
@@ -1970,13 +1974,13 @@ export class BingoRoom {
   async markAutoStartFirstPlayerJoin() {
     const cardCount=this.getAutoStartWalletCardCount();
     if(this.roomState.gameStarted||Number(this.roomState.autoStartCompletedAt)||this.roomState.winnerRoundPending)return;
-    if(!this.roomState.autoStartEnabled||cardCount<=1){
+    if(!this.roomState.autoStartEnabled||cardCount<1){
       this.roomState.autoStartStartedAt=0;
       await this.ctx.storage.deleteAlarm();
       return;
     }
     if(!Number(this.roomState.autoStartStartedAt))this.roomState.autoStartStartedAt=Date.now();
-    await this.scheduleRoomAlarm(Number(this.roomState.autoStartStartedAt)+80000);
+    await this.scheduleRoomAlarm(Number(this.roomState.autoStartStartedAt)+(cardCount>1?80000:7000));
     await this.saveState();
   }
   async refreshReceivingAccounts() {
@@ -2095,9 +2099,10 @@ export class BingoRoom {
     }
     const startedAt=Number(this.roomState.autoStartStartedAt)||0;
     if(!startedAt||this.roomState.gameStarted||Number(this.roomState.autoStartCompletedAt)||!this.roomState.autoStartEnabled){await this.scheduleCombinedRoomAlarm();return;}
-    const deadline=startedAt+80000;
+    const cardCount=this.getAutoStartWalletCardCount();
+    if(cardCount<1){this.roomState.autoStartStartedAt=0;await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});await this.scheduleCombinedRoomAlarm();return;}
+    const deadline=startedAt+(cardCount>1?80000:7000);
     if(Date.now()<deadline){await this.scheduleRoomAlarm(deadline);return;}
-    if(this.getAutoStartWalletCardCount()<=1){this.roomState.autoStartStartedAt=0;await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});await this.scheduleCombinedRoomAlarm();return;}
     await this.startAutomaticGame("80-second-server-timer");
   }
   webSocketClose() {}
