@@ -111,12 +111,12 @@ registerButton.addEventListener("click",()=>{
   }
  });
  socket.addEventListener("error",()=>{
-  if(finished)return;finished=true;clearTimeout(timeout);registerButton.disabled=false;
-  status.textContent="Connection error. Check your internet and Game ID.";
+  if(finished)return;
+  status.textContent="Connection failed. Checking server response…";
  });
- socket.addEventListener("close",()=>{
+ socket.addEventListener("close",(event)=>{
   clearTimeout(timeout);
-  if(!finished){finished=true;registerButton.disabled=false;status.textContent="Disconnected before the server confirmed registration. Please try again.";}
+  if(!finished){finished=true;registerButton.disabled=false;status.textContent="Connection closed before registration (code "+event.code+(event.reason?", "+String(event.reason).slice(0,100):"") + "). Check the Game ID and try again.";}
  });
 });
 </script>
