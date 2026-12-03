@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/split-bingo-audio.yml'
       - 'scripts/split_bingo_audio.py'
+      - 'scripts/verify_bingo_audio.py'
       - 'ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html'
 
 permissions:
@@ -27,6 +28,8 @@ jobs:
           sudo apt-get install -y ffmpeg
       - name: Split Admin original recording into 75 correctly mapped clips
         run: python3 scripts/split_bingo_audio.py
+      - name: Verify every clip against Admin source timing and G46 correction
+        run: python3 scripts/verify_bingo_audio.py
       - name: Commit generated clips
         run: |
           git config user.name "github-actions[bot]"
