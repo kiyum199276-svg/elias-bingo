@@ -271,6 +271,16 @@ function installPage2Panel(){
  d.getElementById("addManualPaperWinner").addEventListener("click",()=>{if(!socket||socket.readyState!==WebSocket.OPEN){d.getElementById("manualPaperWinnerStatus").textContent="Connect Admin first.";return;}const playerId=d.getElementById("manualPaperWinnerPlayer").value,cardNumber=Number(d.getElementById("manualPaperWinnerCard").value);if(!playerId||!Number.isInteger(cardNumber)||cardNumber<1||cardNumber>300){d.getElementById("manualPaperWinnerStatus").textContent="Choose a paper player and enter their card number.";return;}socket.send(JSON.stringify({type:"ADMIN_ADD_MANUAL_PAPER_WINNER",playerId,cardNumber}));d.getElementById("addManualPaperWinner").disabled=true;d.getElementById("manualPaperWinnerStatus").textContent="Submitting paper winner for Admin review…";});
  const requests=d.getElementById("remoteCardRequests");
  requests.addEventListener("click",ev=>{const btn=ev.target.closest("button[data-card-action]");if(!btn||!socket||socket.readyState!==WebSocket.OPEN)return;socket.send(JSON.stringify({type:btn.dataset.cardAction,playerId:btn.dataset.playerId,cardNumber:Number(btn.dataset.cardNumber)}));btn.disabled=true;btn.textContent="Sending…";});
+ const withdrawals=d.getElementById("remoteWithdrawals");
+ withdrawals.addEventListener("click",ev=>{
+  const btn=ev.target.closest("button[data-withdrawal-action]");
+  if(!btn||!socket||socket.readyState!==WebSocket.OPEN)return;
+  const action=btn.dataset.withdrawalAction,id=btn.dataset.withdrawalId;
+  if(!id||btn.disabled)return;
+  if(action==="ADMIN_MARK_WITHDRAWAL_PAID"&&!confirm("Confirm that you have already sent "+(btn.parentElement.textContent||"")+" to the player's payment account?"))return;
+  btn.disabled=true;btn.textContent="Processing…";
+  socket.send(JSON.stringify({type:action,withdrawalId:id}));
+ });
  const claims=d.getElementById("publicWinnerContent");
  claims.addEventListener("click",ev=>{const btn=ev.target.closest("button[data-confirm-group]");if(!btn)return;btn.disabled=true;btn.textContent="Automatic verification and payment is in progress…";});
  d.getElementById("resetPlayerPassword").addEventListener("click",()=>{
@@ -527,8 +537,15 @@ function renderWithdrawals(room){
  const items=Object.values(room&&room.withdrawals||{}).filter(Boolean).sort((x,y)=>(Number(y.createdAt)||0)-(Number(x.createdAt)||0));
  if(!items.length){root.textContent="No withdrawal history yet.";return;}
  items.forEach(item=>{
-  const row=d.createElement("div");row.style.cssText="border:1px solid #d7dce5;border-radius:8px;padding:8px;margin:6px 0";
+  const row=d.createElement("div");row.style.cssText="border:1px solid #593C8C;border-radius:8px;padding:8px;margin:6px 0;background:#1B1025";
   const label=d.createElement("div");label.textContent=(item.playerName||"Player")+" • "+item.amount+" "+(item.currency||"ETB")+" • "+item.method+" • Account: "+item.account+" • "+String(item.status||"pending").toUpperCase()+" • "+(Number(item.createdAt)?new Date(Number(item.createdAt)).toLocaleString():"");row.appendChild(label);
+  const status=String(item.status||"pending").toLowerCase();
+  if(["pending","failed","manual_review"].includes(status)){
+   const approve=d.createElement("button");approve.type="button";approve.textContent="Approve withdrawal";approve.dataset.withdrawalAction="ADMIN_APPROVE_WITHDRAWAL";approve.dataset.withdrawalId=String(item.id||"");approve.style.cssText="margin:7px 6px 0 0;padding:7px 10px;border:0;border-radius:6px;background:#D92E45;color:white;font-weight:bold";row.appendChild(approve);
+   const note=d.createElement("small");note.textContent="Manual fallback: verify the request, then approve it.";note.style.cssText="display:block;margin-top:5px;color:#F5B4B8";row.appendChild(note);
+  }else if(status==="approved"){
+   const paid=d.createElement("button");paid.type="button";paid.textContent="Mark paid (after sending money)";paid.dataset.withdrawalAction="ADMIN_MARK_WITHDRAWAL_PAID";paid.dataset.withdrawalId=String(item.id||"");paid.style.cssText="margin-top:7px;padding:7px 10px;border:0;border-radius:6px;background:#D92E45;color:white;font-weight:bold";row.appendChild(paid);
+  }
   root.appendChild(row);
  });
 }
