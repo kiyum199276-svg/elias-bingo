@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ELIAS BINGO — Deposit History (Read Only)</title>
+<title>VICTORY BINGO — Deposit History (Read Only)</title>
 <style>
 #loginScreen{max-width:420px;margin:8vh auto;background:#fff;border:1px solid #cbd5e1;border-radius:14px;padding:22px;box-shadow:0 12px 32px #0004}#loginScreen h2{margin:0 0 14px;color:#17243a}#loginScreen input{display:block;width:100%;padding:13px;margin:10px 0;border:1px solid #94a3b8;border-radius:8px;font-size:16px}#loginStatus{display:block;margin-top:10px;color:#475569;font-size:13px;line-height:1.4}#dashboard[hidden],#loginScreen[hidden]{display:none}
 *{box-sizing:border-box}body{margin:0;padding:18px;font-family:Arial,sans-serif;background:#101827;color:#17243a}
@@ -20,7 +20,7 @@ button{padding:10px 14px;border:0;border-radius:8px;background:#f4c542;color:#17
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.actions button:disabled{opacity:.55;cursor:wait}.actions .reject{background:#fee2e2;color:#991b1b}.actions .approve{background:#dcfce7;color:#166534}
 .notice{background:#fff7ed;border:1px solid #fdba74;padding:14px;border-radius:10px}
 
-/* ELIAS BINGO FINAL BRAND PALETTE */
+/* VICTORY BINGO FINAL BRAND PALETTE */
 :root{color-scheme:dark;--eb-bg:#120D19;--eb-card:#281638;--eb-purple:#D9A7FF;--eb-red:#D92E45;--eb-pink:#F5B4B8;--eb-gold:#F5C75E;--eb-line:#59344F}
 html,body{background:var(--eb-bg)!important;color:var(--eb-pink)!important}
 header{background:linear-gradient(135deg,#120D19,#281638)!important;color:var(--eb-purple)!important;border-color:var(--eb-line)!important}
@@ -43,12 +43,15 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
 .pattern-banner,#selectionPattern,#playerAutoStartCountdown{background:#281638!important;color:var(--eb-gold)!important;border:1px solid var(--eb-gold)!important}
 #success,.notice{background:#281638!important;color:var(--eb-gold)!important;border:1px solid var(--eb-gold)!important}
 
+
+/* Unified golden Star Shine VICTORY BINGO branding */
+h1,.brand,.loginBrand,.dashboard-header h2,header h1,header h2{color:#F5C75E!important;text-shadow:0 0 7px #F5C75E66,0 0 14px #F5C75E44}
 </style>
 </head>
 <body>
 <section id="loginScreen"><h2>Admin Login Required</h2><form id="loginForm"><input id="adminPhone" type="tel" inputmode="tel" autocomplete="username" placeholder="Registered Admin phone number" required><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Admin password" required><button id="loginButton" type="submit">Sign in to view transaction history</button></form><span id="loginStatus">Enter your registered Admin phone number and password.</span></section>
 <div id="dashboard" hidden>
-<header><h1>ELIAS BINGO — Deposit Requests</h1><div id="status">Authenticating Admin…</div></header>
+<header><h1>VICTORY BINGO — Deposit Requests</h1><div id="status">Authenticating Admin…</div></header>
 <div class="summary">
  <div class="stat"><strong id="total">0</strong><span>Total requests</span></div>
  <div class="stat"><strong id="pending">0</strong><span>Pending</span></div>
