@@ -7,11 +7,12 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebSettings;
+import android.webkit.WebResourceRequest;
 import android.view.View;
-import android.view.KeyEvent;
 
 public class MainActivity extends Activity {
     private WebView webView;
+    private boolean usingOfflineFallback = false;
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -25,10 +26,20 @@ public class MainActivity extends Activity {
         settings.setLoadsImagesAutomatically(true);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request,
+                                        android.webkit.WebResourceError error) {
+                super.onReceivedError(view, request, error);
+                if (request.isForMainFrame() && !usingOfflineFallback) {
+                    usingOfflineFallback = true;
+                    view.loadUrl("file:///android_asset/" + BuildConfig.START_PAGE);
+                }
+            }
+        });
         webView.setWebChromeClient(new WebChromeClient());
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        if (savedInstanceState == null) webView.loadUrl("file:///android_asset/" + BuildConfig.START_PAGE);
+        if (savedInstanceState == null) webView.loadUrl(BuildConfig.START_URL);
         else webView.restoreState(savedInstanceState);
     }
 
