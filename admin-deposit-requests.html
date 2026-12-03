@@ -83,7 +83,24 @@ function showDeposits(room){
   line("Receiving account",(dep.receivingAccount&&dep.receivingAccount.label)||"—");
   line("Account number",(dep.receivingAccount&&dep.receivingAccount.accountNumber)||"—");
   line("Submitted",Number(dep.createdAt)?new Date(Number(dep.createdAt)).toLocaleString():"—");
+  if(dep.verifyResult&&dep.verifyResult.verified===true){
+   line("Verified amount received",Number(dep.actualReceivedAmount??dep.verifyResult.amount).toFixed(2)+" ETB");
+   line("Player requested",Number(dep.amount||0).toFixed(2)+" ETB");
+  }
   if(dep.verificationMessage)line("Verification note",dep.verificationMessage);
+  if(String(dep.status||"").toLowerCase()==="pending"&&String(dep.verificationStatus||"").toLowerCase()==="manual_review"&&dep.verifyResult&&dep.verifyResult.verified===true){
+   const controls=document.createElement("div");controls.className="actions";
+   const amount=document.createElement("input");amount.type="number";amount.min="50";amount.max=String(Number(dep.actualReceivedAmount??dep.verifyResult.amount));amount.step="0.01";amount.value=String(Number(dep.amount||0));amount.setAttribute("aria-label","Amount to credit in ETB");amount.style.cssText="width:130px;padding:10px;border-radius:8px;background:#1B1025;color:#F5B4B8;border:1px solid #754B91";
+   const approve=document.createElement("button");approve.type="button";approve.className="approve";approve.textContent="Approve adjusted amount";approve.addEventListener("click",()=>{
+    const approvedAmount=Number(amount.value),received=Number(dep.actualReceivedAmount??dep.verifyResult.amount);
+    if(!Number.isFinite(approvedAmount)||approvedAmount<50||approvedAmount>received){setStatus("Approved amount must be between 50 ETB and "+received.toFixed(2)+" ETB.");return;}
+    if(!socket||socket.readyState!==WebSocket.OPEN){setStatus("Not connected. Please refresh and try again.");return;}
+    approve.disabled=true;socket.send(JSON.stringify({type:"ADMIN_APPROVE_DEPOSIT",depositId:String(dep.id||""),approvedAmount}));
+    setStatus("Sending approval for "+approvedAmount.toFixed(2)+" ETB…");
+   });
+   controls.appendChild(amount);controls.appendChild(approve);card.appendChild(controls);
+   const hint=document.createElement("div");hint.className="meta";hint.textContent="Enter the amount to credit. It cannot exceed the verified amount received.";card.appendChild(hint);
+  }
   root.appendChild(card);
  });
 }
