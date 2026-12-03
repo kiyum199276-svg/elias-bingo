@@ -434,11 +434,15 @@ async function playOriginalBingoCall(number){
    const targetTime=seg?seg[0]:0;
    if(Math.abs(player.currentTime-targetTime)>0.05){
     await new Promise((resolve,reject)=>{
-     const sought=()=>{cleanupSeek();resolve();};
-     const failed=()=>{cleanupSeek();reject(new Error("Could not seek to the correct bingo voice clip"));};
-     const cleanupSeek=()=>{player.removeEventListener("seeked",sought);player.removeEventListener("error",failed);};
-     player.addEventListener("seeked",sought,{once:true});
+     let seekTimer=null,seekPoll=null,settled=false;
+     const cleanupSeek=()=>{player.removeEventListener("seeked",sought);player.removeEventListener("error",failed);if(seekTimer)clearTimeout(seekTimer);if(seekPoll)clearInterval(seekPoll);};
+     const finishSeek=ok=>{if(settled)return;settled=true;cleanupSeek();ok?resolve():reject(new Error("Could not seek to the correct bingo voice clip"));};
+     const sought=()=>{if(Math.abs(player.currentTime-targetTime)<0.75)finishSeek(true);};
+     const failed=()=>finishSeek(false);
+     player.addEventListener("seeked",sought);
      player.addEventListener("error",failed,{once:true});
+     seekPoll=setInterval(sought,100);
+     seekTimer=setTimeout(()=>finishSeek(Math.abs(player.currentTime-targetTime)<1.25),2500);
      try{player.currentTime=targetTime;}catch(error){cleanupSeek();reject(error);}
     });
    }
@@ -466,7 +470,7 @@ async function playNextPlayerAudio(){
  finally{
   // Keep the player audio channel locked until the current number finishes,
   // then leave a 5-second gap before the next called number can start.
-  if(isNumberCall)await new Promise(resolve=>setTimeout(resolve,5000));
+  if(isNumberCall)await new Promise(resolve=>setTimeout(resolve,1200));
   playerAudioPlaying=false;
   if(playerAudioQueue.length)playNextPlayerAudio();
  }
