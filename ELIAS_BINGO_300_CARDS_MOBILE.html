@@ -1096,8 +1096,6 @@ document.getElementById("purchaseCardsBtn").addEventListener("click",()=>{
  const total=cardPrice*selectedCards.length,balance=Number(myPlayerRecord&&myPlayerRecord.walletBalance)||0;
  const isManualLobby=selectedGameOptionId==="manual";
  if(!isManualLobby&&depositConfig.enabled&&balance<total){document.getElementById("purchaseStatus").textContent="Insufficient balance. Need "+total.toFixed(2)+" ETB; available "+balance.toFixed(2)+" ETB.";return;}
- const confirmText=isManualLobby?"Send request for "+selectedCards.length+" card(s), total "+total.toFixed(2)+" ETB? Pay the Admin in cash after approval.":"Buy "+selectedCards.length+" card(s) for "+total.toFixed(2)+" ETB from your wallet?";
- if(!confirm(confirmText))return;
  document.getElementById("purchaseCardsBtn").disabled=true;document.getElementById("purchaseStatus").textContent=isManualLobby?"Sending card request to Admin…":"Processing wallet purchase…";
  roomSocket.send(JSON.stringify({type:"PLAYER_PURCHASE_CARDS",playerId,cards:selectedCards}));
  setTimeout(()=>{document.getElementById("purchaseCardsBtn").disabled=false;},1500);
