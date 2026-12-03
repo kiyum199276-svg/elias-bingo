@@ -379,8 +379,15 @@ function hookPage2WinnerCard(doc){
   win.render=function(){const result=originalRender.apply(this,arguments);if(latestRoomState)renderMoneySummary(latestRoomState,d);return result;};
  }
  if(!win.__eliasCallPauseHook&&typeof win.callNumber==="function"){
-  win.__eliasCallPauseHook=true;win.__eliasOriginalCallNumber=win.callNumber;
-  win.callNumber=function(){if(win.__eliasClaimPause)return false;return win.__eliasOriginalCallNumber.apply(this,arguments);};
+  win.__eliasCallPauseHook=true;win.__eliasOriginalCallNumber=win.callNumber;win.__eliasLastManualCallAt=0;
+  win.callNumber=function(){
+   if(win.__eliasClaimPause)return false;
+   const now=Date.now();
+   if(win.__eliasLastManualCallAt&&now-win.__eliasLastManualCallAt<5000)return false;
+   const result=win.__eliasOriginalCallNumber.apply(this,arguments);
+   if(result!==false)win.__eliasLastManualCallAt=now;
+   return result;
+  };
  }
  if(!win.__eliasAutoPauseHook&&typeof win.toggleAuto==="function"){
   win.__eliasAutoPauseHook=true;win.__eliasOriginalToggleAuto=win.toggleAuto;
