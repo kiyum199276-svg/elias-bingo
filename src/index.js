@@ -45,6 +45,15 @@ function randomHex(bytes = 32) {
   const data = new Uint8Array(bytes); crypto.getRandomValues(data);
   return Array.from(data, b => b.toString(16).padStart(2, "0")).join("");
 }
+function secureRandomIndex(length) {
+  const max = Number(length);
+  if (!Number.isSafeInteger(max) || max < 1 || max > 0x100000000) throw new RangeError("Invalid random selection range.");
+  const range = 0x100000000;
+  const limit = Math.floor(range / max) * max;
+  const value = new Uint32Array(1);
+  do { crypto.getRandomValues(value); } while (value[0] >= limit);
+  return value[0] % max;
+}
 async function hashPassword(password, saltHex, iterations = PASSWORD_ITERATIONS) {
   const salt = Uint8Array.from(saltHex.match(/.{2}/g).map(x => parseInt(x, 16)));
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
@@ -690,7 +699,7 @@ export class BingoRoom {
         game.winnerDisplay=null;game.autoStartStartedAt=0;game.autoStartCompletedAt=0;game.nextCallAt=0;
         const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
         const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
-        game.pattern=pool[Math.floor(Math.random()*pool.length)];game.patternName=names[game.pattern];game.patternMode="auto";
+        game.pattern=pool[secureRandomIndex(pool.length)];game.patternName=names[game.pattern];game.patternMode="auto";
         game.patternHistory=[...(game.patternHistory||[]),game.pattern].slice(-100);
         for(const player of Object.values(game.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;player.cardPurchases=[];}
         changed=true;await this.broadcastGameRoom(optionId);continue;
@@ -700,7 +709,7 @@ export class BingoRoom {
         const called=new Set((game.calledNumbers||[]).map(Number));
         const remaining=Array.from({length:75},(_,i)=>i+1).filter(n=>!called.has(n));
         if(!remaining.length){game.nextCallAt=now+5000;changed=true;continue;}
-        const next=remaining[Math.floor(Math.random()*remaining.length)];
+        const next=remaining[secureRandomIndex(remaining.length)];
         game.calledNumbers=[...(game.calledNumbers||[]),next];
         let winnerCards=[];
         for(const [playerId,pg] of Object.entries(game.players||{})){
@@ -737,7 +746,7 @@ export class BingoRoom {
       if(!game.pattern){
         const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
         const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
-        game.pattern=pool[Math.floor(Math.random()*pool.length)];game.patternName=names[game.pattern];
+        game.pattern=pool[secureRandomIndex(pool.length)];game.patternName=names[game.pattern];
         game.patternMode="auto";game.patternHistory=[...(game.patternHistory||[]),game.pattern].slice(-100);
       }
       game.gameStarted=true;game.gameStartedAt=now;game.gameStartedBy="server";
@@ -951,7 +960,7 @@ export class BingoRoom {
         const names={"6lines":"6 Any Line","5lines":"5 Any Line","4lines":"4 Any Line","2v2h":"2 Up + 2 Row","3v3h":"3 Up + 3 Row","different":"4 Different Lines","blackout":"Fully Black / Blackout"};
         const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
         const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
-        game.pattern=pool[Math.floor(Math.random()*pool.length)];
+        game.pattern=pool[secureRandomIndex(pool.length)];
         game.patternName=names[game.pattern];game.patternMode="auto";
         game.patternHistory=[...(game.patternHistory||[]),game.pattern].slice(-100);
         game.updatedAt=Date.now();await this.saveGameRooms();
@@ -1950,7 +1959,7 @@ export class BingoRoom {
       const history=Array.isArray(this.roomState.patternHistory)?this.roomState.patternHistory:[];
       const recent=history.slice(-6),available=all.filter(x=>!recent.includes(x));
       const pool=available.length?available:all.filter(x=>x!==this.roomState.pattern);
-      const chosen=pool[Math.floor(Math.random()*pool.length)];
+      const chosen=pool[secureRandomIndex(pool.length)];
       this.roomState.pattern=chosen;
       this.roomState.patternHistory=[...history,chosen].slice(-100);
       const names={"6lines":"6 Any Line","5lines":"5 Any Line","4lines":"4 Any Line","2v2h":"2 Up + 2 Row","3v3h":"3 Up + 3 Row","different":"4 Different Lines","blackout":"Fully Black / Blackout"};
@@ -2091,7 +2100,7 @@ export class BingoRoom {
       const called=new Set((this.roomState.calledNumbers||[]).map(Number));
       const remaining=Array.from({length:75},(_,i)=>i+1).filter(n=>!called.has(n));
       if(!remaining.length){await this.scheduleCombinedRoomAlarm();return;}
-      const next=remaining[Math.floor(Math.random()*remaining.length)];
+      const next=remaining[secureRandomIndex(remaining.length)];
       this.roomState.calledNumbers=[...(this.roomState.calledNumbers||[]),next];
       await this.saveState();
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
