@@ -1,20 +1,19 @@
-name: Split original bingo caller audio
+name: Verify Admin original bingo caller audio
 
 on:
   workflow_dispatch:
   push:
     paths:
       - '.github/workflows/split-bingo-audio.yml'
-      - 'scripts/split_bingo_audio.py'
-      - 'scripts/verify_bingo_audio.py'
+      - 'audio/admin-voice/**'
       - 'ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html'
       - 'ELIAS_BINGO_300_CARDS_MOBILE.html'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  split-audio:
+  verify-admin-voice:
     runs-on: ubuntu-latest
     steps:
       - name: Check out project
@@ -25,37 +24,37 @@ jobs:
           python-version: '3.11'
       - name: Check player JavaScript syntax
         run: |
-          python3 - <<'PY'
+          python - <<'PY'
           import re
           from pathlib import Path
           html = Path('ELIAS_BINGO_300_CARDS_MOBILE.html').read_text(encoding='utf-8')
-          scripts = re.findall(r'<script(?:\s[^>]*)?>([\s\S]*?)</script>', html, re.I)
+          scripts = re.findall(r'<script(?:\\s[^>]*)?>([\\s\\S]*?)</script>', html, re.I)
           if not scripts:
               raise SystemExit('Player JavaScript block not found')
           Path('/tmp/elias-player-check.js').write_text(scripts[-1], encoding='utf-8')
           PY
           node --check /tmp/elias-player-check.js
-      - name: Ensure FFmpeg is available
+      - name: Verify player audio is byte-for-byte identical to Admin recording
         run: |
-          if ! command -v ffmpeg >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y ffmpeg
-          fi
-          ffmpeg -version
-          ffprobe -version
-      - name: Split Admin original recording into 75 correctly mapped clips
-        run: python3 scripts/split_bingo_audio.py
-      - name: Verify every clip against Admin source timing and G46 correction
-        run: python3 scripts/verify_bingo_audio.py
-      - name: Commit generated clips
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add audio/segments/
-          if git diff --cached --quiet; then
-            echo "No audio changes to commit."
-          else
-            git commit -m "Use Admin original audio and exact B1-O75 timing map"
-            git pull --rebase origin main
-            git push
-          fi
+          python - <<'PY'
+          import json, re
+          from pathlib import Path
+          admin = Path('ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html').read_text(encoding='utf-8')
+          voice = re.search(r"const MY_VOICE_DATA='data:audio/mpeg;base64,([^']+)'", admin)
+          timing = re.search(r'const MY_VOICE_SEGMENTS=(\\[[\\s\\S]*?\\]);', admin)
+          if not voice or not timing:
+              raise SystemExit('Admin original voice or timestamp map is missing')
+          parts = sorted(Path('audio/admin-voice').glob('part-*.txt'))
+          if len(parts) != 15:
+              raise SystemExit(f'Expected 15 Admin voice parts, found {len(parts)}')
+          joined = ''.join(p.read_text(encoding='utf-8') for p in parts)
+          if joined != voice.group(1):
+              raise SystemExit('Player audio parts do not exactly match Admin original voice')
+          segments = json.loads(timing.group(1))
+          if len(segments) != 75:
+              raise SystemExit(f'Expected 75 Admin timestamps, found {len(segments)}')
+          player = Path('ELIAS_BINGO_300_CARDS_MOBILE.html').read_text(encoding='utf-8')
+          if 'PLAYER_VOICE_SEGMENTS=' not in player or 'PLAYER_G46_URL="/bingo-caller-46.mp3"' not in player:
+              raise SystemExit('Player mapping or separate G46 correction is missing')
+          print('PASS: 15 audio parts exactly match Admin recording; all 75 Admin timestamps found; G46 correction retained.')
+          PY
