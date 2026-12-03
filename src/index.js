@@ -868,9 +868,32 @@ export class BingoRoom {
 
   async webSocketMessage(sender, message) {
     await this.ready;
+    let data;
+    try { data = JSON.parse(String(message)); }
+    catch { sender.send(JSON.stringify({ type: "ERROR", message: "Invalid JSON" })); return; }
+
     let connection = {};
     try { connection = sender.deserializeAttachment() || {}; } catch {}
-    const requestedGameId = String(connection.requestedGameId || "");
+    let requestedGameId = String(connection.requestedGameId || "");
+
+    // Recover the room ID from the signed Admin session if the WebSocket
+    // attachment was not retained by the runtime. The signed token is the
+    // authoritative source and prevents an Admin from selecting another room.
+    if (data.type === "ADMIN_AUTH") {
+      const session = await readSignedPayload(String(data.token || ""), this.env.OWNER_SESSION_SECRET);
+      const tokenGameId = String(session?.gameId || "");
+      const validTokenSession = session?.role === "admin" && session?.phone &&
+        Number(session.exp) > Date.now() && /^[A-Za-z0-9_-]{3,80}$/.test(tokenGameId);
+      if (validTokenSession) {
+        if (requestedGameId && /^[A-Za-z0-9_-]{3,80}$/.test(requestedGameId) && requestedGameId !== tokenGameId) {
+          try { sender.close(1008, "Game ID mismatch"); } catch {}
+          return;
+        }
+        requestedGameId = tokenGameId;
+        try { sender.serializeAttachment({ requestedGameId }); } catch {}
+      }
+    }
+
     if (!/^[A-Za-z0-9_-]{3,80}$/.test(requestedGameId)) {
       try { sender.close(1008, "Invalid Game ID"); } catch {}
       return;
@@ -882,9 +905,6 @@ export class BingoRoom {
       try { sender.close(1008, "Game ID mismatch"); } catch {}
       return;
     }
-    let data;
-    try { data = JSON.parse(String(message)); }
-    catch { sender.send(JSON.stringify({ type: "ERROR", message: "Invalid JSON" })); return; }
     let currentAdmin=null;try{currentAdmin=sender.deserializeAttachment();}catch{}
     if(currentAdmin?.role==="admin" && currentAdmin.authType==="account"){
       const registryId=this.env.OWNER_REGISTRY.idFromName("global");
