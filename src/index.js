@@ -1059,11 +1059,12 @@ export class BingoRoom {
         sender.send(JSON.stringify({type:"ADMIN_AUTH_OK"}));
         return;
       }
-      if (!this.adminToken) {
-        this.adminToken = token;
-        await this.ctx.storage.put("adminToken", token);
+      // Never let an unauthenticated client claim the first Admin key for a room.
+      // Legacy keys remain accepted only when they were already stored before this request.
+      if (!this.adminToken || this.adminToken !== token) {
+        sender.send(JSON.stringify({type:"ERROR",message:"Admin account login required. Sign in with your registered phone number and password."}));
+        return;
       }
-      if (this.adminToken !== token) { sender.send(JSON.stringify({type:"ERROR",message:"Admin key rejected"})); return; }
       try { sender.serializeAttachment({role:"admin",authType:"legacy"}); } catch {}
       sender.send(JSON.stringify({type:"ADMIN_AUTH_OK"}));
       return;
