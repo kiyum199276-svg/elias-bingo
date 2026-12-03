@@ -825,7 +825,6 @@ export class BingoRoom {
   }
   async fetch(request) {
     await this.ready;
-    if (this.pruneFinancialHistory()) await this.ctx.storage.put("roomState", this.roomState);
     const requestUrl = new URL(request.url);
     if (requestUrl.pathname === "/owner-reset-player-password" && request.method === "POST") {
       let body={};try{body=await request.json()}catch{}
@@ -925,7 +924,9 @@ export class BingoRoom {
       return new Response(JSON.stringify({ok:true,message:"Payment record updated."}),{headers:{"Content-Type":"application/json"}});
     }
     const gameId = decodeURIComponent(requestUrl.pathname.slice("/room/".length));
-    if (!this.roomState.gameId) { this.roomState.gameId = gameId; await this.saveState(); }
+    // Keep the first room ID in memory during the handshake. Avoid Durable Object
+    // storage writes before returning 101; persist on the first authenticated message.
+    if (!this.roomState.gameId) this.roomState.gameId = gameId;
     if (this.roomState.gameId !== gameId) return new Response("Game ID mismatch", { status: 404 });
     const pair = new WebSocketPair();
     const client = pair[0], server = pair[1];
@@ -937,6 +938,9 @@ export class BingoRoom {
 
   async webSocketMessage(sender, message) {
     await this.ready;
+    // The room ID is assigned in memory before the WebSocket upgrade; persist it
+    // only after the client has successfully connected and sent its first message.
+    if (this.roomState.gameId) await this.ctx.storage.put("roomState", this.roomState);
     let data;
     try { data = JSON.parse(String(message)); }
     catch { sender.send(JSON.stringify({ type: "ERROR", message: "Invalid JSON" })); return; }
