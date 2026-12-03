@@ -2,6 +2,9 @@ name: Split original bingo caller audio
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/split-bingo-audio.yml'
 
 permissions:
   contents: write
