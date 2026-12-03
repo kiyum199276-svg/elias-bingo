@@ -840,8 +840,10 @@ export class BingoRoom {
       }
       const pair = new WebSocketPair();
       const client = pair[0], server = pair[1];
-      server.serializeAttachment({ requestedGameId: gameId });
+      // Accept the socket with the Durable Object before attaching per-connection metadata.
+      // serializeAttachment is part of the hibernation API and must be used on an accepted socket.
       this.ctx.acceptWebSocket(server);
+      server.serializeAttachment({ requestedGameId: gameId });
       return new Response(null, { status: 101, webSocket: client });
     }
     await this.ready;
