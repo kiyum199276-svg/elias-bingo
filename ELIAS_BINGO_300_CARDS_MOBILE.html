@@ -384,64 +384,33 @@ const STORE_KEY="eliasBingoPlayerMarksV1";
 let voiceRound=null;
 const spokenVoiceNumbers=new Set();
 let playerAudioEnabled=false,playerAudioQueue=[],playerAudioPlaying=false,lastAudioGameStarted=false;
-// Reuse the exact Admin caller recording and its 75 verified timing ranges.
-const PLAYER_ORIGINAL_CALL_SEGMENTS=[[0.31,2.33],[5.21,7.37],[10.03,12.01],[14.05,16.41],[18.85,21.01],[23.65,25.81],[28.13,30.33],[32.77,35.33],[38.63,41.03],[43.51,46.25],[48.81,52.19],[54.01,57.55],[60.13,63.51],[65.61,68.93],[71.71,74.91],[77.37,81.05],[83.61,87.23],[89.17,93.01],[94.95,98.61],[100.71,103.23],[105.35,108.71],[111.29,114.97],[117.87,121.45],[123.99,127.99],[130.71,134.73],[137.95,141.77],[144.03,147.83],[151.15,154.89],[158.79,162.35],[165.73,168.37],[171.41,174.85],[178.09,181.65],[185.21,188.77],[191.85,195.53],[198.57,202.17],[204.95,208.57],[210.99,214.69],[217.61,221.53],[224.81,228.63],[231.75,234.21],[237.13,240.53],[243.09,246.93],[249.79,253.57],[256.83,260.65],[263.35,267.07],[270.85,271.81],[273.67,275.53],[277.95,287.55],[290.13,294.23],[296.69,299.51],[301.67,305.03],[307.61,311.03],[313.51,317.29],[319.91,324.03],[327.51,331.49],[333.95,338.47],[341.81,345.77],[349.35,353.47],[357.27,361.13],[364.17,366.97],[369.93,374.03],[377.17,380.79],[383.97,387.65],[391.17,394.93],[398.33,402.27],[405.77,409.73],[413.43,417.47],[420.75,424.63],[428.41,432.39],[435.63,438.15],[441.17,444.25],[447.73,451.11],[454.31,457.69],[460.95,464.51],[467.93,471.65]];
-const PLAYER_ORIGINAL_CALL_AUDIO="/bingo-caller.mp3";
-const PLAYER_G46_CORRECTION_AUDIO="/bingo-caller-46.mp3";
-let playerOriginalAudio=null,playerCorrectionAudio=null,stopActivePlayerAudio=null;
+// Play the individual clips generated from the Admin's exact original voice and timing map.
+const PLAYER_CLIP_BASE="/audio/segments/";
+let stopActivePlayerAudio=null;
 function playOriginalBingoCall(number){
  const n=Number(number);
  if(!Number.isInteger(n)||n<1||n>75)return Promise.resolve(false);
- const seg=PLAYER_ORIGINAL_CALL_SEGMENTS[n-1];
- if(!seg||!Array.isArray(seg)||seg.length!==2||seg[1]<=seg[0])return Promise.resolve(false);
- const isCorrection=n===46;
- let clip;
- try{
-  if(isCorrection){
-   if(!playerCorrectionAudio){playerCorrectionAudio=new Audio(PLAYER_G46_CORRECTION_AUDIO);playerCorrectionAudio.preload="auto";}
-   clip=playerCorrectionAudio;
-  }else{
-   if(!playerOriginalAudio){playerOriginalAudio=new Audio(PLAYER_ORIGINAL_CALL_AUDIO);playerOriginalAudio.preload="auto";}
-   clip=playerOriginalAudio;
-  }
- }catch(error){return Promise.resolve(false);}
- return new Promise(async resolve=>{
-  let finished=false,guard=null,seekHandler=null;
+ const letter="BINGO"[Math.floor((n-1)/15)];
+ const clip=new Audio(PLAYER_CLIP_BASE+letter+n+".mp3");
+ clip.preload="auto";
+ return new Promise(resolve=>{
+  let finished=false,guard=null;
   const cleanup=()=>{
    clip.removeEventListener("ended",onEnded);
    clip.removeEventListener("error",onError);
-   clip.removeEventListener("timeupdate",checkEnd);
-   if(seekHandler)clip.removeEventListener("seeked",seekHandler);
    if(guard)clearTimeout(guard);
    if(stopActivePlayerAudio===stopCurrent)stopActivePlayerAudio=null;
   };
   const finish=ok=>{
    if(finished)return;
-   finished=true;cleanup();clip.pause();resolve(ok);
+   finished=true;cleanup();clip.pause();clip.src="";resolve(ok);
   };
   const onEnded=()=>finish(true),onError=()=>finish(false),stopCurrent=()=>finish(false);
-  const checkEnd=()=>{if(!isCorrection&&clip.currentTime>=seg[1]-0.03)finish(true);};
   stopActivePlayerAudio=stopCurrent;
-  clip.pause();
-  clip.addEventListener("ended",onEnded);
-  clip.addEventListener("error",onError);
-  clip.addEventListener("timeupdate",checkEnd);
-  guard=setTimeout(()=>finish(false),Math.max(10000,(seg[1]-seg[0])*3000+5000));
-  try{
-   if(isCorrection){
-    if(clip.readyState<1)await new Promise((ok,bad)=>{clip.addEventListener("loadedmetadata",ok,{once:true});clip.addEventListener("error",bad,{once:true});});
-    clip.currentTime=0;
-   }else{
-    if(clip.readyState<1)await new Promise((ok,bad)=>{clip.addEventListener("loadedmetadata",ok,{once:true});clip.addEventListener("error",bad,{once:true});});
-    await new Promise(ok=>{
-     seekHandler=()=>{clip.removeEventListener("seeked",seekHandler);seekHandler=null;ok();};
-     clip.addEventListener("seeked",seekHandler,{once:true});
-     clip.currentTime=seg[0];
-     if(Math.abs(clip.currentTime-seg[0])<0.03){clip.removeEventListener("seeked",seekHandler);seekHandler=null;ok();}
-    });
-   }
-   if(!finished)await clip.play();
-  }catch(error){console.warn("Could not play Admin-matched bingo call "+n+":",error);finish(false);}
+  clip.addEventListener("ended",onEnded,{once:true});
+  clip.addEventListener("error",onError,{once:true});
+  guard=setTimeout(()=>finish(false),20000);
+  clip.play().catch(error=>{console.warn("Could not play Admin-matched bingo clip "+letter+n+":",error);finish(false);});
  });
 }
 const announcedWinnerCards=new Set();
