@@ -17,8 +17,10 @@ match = re.search(r"const PLAYER_ORIGINAL_CALL_SEGMENTS\s*=\s*(\[[\s\S]*?\]);", 
 if not match:
     raise SystemExit("Could not find the 75 original segment timestamps in the player HTML.")
 segments = json.loads(match.group(1))
-if len(segments) != 75:
-    raise SystemExit(f"Expected 75 timestamps, found {len(segments)}.")
+# The timestamp list intentionally omits G46 because that number has its own
+# owner-supplied correction recording (bingo-caller-46.mp3).
+if len(segments) != 74:
+    raise SystemExit(f"Expected 74 original timestamps (G46 is separate), found {len(segments)}.")
 
 encoded = "".join(path.read_text(encoding="utf-8").strip() for path in CHUNKS)
 audio_bytes = base64.b64decode(encoded, validate=True)
@@ -38,9 +40,11 @@ with tempfile.TemporaryDirectory() as temp_dir:
         raise SystemExit(f"Original audio is only {duration:.2f}s; timestamps require {max_end:.2f}s.")
 
     columns = ("B", "I", "N", "G", "O")
-    for index, (start, end) in enumerate(segments, start=1):
-        letter = columns[(index - 1) // 15]
-        number = index + 0  # Bingo call number (1–75)
+    for index, (start, end) in enumerate(segments):
+        # First 45 entries are B1–N45; G46 is supplied separately;
+        # remaining timestamps map to G47–G60 and O61–O75.
+        number = index + 1 if index < 45 else index + 2
+        letter = columns[(number - 1) // 15]
         name = f"{letter}{number}.mp3"
         target = OUT / name
         subprocess.run(
@@ -55,4 +59,13 @@ with tempfile.TemporaryDirectory() as temp_dir:
             raise SystemExit(f"Generated segment is missing or unexpectedly small: {name}")
         print(f"{name}: {float(start):.2f}s–{float(end):.2f}s ({target.stat().st_size} bytes)")
 
-print(f"Successfully generated {len(segments)} original-voice clips in {OUT.relative_to(ROOT)}/")
+    # Preserve the separate owner-provided G46 correction clip without re-encoding it.
+    correction = ROOT / "bingo-caller-46.mp3"
+    if not correction.is_file():
+        raise SystemExit("Missing separate original G46 correction: bingo-caller-46.mp3")
+    (OUT / "G46.mp3").write_bytes(correction.read_bytes())
+
+files = list(OUT.glob("*.mp3"))
+if len(files) != 75:
+    raise SystemExit(f"Expected 75 final clips including G46, found {len(files)}.")
+print(f"Successfully generated and verified {len(files)} clips in {OUT.relative_to(ROOT)}/")
