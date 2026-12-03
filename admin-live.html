@@ -700,7 +700,7 @@ function applyAdminFrameTheme(){
    html,body{background:#120D19!important;color:#EAD9F7!important}
    body{background:linear-gradient(145deg,#120D19,#1B1025 65%,#351C45)!important;color:#EAD9F7!important}
    header,.topbar,.toolbar{background:#281638!important;color:#D9A7FF!important;border-color:#593C8C!important}
-   .brand,h1,h2,h3,.section-title{color:#D9A7FF!important}
+   .brand{color:#F5C75E!important;text-shadow:0 0 7px #F5C75E88,0 0 16px #F5C75E66;white-space:pre-line!important}.brand,h1,h2,h3,.section-title{color:#D9A7FF!important}
    .panel,.card,.stat,.dashboard-card,.settings-card,.room-card,.modal-content{background:#281638!important;color:#EAD9F7!important;border-color:#593C8C!important}
    p,small,label,.muted,.help,.hint,.description,.status-note{color:#D8C4E8!important}
    input,select,textarea{background:#1B1025!important;color:#F1DFFF!important;border:1px solid #754B91!important}
@@ -714,6 +714,8 @@ function applyAdminFrameTheme(){
    tr:nth-child(even){background:#1B1025!important}
   `;
   d.head.appendChild(style);
+  const brand=d.querySelector(".brand");if(brand){brand.textContent="⋆｡°✩ ቪክቶሪ ቢንጎ ✩°｡⋆\\nVICTORY BINGO\\nSHINE • PLAY • WIN";brand.style.color="#F5C75E";brand.style.whiteSpace="pre-line";}
+  const tv=d.querySelector(".top h1");if(tv){tv.textContent="⋆｡°✩ ቪክቶሪ ቢንጎ ✩°｡⋆";tv.style.color="#F5C75E";}
  }catch(error){console.warn("Could not apply Admin color theme",error);}
 }
 document.getElementById("adminFrame").addEventListener("load",()=>{adminFrameReady=true;applyAdminFrameTheme();installPage2Panel();if(latestRoomState)renderWinnerClaims(latestRoomState);sync();});
@@ -802,7 +804,8 @@ window.addEventListener("appinstalled", () => {
       if(!doc||!doc.head)return;
       doc.title="VICTORY BINGO — Admin";
       const brand=doc.querySelector(".brand");
-      if(brand)brand.textContent="⋆｡°✩ ቪክቶሪ ቢንጎ ✩°｡⋆";
+      if(brand){brand.textContent="⋆｡°✩ ቪክቶሪ ቢንጎ ✩°｡⋆\\nVICTORY BINGO\\nSHINE • PLAY • WIN";brand.style.whiteSpace="pre-line";brand.style.color="#F5C75E";}
+      const tv=doc.querySelector(".top h1");if(tv){tv.textContent="⋆｡°✩ ቪክቶሪ ቢንጎ ✩°｡⋆";tv.style.color="#F5C75E";}
       const appTitle=doc.querySelector('meta[name="apple-mobile-web-app-title"]');
       if(appTitle)appTitle.setAttribute("content","VICTORY BINGO");
       if(doc.getElementById("eliasBlackPurpleRedTheme"))return;
