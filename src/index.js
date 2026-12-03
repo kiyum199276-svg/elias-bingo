@@ -991,13 +991,6 @@ export class BingoRoom {
       if (!this.roomState.depositConfig?.enabled) {
         sender.send(JSON.stringify({type:"ERROR",message:"Automatic games require an approved wallet deposit. Cash requests are available only in the manual game."})); return;
       }
-      if (!this.roomState.depositConfig?.enabled) {
-        if (!Array.isArray(playerGame.pendingCards)) playerGame.pendingCards=[];
-        for (const n of cards) { playerGame.pendingCards.push(n); game.cards[String(n)]={playerId:identity.playerId,status:"pending",paymentMethod:"cash",pricePerCard:price,createdAt:Date.now()}; }
-        playerGame.pendingCards=[...new Set(playerGame.pendingCards)].sort((a,b)=>a-b);
-        await this.saveGameRooms(); await this.broadcastGameRoom(optionId);
-        sender.send(JSON.stringify({type:"CARD_REQUEST_RESULT",pendingCards:playerGame.pendingCards,approvedCards:playerGame.approvedCards||[],requested:cards,total,paymentMethod:"cash",gameOptionId:optionId})); return;
-      }
       // Wallet funds are credited only by approved deposits (or game winnings). A separate pending/rejected deposit must not freeze an existing approved wallet balance.
       const balance = Number(account.walletBalance)||0;
       if (balance < total) { sender.send(JSON.stringify({type:"ERROR",message:"Insufficient balance. Need "+total.toFixed(2)+" ETB; available "+balance.toFixed(2)+" ETB."})); return; }
