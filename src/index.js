@@ -1030,7 +1030,7 @@ export class BingoRoom {
         if(!activeResponse.ok||!activeState.active||Number(activeState.authVersion)!==Number(accountSession.ver)){
           sender.send(JSON.stringify({type:"ERROR",message:"Admin account is disabled or its password was reset. Sign in again."}));return;
         }
-        try { sender.serializeAttachment({role:"admin",adminPhone:accountSession.phone,authVersion:Number(accountSession.ver)||0,authType:"account"}); } catch {}
+        try { sender.serializeAttachment({requestedGameId,role:"admin",adminPhone:accountSession.phone,authVersion:Number(accountSession.ver)||0,authType:"account"}); } catch {}
         sender.send(JSON.stringify({type:"ADMIN_AUTH_OK"}));
         return;
       }
@@ -1040,7 +1040,7 @@ export class BingoRoom {
         sender.send(JSON.stringify({type:"ERROR",message:"Admin account login required. Sign in with your registered phone number and password."}));
         return;
       }
-      try { sender.serializeAttachment({role:"admin",authType:"legacy"}); } catch {}
+      try { sender.serializeAttachment({requestedGameId,role:"admin",authType:"legacy"}); } catch {}
       sender.send(JSON.stringify({type:"ADMIN_AUTH_OK"}));
       return;
     }
