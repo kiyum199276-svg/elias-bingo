@@ -1745,7 +1745,7 @@ export class BingoRoom {
       await this.ctx.storage.put(accountKey,{phone,playerId,salt,passwordHash,iterations:PASSWORD_ITERATIONS,mustChangePassword:false,createdAt:Date.now()});
 
       await this.saveState();
-      try { sender.serializeAttachment({role:"player",playerId,phone}); } catch {}
+      try { sender.serializeAttachment({...connection,role:"player",playerId,phone}); } catch {}
       sender.send(JSON.stringify({type:"PLAYER_AUTH_OK",playerId,phone,mustChangePassword:false,approvedCards:this.roomState.players[playerId].approvedCards}));
       this.broadcast({type:"ROOM_STATE",data:this.roomState}); return;
     }
@@ -1756,7 +1756,7 @@ export class BingoRoom {
       const savedToken=await this.ctx.storage.get("playerToken:"+playerId);
       const player=this.roomState.players[playerId];
       if(!account||account.playerId!==playerId||savedToken!==playerToken||!player){sender.send(JSON.stringify({type:"ERROR",message:"Saved player session is no longer valid. Please log in again."}));return;}
-      try{sender.serializeAttachment({role:"player",playerId,phone});}catch{}
+      try{sender.serializeAttachment({...connection,role:"player",playerId,phone});}catch{}
       player.status="joined";player.lastLoginAt=Date.now();await this.saveState();
       sender.send(JSON.stringify({type:"PLAYER_AUTH_OK",playerId,phone,playerToken:savedToken,mustChangePassword:!!account.mustChangePassword,approvedCards:player.approvedCards||[]}));
       this.broadcast({type:"ROOM_STATE",data:this.roomState});return;
@@ -1784,7 +1784,7 @@ export class BingoRoom {
       let playerToken = await this.ctx.storage.get("playerToken:" + account.playerId);
       // Migrate older player accounts that were created before persistent resume tokens existed.
       if (!playerToken) { playerToken = randomHex(32); await this.ctx.storage.put("playerToken:" + account.playerId, playerToken); }
-      try { sender.serializeAttachment({role:"player",playerId:account.playerId,phone}); } catch {}
+      try { sender.serializeAttachment({...connection,role:"player",playerId:account.playerId,phone}); } catch {}
       player.status = "joined"; player.lastLoginAt = Date.now(); await this.saveState();
       sender.send(JSON.stringify({type:"PLAYER_AUTH_OK",playerId:account.playerId,phone,playerToken:playerToken||"",mustChangePassword:!!account.mustChangePassword,approvedCards:player.approvedCards||[]}));
       this.broadcast({type:"ROOM_STATE",data:this.roomState}); return;
@@ -1881,7 +1881,7 @@ export class BingoRoom {
       const pendingCards = Array.isArray(previous.pendingCards) ? previous.pendingCards : [];
       this.roomState.players[playerId] = { ...previous, name, walletBalance: Number(previous.walletBalance)||0, approvedCards, pendingCards, selectedCards: approvedCards, selectedCard: approvedCards[0] || null, status: "joined", joinedAt: previous.joinedAt || Date.now() };
       await this.saveState();
-      try { sender.serializeAttachment({role:"player",playerId}); } catch {}
+      try { sender.serializeAttachment({...connection,role:"player",playerId}); } catch {}
       sender.send(JSON.stringify({type:"PLAYER_JOINED",approvedCards}));
       this.broadcast({ type: "ROOM_STATE", data: this.roomState });
       return;
