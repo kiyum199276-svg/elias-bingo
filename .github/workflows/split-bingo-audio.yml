@@ -36,5 +36,6 @@ jobs:
             echo "No audio changes to commit."
           else
             git commit -m "Use Admin original audio and exact B1-O75 timing map"
+            git pull --rebase origin main
             git push
           fi
