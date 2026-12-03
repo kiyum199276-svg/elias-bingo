@@ -236,7 +236,9 @@ export default {
           const month=String(url.searchParams.get("month")||new Date().toISOString().slice(0,7));
           if(month!=="all"&&!/^\d{4}-\d{2}$/.test(month))return ownerJson({error:"Invalid month."},400);
           const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/finance?month="+encodeURIComponent(month)+"&subOwnerPhone="+encodeURIComponent(account.phone));
-          return ownerJson(await response.json(),response.status);
+          const report=await response.json();
+          const subOwnerReport={...report,admins:(report.admins||[]).map(a=>({adminPhone:a.adminPhone,gameId:a.gameId,sales:a.sales,transactions:a.transactions,subOwnerShare:a.subOwnerShare})),totals:{sales:report.totals?.sales||0,subOwnerShare:report.totals?.subOwnerShare||0},shareRate:0.10};
+          return ownerJson(subOwnerReport,response.status);
         }
         if(url.pathname==="/subowner/payments"&&request.method==="GET"){
           if(!permissions.managePayments)return ownerJson({error:"The Main Owner has not granted payment-management permission."},403);
@@ -385,10 +387,12 @@ export default {
       }
       if (url.pathname === "/owner/finance" && request.method === "GET") {
         const month=String(url.searchParams.get("month")||new Date().toISOString().slice(0,7));
-        if(!/^\d{4}-\d{2}$/.test(month))return ownerJson({error:"Invalid month."},400);
+        if(month!=="all"&&!/^\d{4}-\d{2}$/.test(month))return ownerJson({error:"Invalid month."},400);
         const registryId=env.OWNER_REGISTRY.idFromName("global");
         const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/finance?month="+encodeURIComponent(month));
-        return ownerJson(await response.json(),response.status);
+        const report=await response.json();
+        const ownerReport={...report,admins:(report.admins||[]).map(a=>({adminPhone:a.adminPhone,gameId:a.gameId,sales:a.sales,transactions:a.transactions,adminIncome:a.adminIncome,ownerShare:a.ownerShare})),totals:{sales:report.totals?.sales||0,adminIncome:report.totals?.adminIncome||0,ownerShare:report.totals?.ownerShare||0},shareRate:0.20};
+        return ownerJson(ownerReport,response.status);
       }
       if (url.pathname === "/owner/admins" && request.method === "POST") {
         let body={}; try { body=await request.json(); } catch {}
