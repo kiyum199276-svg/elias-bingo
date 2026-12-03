@@ -504,7 +504,7 @@ function updateSelectionPattern(room,optionId){const el=document.getElementById(
 function renderPatternBanner(){const el=document.getElementById("winningPattern");el.innerHTML="";if(!winningPattern){el.hidden=true;return;}el.hidden=false;el.append(document.createTextNode("Winning pattern: "+(winningPatternName||PATTERN_NAMES[winningPattern]||winningPattern)+" ("+(winningPatternMode==="auto"?"Auto":"Admin selected")+")"));const note=document.createElement("small");note.textContent=PATTERN_CELLS[winningPattern]?"Gold outlines show the target pattern on each card.":"Follow the pattern rule selected by the Admin.";el.appendChild(note);}
 function renderAdminCallBoard(){
   const board=document.getElementById("adminCallBoard"),meta=document.getElementById("adminCallBoardMeta");if(!board||!meta)return;
-  board.innerHTML="";const called=new Set(calledNumbers.map(Number)),latest=calledNumbers.length?Number(calledNumbers[calledNumbers.length-1]):0;
+  board.innerHTML="";const called=new Set(calledNumbers.map(Number)),latest=playerAudioEnabled&&(playerAudioPlaying||playerAudioQueue.length)&&Number.isInteger(playerAudioCurrentCallNumber)?playerAudioCurrentCallNumber:(calledNumbers.length?Number(calledNumbers[calledNumbers.length-1]):0);
   for(let row=0;row<5;row++){
     for(let offset=1;offset<=15;offset++){
       const n=row*15+offset,cell=document.createElement("div");cell.className="admin-call-cell"+(called.has(n)?" called":"")+(n===latest?" latest":"");cell.textContent=String(n);cell.setAttribute("aria-label","Number "+n+(called.has(n)?", called":""));board.appendChild(cell);
