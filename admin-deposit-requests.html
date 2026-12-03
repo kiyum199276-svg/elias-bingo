@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ELIAS BINGO — Deposit Requests</title>
+<title>ELIAS BINGO — Deposit History (Read Only)</title>
 <style>
 #loginScreen{max-width:420px;margin:8vh auto;background:#fff;border:1px solid #cbd5e1;border-radius:14px;padding:22px;box-shadow:0 12px 32px #0004}#loginScreen h2{margin:0 0 14px;color:#17243a}#loginScreen input{display:block;width:100%;padding:13px;margin:10px 0;border:1px solid #94a3b8;border-radius:8px;font-size:16px}#loginStatus{display:block;margin-top:10px;color:#475569;font-size:13px;line-height:1.4}#dashboard[hidden],#loginScreen[hidden]{display:none}
 *{box-sizing:border-box}body{margin:0;padding:18px;font-family:Arial,sans-serif;background:#101827;color:#17243a}
@@ -46,7 +46,7 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
 </style>
 </head>
 <body>
-<section id="loginScreen"><h2>Admin Login Required</h2><form id="loginForm"><input id="adminPhone" type="tel" inputmode="tel" autocomplete="username" placeholder="Registered Admin phone number" required><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Admin password" required><button id="loginButton" type="submit">Sign in to view deposits</button></form><span id="loginStatus">Enter your registered Admin phone number and password.</span></section>
+<section id="loginScreen"><h2>Admin Login Required</h2><form id="loginForm"><input id="adminPhone" type="tel" inputmode="tel" autocomplete="username" placeholder="Registered Admin phone number" required><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Admin password" required><button id="loginButton" type="submit">Sign in to view transaction history</button></form><span id="loginStatus">Enter your registered Admin phone number and password.</span></section>
 <div id="dashboard" hidden>
 <header><h1>ELIAS BINGO — Deposit Requests</h1><div id="status">Authenticating Admin…</div></header>
 <div class="summary">
@@ -84,26 +84,8 @@ function showDeposits(room){
   line("Account number",(dep.receivingAccount&&dep.receivingAccount.accountNumber)||"—");
   line("Submitted",Number(dep.createdAt)?new Date(Number(dep.createdAt)).toLocaleString():"—");
   if(dep.verificationMessage)line("Verification note",dep.verificationMessage);
-  if(["pending","manual_review"].includes(String(dep.status||""))){
-   const actions=document.createElement("div");actions.className="actions";
-   const approve=document.createElement("button");approve.type="button";approve.className="approve";approve.textContent="Approve — money received";
-   approve.addEventListener("click",()=>reviewDeposit(dep.id,"approved",approve));
-   const reject=document.createElement("button");reject.type="button";reject.className="reject";reject.textContent="Reject";
-   reject.addEventListener("click",()=>reviewDeposit(dep.id,"rejected",reject));
-   actions.append(approve,reject);card.appendChild(actions);
-  }
   root.appendChild(card);
  });
-}
-function reviewDeposit(depositId,decision,button){
- if(!socket||socket.readyState!==WebSocket.OPEN){setStatus("Not connected. Please wait for the Admin connection.");return;}
- const message=decision==="approved"
-  ?"Confirm manual approval? First check your receiving bank/mobile-money account and confirm that the FULL amount shown on this request was actually received with this exact reference. This will credit the player's wallet immediately. Do not approve based only on a screenshot or receipt."
-  :"Reject this deposit request? No wallet credit will be made.";
- if(!window.confirm(message))return;
- button.disabled=true;
- socket.send(JSON.stringify({type:"ADMIN_REVIEW_DEPOSIT",depositId,decision}));
- setStatus(decision==="approved"?"Submitting manual approval…":"Submitting rejection…");
 }
 function disconnect(){if(refreshTimer)clearInterval(refreshTimer);refreshTimer=null;if(reconnectTimer)clearTimeout(reconnectTimer);reconnectTimer=null;if(socket){try{socket.close()}catch{}socket=null;}}
 function showLogin(message){disconnect();session=null;document.getElementById("dashboard").hidden=true;document.getElementById("loginScreen").hidden=false;if(message)document.getElementById("loginStatus").textContent=message;}
