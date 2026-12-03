@@ -8,6 +8,7 @@ on:
       - 'scripts/split_bingo_audio.py'
       - 'scripts/verify_bingo_audio.py'
       - 'ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html'
+      - 'ELIAS_BINGO_300_CARDS_MOBILE.html'
 
 permissions:
   contents: write
@@ -22,6 +23,18 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Check player JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path('ELIAS_BINGO_300_CARDS_MOBILE.html').read_text(encoding='utf-8')
+          scripts = re.findall(r'<script(?:\\s[^>]*)?>([\\s\\S]*?)</script>', html, re.I)
+          if not scripts:
+              raise SystemExit('Player JavaScript block not found')
+          Path('/tmp/elias-player-check.js').write_text(scripts[-1], encoding='utf-8')
+          PY
+          node --check /tmp/elias-player-check.js
       - name: Install FFmpeg
         run: |
           sudo apt-get update
