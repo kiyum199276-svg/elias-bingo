@@ -1431,8 +1431,31 @@ export class BingoRoom {
       sender.send(JSON.stringify({type:"DEPOSIT_REQUEST_RECEIVED",depositId:id,status:deposit.status,verificationStatus:deposit.verificationStatus,message:deposit.verificationMessage||""}));
       return;
     }
+    if (data.type === "ADMIN_APPROVE_DEPOSIT") {
+      let identity=null; try { identity=sender.deserializeAttachment(); } catch {}
+      if(identity?.role!=="admin"){sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"}));return;}
+      const id=String(data.depositId||"").slice(0,100),deposit=this.roomState.deposits?.[id];
+      if(!deposit){sender.send(JSON.stringify({type:"ERROR",message:"Deposit request not found"}));return;}
+      if(deposit.creditedToWallet===true||deposit.verificationStatus==="verified"||deposit.verificationStatus==="manually_approved"){sender.send(JSON.stringify({type:"ERROR",message:"This deposit has already been credited"}));return;}
+      if(String(deposit.verificationStatus||"").toLowerCase()!=="manual_review"){sender.send(JSON.stringify({type:"ERROR",message:"Only deposits flagged for manual review can be approved"}));return;}
+      const player=this.roomState.players?.[deposit.playerId];
+      if(!player){sender.send(JSON.stringify({type:"ERROR",message:"Deposit player account was not found"}));return;}
+      const reference=String(deposit.reference||"").trim().toUpperCase();
+      if(!reference){sender.send(JSON.stringify({type:"ERROR",message:"Deposit reference is missing; cannot approve"}));return;}
+      this.roomState.usedDepositReferences=this.roomState.usedDepositReferences||{};
+      if(this.roomState.usedDepositReferences[reference]){sender.send(JSON.stringify({type:"ERROR",message:"This payment reference was already used"}));return;}
+      const duplicate=Object.values(this.roomState.deposits||{}).some(other=>other&&other.id!==id&&String(other.reference||"").trim().toUpperCase()===reference&&(other.creditedToWallet===true||["verified","manually_approved"].includes(String(other.verificationStatus||"").toLowerCase())));
+      if(duplicate){sender.send(JSON.stringify({type:"ERROR",message:"This payment reference was already credited on another deposit"}));return;}
+      const creditedAt=Date.now();
+      player.walletBalance=(Number(player.walletBalance)||0)+Number(deposit.amount);
+      player.depositApproved=true;
+      deposit.status="approved";deposit.verificationStatus="manually_approved";deposit.creditedToWallet=true;deposit.creditedAt=creditedAt;deposit.approvedAt=creditedAt;deposit.approvedBy=String(identity.adminPhone||"Admin").slice(0,80);deposit.verificationMessage="Manually approved by Admin after checking the payment in the receiving account.";
+      this.roomState.usedDepositReferences[reference]=true;
+      await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      sender.send(JSON.stringify({type:"DEPOSIT_STATUS_UPDATED",depositId:id,status:"approved",verificationStatus:"manually_approved"}));return;
+    }
     if (data.type === "ADMIN_REVIEW_DEPOSIT") {
-      sender.send(JSON.stringify({type:"ERROR",message:"Admin transaction history is read-only. Deposits are verified automatically; Admin cannot approve or reject them."}));
+      sender.send(JSON.stringify({type:"ERROR",message:"Use the manual approval action only for deposits flagged for manual review."}));
       return;
     }
     if ((data.type === "ADMIN_APPROVE_CARD" || data.type === "ADMIN_REJECT_CARD") && (() => { try { return sender.deserializeAttachment()?.gameOptionId === "manual"; } catch { return false; } })()) {
