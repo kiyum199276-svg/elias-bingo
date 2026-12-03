@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - '.github/workflows/split-bingo-audio.yml'
+      - 'scripts/verify_bingo_audio.py'
       - 'scripts/split_bingo_audio.py'
 
 permissions:
@@ -20,8 +21,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
+          python3 -m pip install --upgrade pip faster-whisper
       - name: Split original recording into 75 clips
-        run: python3 scripts/split_bingo_audio.py
+        run: |
+          python3 scripts/split_bingo_audio.py
+          python3 scripts/verify_bingo_audio.py
       - name: Commit generated clips
         run: |
           git config user.name "github-actions[bot]"
