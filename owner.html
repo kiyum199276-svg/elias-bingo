@@ -111,7 +111,7 @@ h1,.brand,.loginBrand,.dashboard-header h2,header h1,header h2{color:#F5C75E!imp
 "use strict";
 const API="https://elias-bingo.elum199276kk.workers.dev";
 const $=id=>document.getElementById(id);
-let token="";
+let token=localStorage.getItem("eliasOwnerToken")||sessionStorage.getItem("eliasOwnerToken")||"";
 let allPlayers=[];
 let allReports=[];
 let allGames=[];
@@ -334,6 +334,13 @@ $("ownerResetPlayer").addEventListener("click",async()=>{
 
 $("refresh").addEventListener("click",loadGames);
 $("logout").addEventListener("click",()=>{token="";sessionStorage.removeItem("eliasOwnerToken");localStorage.removeItem("eliasOwnerToken");$("dashboard").style.display="none";$("login").style.display="block";showError("You are logged out.")});
+if(token){
+ $("login").style.display="none";$("dashboard").style.display="block";
+ Promise.all([loadGames(),loadAdmins(),loadReceivingAccounts(),loadOwnerShareBalance()]).catch(error=>{
+  showError(error.message);token="";sessionStorage.removeItem("eliasOwnerToken");localStorage.removeItem("eliasOwnerToken");
+  $("dashboard").style.display="none";$("login").style.display="block";
+ });
+}
 </script><script>
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/service-worker.js").catch(() => {}));
