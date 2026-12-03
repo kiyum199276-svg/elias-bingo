@@ -49,8 +49,8 @@ with tempfile.TemporaryDirectory() as temp_dir:
         target = OUT / name
         subprocess.run(
             ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-             "-i", str(source), "-ss", str(float(start)),
-             "-t", str(float(end) - float(start)),
+             "-i", str(source),
+             "-af", f"atrim=start={float(start)}:end={float(end)},asetpts=PTS-STARTPTS",
              "-vn", "-codec:a", "libmp3lame", "-q:a", "3",
              "-map_metadata", "-1", str(target)],
             check=True,
@@ -64,7 +64,7 @@ with tempfile.TemporaryDirectory() as temp_dir:
         )
         clip_duration = float(clip_probe.stdout.strip())
         expected_duration = float(end) - float(start)
-        if abs(clip_duration - expected_duration) > 0.35:
+        if abs(clip_duration - expected_duration) > 0.15:
             raise SystemExit(
                 f"{name} duration mismatch: expected {expected_duration:.2f}s, "
                 f"got {clip_duration:.2f}s."
