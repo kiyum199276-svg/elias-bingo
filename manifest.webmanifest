@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "ELIAS BINGO",
-  "short_name": "ELIAS BINGO",
-  "description": "Play ELIAS BINGO online.",
+  "name": "VICTORY BINGO",
+  "short_name": "VICTORY BINGO",
+  "description": "Play VICTORY BINGO online.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
