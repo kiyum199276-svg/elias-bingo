@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#120D19">
-<title>ELIAS BINGO - Player Registration</title>
+<title>VICTORY BINGO - Player Registration</title>
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:#f3f6fa;color:#15263a;font-family:Arial,sans-serif;display:grid;place-items:center;padding:18px}
 main{width:min(100%,440px);background:#fff;border:1px solid #d6dee8;border-radius:18px;padding:22px;box-shadow:0 4px 18px #10243a12}
@@ -13,7 +13,7 @@ label{display:block;font-weight:700;margin:12px 0 6px}input{width:100%;padding:1
 button,a.link{display:block;width:100%;padding:14px;border:0;border-radius:10px;background:#173b62;color:#fff;text-align:center;font-weight:700;font-size:16px;text-decoration:none;margin-top:14px}
 #status{font-size:14px;overflow-wrap:anywhere;margin-top:12px}#success{display:none;background:#e8f7ed;border:1px solid #a7d9b5;color:#14532d;padding:12px;border-radius:10px;margin-top:14px}
 
-/* FINAL ELIAS BINGO palette */
+/* FINAL VICTORY BINGO palette */
 :root{color-scheme:dark}
 html,body{background:#120D19!important;color:#F5B4B8!important}
 main{background:#281638!important;border:1px solid #59344F!important}
@@ -24,7 +24,7 @@ button,a.link{background:#D92E45!important;color:#FFF!important}
 #success{background:#281638!important;border:1px solid #F5C75E!important;color:#F5C75E!important}
 
 
-/* ELIAS BINGO FINAL BRAND PALETTE */
+/* VICTORY BINGO FINAL BRAND PALETTE */
 :root{color-scheme:dark;--eb-bg:#120D19;--eb-card:#281638;--eb-purple:#D9A7FF;--eb-red:#D92E45;--eb-pink:#F5B4B8;--eb-gold:#F5C75E;--eb-line:#59344F}
 html,body{background:var(--eb-bg)!important;color:var(--eb-pink)!important}
 header{background:linear-gradient(135deg,#120D19,#281638)!important;color:var(--eb-purple)!important;border-color:var(--eb-line)!important}
@@ -47,6 +47,9 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
 .pattern-banner,#selectionPattern,#playerAutoStartCountdown{background:#281638!important;color:var(--eb-gold)!important;border:1px solid var(--eb-gold)!important}
 #success,.notice{background:#281638!important;color:var(--eb-gold)!important;border:1px solid var(--eb-gold)!important}
 
+
+/* Unified golden Star Shine VICTORY BINGO branding */
+h1{color:#F5C75E!important;text-shadow:0 0 7px #F5C75E66,0 0 14px #F5C75E44}
 </style>
 <meta name="theme-color" content="#120D19">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -54,7 +57,7 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
 </head>
 <body>
 <main>
-<h1>ELIAS BINGO</h1>
+<h1>VICTORY BINGO</h1>
 <p><strong>Create your player account</strong><br>Use your Admin’s permanent Game ID, phone number and password.</p>
 <label for="gameId">Admin Game ID</label><input id="gameId" autocomplete="off" placeholder="Enter Admin Game ID" required>
 <label for="fullName">Full name</label><input id="fullName" autocomplete="name" placeholder="Enter your full name" required>
@@ -132,7 +135,7 @@ window.addEventListener("beforeinstallprompt", event => {
     const button = document.createElement("button");
     button.id = "eliasInstallButton";
     button.type = "button";
-    button.textContent = "Install ELIAS BINGO";
+    button.textContent = "Install VICTORY BINGO";
     button.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:99999;padding:12px 16px;border:0;border-radius:999px;background:#f4c542;color:#17243a;font-weight:700;box-shadow:0 3px 14px #0005";
     button.addEventListener("click", async () => {
       if (!eliasInstallPrompt) return;
