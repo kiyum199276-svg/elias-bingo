@@ -973,7 +973,22 @@ export class BingoRoom {
       const unavailable = cards.filter(n=>{const owner=game.cards?.[String(n)];return owner && String(typeof owner==="string"?owner:owner.playerId)!==String(identity.playerId);});
       if (unavailable.length) { sender.send(JSON.stringify({type:"ERROR",message:"Unavailable cards: "+unavailable.join(", ")})); return; }
       const total = price * cards.length;
-      if (!this.roomState.depositConfig?.enabled && optionId !== "manual") {
+      // Lobby 8 (manual) uses Admin-reviewed cash requests only. It never requires
+      // a player deposit and never debits the player's wallet.
+      if (optionId === "manual") {
+        if (!Array.isArray(playerGame.pendingCards)) playerGame.pendingCards = [];
+        for (const n of cards) {
+          playerGame.pendingCards.push(n);
+          game.cards[String(n)] = {playerId:identity.playerId,status:"pending",paymentMethod:"cash",pricePerCard:price,createdAt:Date.now()};
+        }
+        playerGame.pendingCards = [...new Set(playerGame.pendingCards)].sort((a,b)=>a-b);
+        playerGame.selectedCards = [...(playerGame.approvedCards || [])];
+        await this.saveGameRooms();
+        await this.broadcastGameRoom("manual");
+        sender.send(JSON.stringify({type:"CARD_REQUEST_RESULT",pendingCards:playerGame.pendingCards,approvedCards:playerGame.approvedCards||[],requested:cards,total,paymentMethod:"cash",gameOptionId:"manual"}));
+        return;
+      }
+      if (!this.roomState.depositConfig?.enabled) {
         sender.send(JSON.stringify({type:"ERROR",message:"Automatic games require an approved wallet deposit. Cash requests are available only in the manual game."})); return;
       }
       if (!this.roomState.depositConfig?.enabled) {
@@ -1157,7 +1172,6 @@ export class BingoRoom {
       const identity=sender.deserializeAttachment()||{};if(identity.role!=="admin"){sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"}));return;}
       const game=this.gameRooms.manual;
       if(game.gameStarted||game.calledNumbers?.length){sender.send(JSON.stringify({type:"ERROR",message:"The manual game has already started."}));return;}
-      if(this.roomState.depositConfig?.enabled){sender.send(JSON.stringify({type:"ERROR",message:"Paper-card cash registration is available only while Deposit is OFF."}));return;}
       const name=String(data.name||"").trim().slice(0,60),cardNumber=Number(data.cardNumber),key=String(cardNumber),price=Number(game.cardPrice);
       if(!name||!Number.isInteger(cardNumber)||cardNumber<1||cardNumber>300){sender.send(JSON.stringify({type:"ERROR",message:"Enter the paper player's name and a card number from 1 to 300."}));return;}
       if(!Number.isFinite(price)||price<=0){sender.send(JSON.stringify({type:"ERROR",message:"Set the manual game card price first."}));return;}
@@ -1193,7 +1207,6 @@ export class BingoRoom {
     }
     if (data.type === "ADMIN_ASSIGN_CARD" && (() => { try { return sender.deserializeAttachment()?.gameOptionId === "manual"; } catch { return false; } })()) {
       const identity=sender.deserializeAttachment()||{};if(identity.role!=="admin"){sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"}));return;}
-      if(this.roomState.depositConfig?.enabled){sender.send(JSON.stringify({type:"ERROR",message:"Admin card assignment is available only while Deposit is OFF."}));return;}
       const game=this.gameRooms.manual,playerId=String(data.playerId||"").slice(0,100),cardNumber=Number(data.cardNumber),player=this.roomState.players?.[playerId];
       if(game.gameStarted||game.calledNumbers?.length){sender.send(JSON.stringify({type:"ERROR",message:"The manual game has already started."}));return;}
       if(!player||!Number.isInteger(cardNumber)||cardNumber<1||cardNumber>300){sender.send(JSON.stringify({type:"ERROR",message:"Choose a valid player and card number from 1 to 300."}));return;}
@@ -1463,13 +1476,12 @@ export class BingoRoom {
       if(identity.role!=="admin"){sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"}));return;}
       const game=this.gameRooms.manual,playerId=String(data.playerId||"").slice(0,100),cardNumber=Number(data.cardNumber);
       const player=this.roomState.players?.[playerId],gamePlayer=game.players?.[playerId],owner=game.cards?.[String(cardNumber)];
-      if(data.type==="ADMIN_APPROVE_CARD"&&this.roomState.depositConfig?.enabled&&!player?.depositApproved){sender.send(JSON.stringify({type:"ERROR",message:"Approve the player's deposit before approving cards"}));return;}
       if(!gamePlayer||!Number.isInteger(cardNumber)||!(gamePlayer.pendingCards||[]).includes(cardNumber)||!owner||String(owner.playerId)!==playerId||owner.status!=="pending"){sender.send(JSON.stringify({type:"ERROR",message:"This manual-game card request is no longer pending"}));return;}
       gamePlayer.pendingCards=gamePlayer.pendingCards.filter(n=>n!==cardNumber);
       if(data.type==="ADMIN_APPROVE_CARD"){
         gamePlayer.approvedCards=[...new Set([...(gamePlayer.approvedCards||[]),cardNumber])].sort((a,b)=>a-b);
         owner.status="approved";
-        if(!this.roomState.depositConfig?.enabled&&owner.paymentMethod==="cash"){
+        if(owner.paymentMethod==="cash"){
           const cashPrice=Number(owner.pricePerCard)||Number(game.cardPrice)||0;
           await this.recordOwnerRevenue(cashPrice);
           game.roundSalesTotal=(Number(game.roundSalesTotal)||0)+cashPrice;
