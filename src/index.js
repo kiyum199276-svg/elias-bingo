@@ -2167,7 +2167,13 @@ export class OwnerRegistry {
     if(url.pathname==="/receiving-list" && request.method==="GET"){
       const gameId=String(url.searchParams.get("gameId")||"");
       const assigned=gameId?Object.values(this.admins||{}).find(a=>a.gameId===gameId):null;
-      const accounts=assigned&&assigned.depositNumber?[{id:"admin-"+gameId,provider:String(assigned.depositProvider||"Telebirr"),label:String(assigned.depositLabel||"Admin deposit"),accountNumber:String(assigned.depositNumber),active:!!assigned.active,assignedToAdmin:true}]:Object.values(this.receivingAccounts||{}).map(a=>({...a,accountNumber:String(a.accountNumber||"")}));
+      // A known Admin Game ID must use only that Admin's assigned deposit account.
+      // Never fall back to the Main Owner's shared accounts for an Admin game.
+      const accounts=gameId
+        ? (assigned&&assigned.active&&String(assigned.depositNumber||"").trim()
+            ? [{id:"admin-"+gameId,provider:String(assigned.depositProvider||"Telebirr"),label:String(assigned.depositLabel||"Admin deposit"),accountNumber:String(assigned.depositNumber),active:true,assignedToAdmin:true}]
+            : [])
+        : Object.values(this.receivingAccounts||{}).map(a=>({...a,accountNumber:String(a.accountNumber||"")}));
       return new Response(JSON.stringify({accounts}),{headers:{"Content-Type":"application/json"}});
     }
     if(url.pathname==="/receiving-save" && request.method==="POST"){
@@ -2267,6 +2273,7 @@ export class OwnerRegistry {
       const phone=String(body.phone||""),gameId=String(body.gameId||"");
       if(!phone||!gameId||!body.salt||!body.passwordHash)return new Response(JSON.stringify({error:"Invalid Admin account."}),{status:400});
       if(this.admins[phone])return new Response(JSON.stringify({error:"An Admin account with this phone number already exists."}),{status:409});
+      if(Object.values(this.admins).some(a=>String(a.gameId||"")===gameId))return new Response(JSON.stringify({error:"This Game ID is already assigned to another Admin. Each Admin must have a unique Game ID."}),{status:409});
       const depositNumber=String(body.depositNumber||"").trim();
       if(depositNumber&&Object.values(this.admins).some(a=>String(a.depositNumber||"").trim()===depositNumber))return new Response(JSON.stringify({error:"This deposit account number is already assigned to another Admin. Each Admin must have a different deposit account."}),{status:409});
       this.admins[phone]={phone,gameId,salt:body.salt,passwordHash:body.passwordHash,iterations:body.iterations||PASSWORD_ITERATIONS,active:true,authVersion:0,createdAt:body.createdAt||Date.now(),createdBySubOwner:String(body.createdBySubOwner||""),depositProvider:String(body.depositProvider||""),depositLabel:String(body.depositLabel||""),depositNumber};
