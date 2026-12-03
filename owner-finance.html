@@ -55,14 +55,15 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
 <div class="grid">
 <div class="metric"><small>Total confirmed card sales</small><strong id="sales">0.00 ETB</strong></div>
 <div class="metric"><small>Admin income (20% of sales)</small><strong id="adminIncome">0.00 ETB</strong></div>
-<div class="metric"><small>Owner share (25% of Admin income)</small><strong id="ownerShare">0.00 ETB</strong></div>
-<div class="metric"><small>Admin keeps (75% of Admin income)</small><strong id="adminNet">0.00 ETB</strong></div>
+<div class="metric"><small>Owner share (20% of Admin income)</small><strong id="ownerShare">0.00 ETB</strong></div>
+<div class="metric"><small>Sub-Owner share (10% of Admin income)</small><strong id="subOwnerShare">0.00 ETB</strong></div>
+<div class="metric"><small>Admin keeps (70% of Admin income)</small><strong id="adminNet">0.00 ETB</strong></div>
 </div>
 <p class="muted" id="transactions"></p>
 </section>
 <section>
 <h2>Admin breakdown</h2>
-<div class="scroll"><table><thead><tr><th>Admin phone</th><th>Game ID</th><th>Card sales</th><th>Admin income 20%</th><th>Owner 25% of Admin income</th><th>Admin keeps</th><th>Sales count</th></tr></thead><tbody id="rows"><tr><td colspan="7">Log in to load the report.</td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Admin phone</th><th>Game ID</th><th>Card sales</th><th>Admin income 20%</th><th>Owner 20%</th><th>Sub-Owner 10%</th><th>Admin keeps 70%</th><th>Sales count</th></tr></thead><tbody id="rows"><tr><td colspan="7">Log in to load the report.</td></tr></tbody></table></div>
 </section>
 <button id="logout" style="background:#d9e2ef">Log out</button>
 </div>
@@ -75,7 +76,7 @@ const $=id=>document.getElementById(id);let token="";
 const now=new Date();$("month").value=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
 function money(v){return (Number(v)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+" ETB"}
 async function request(path,options={}){const response=await fetch(API+path,{...options,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(options.headers||{})}});const data=await response.json().catch(()=>({error:"Invalid server response."}));if(!response.ok)throw new Error(data.error||"Request failed.");return data}
-async function load(){ $("message").textContent="Loading…";$("refresh").disabled=true;try{const data=await request("/owner/finance?month="+encodeURIComponent($("month").value));$("sales").textContent=money(data.totals.sales);$("adminIncome").textContent=money(data.totals.adminIncome);$("ownerShare").textContent=money(data.totals.ownerShare);$("adminNet").textContent=money(data.totals.adminNet);$("transactions").textContent="Month: "+data.month+" • Confirmed card-sale transactions: "+data.transactionCount;const body=$("rows");body.innerHTML="";if(!data.admins.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.textContent="No confirmed card sales recorded for this month.";tr.appendChild(td);body.appendChild(tr)}else for(const a of data.admins){const tr=document.createElement("tr");for(const v of [a.adminPhone,a.gameId,money(a.sales),money(a.adminIncome),money(a.ownerShare),money(a.adminNet),a.transactions]){const td=document.createElement("td");td.textContent=String(v);tr.appendChild(td)}body.appendChild(tr)}$("message").textContent=""}catch(e){$("message").textContent=e.message}finally{$("refresh").disabled=false}}
+async function load(){ $("message").textContent="Loading…";$("refresh").disabled=true;try{const data=await request("/owner/finance?month="+encodeURIComponent($("month").value));$("sales").textContent=money(data.totals.sales);$("adminIncome").textContent=money(data.totals.adminIncome);$("ownerShare").textContent=money(data.totals.ownerShare);$("subOwnerShare").textContent=money(data.totals.subOwnerShare);$("adminNet").textContent=money(data.totals.adminNet);$("transactions").textContent="Month: "+data.month+" • Confirmed card-sale transactions: "+data.transactionCount;const body=$("rows");body.innerHTML="";if(!data.admins.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=8;td.textContent="No confirmed card sales recorded for this month.";tr.appendChild(td);body.appendChild(tr)}else for(const a of data.admins){const tr=document.createElement("tr");for(const v of [a.adminPhone,a.gameId,money(a.sales),money(a.adminIncome),money(a.ownerShare),money(a.subOwnerShare),money(a.adminNet),a.transactions]){const td=document.createElement("td");td.textContent=String(v);tr.appendChild(td)}body.appendChild(tr)}$("message").textContent=""}catch(e){$("message").textContent=e.message}finally{$("refresh").disabled=false}}
 $("loginButton").addEventListener("click",async()=>{$("loginButton").disabled=true;try{const data=await request("/owner/login",{method:"POST",body:JSON.stringify({phone:$("phone").value,password:$("password").value})});token=data.token;$("password").value="";$("login").style.display="none";$("dashboard").style.display="block";await load()}catch(e){$("message").textContent=e.message}finally{$("loginButton").disabled=false}});
 $("refresh").addEventListener("click",load);$("logout").addEventListener("click",()=>{token="";$("dashboard").style.display="none";$("login").style.display="block";$("message").textContent="Logged out."});
 </script></body></html>
