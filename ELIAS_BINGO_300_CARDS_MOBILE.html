@@ -719,11 +719,20 @@ function updateDepositProviderFields(){const select=document.getElementById("dep
 function renderDepositReceivingAccounts(){
  const select=document.getElementById("depositReceivingAccount");if(!select)return;
  const accounts=Array.isArray(latestRoomState&&latestRoomState.availableReceivingAccounts)?latestRoomState.availableReceivingAccounts:[];
- const previous=select.value;select.innerHTML="";
- if(!accounts.length){const option=document.createElement("option");option.value="";option.textContent="No active receiving accounts. Contact the Admin.";select.appendChild(option);select.disabled=true;return;}
- select.disabled=false;
- accounts.forEach(account=>{const option=document.createElement("option");option.value=account.id;option.textContent=account.provider+" • "+account.label+" • "+account.accountNumber;select.appendChild(option);});
- if(accounts.some(a=>a.id===previous))select.value=previous;
+ const methods=["Telebirr","CBE Birr","Coopay E-Birr"],previous=select.value;select.innerHTML="";
+ const methodAccounts=methods.map(provider=>({provider,account:accounts.find(a=>(a.provider==="CBE"?"CBE Birr":a.provider)===provider)}));
+ methodAccounts.forEach(({provider,account})=>{
+  const option=document.createElement("option");
+  option.value=account?account.id:"";
+  option.textContent=account?provider+" • "+account.label+" • "+account.accountNumber:provider+" • Account not available";
+  option.disabled=!account;
+  select.appendChild(option);
+ });
+ const previousAccount=accounts.find(a=>a.id===previous);
+ const previousProvider=previousAccount?(previousAccount.provider==="CBE"?"CBE Birr":previousAccount.provider):"";
+ if(methodAccounts.some(x=>x.account&&x.provider===previousProvider))select.value=previousAccount.id;
+ else {const firstAvailable=methodAccounts.find(x=>x.account);select.value=firstAvailable?firstAvailable.account.id:"";}
+ select.disabled=!methodAccounts.some(x=>x.account);
  updateDepositProviderFields();
 }
 function renderDepositPanel(){
