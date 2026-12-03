@@ -63,9 +63,8 @@ with tempfile.TemporaryDirectory() as temp_dir:
         )
         if decode_check.returncode != 0:
             raise SystemExit(f"{name} failed audio decoding: {decode_check.stderr}")
-        print(f"{name}: source range {float(start):.2f}s–{float(end):.2f}s; "
-              f"encoded duration {clip_duration:.2f}s "
-              f"({target.stat().st_size} bytes; expected range {expected_duration:.2f}s)")
+        print(f"{name}: source range {float(start):.2f}s–{float(end):.2f}s "
+              f"({target.stat().st_size} bytes; decoded successfully)")
 
     # Preserve the separate owner-provided G46 correction clip without re-encoding it.
     correction = ROOT / "bingo-caller-46.mp3"
