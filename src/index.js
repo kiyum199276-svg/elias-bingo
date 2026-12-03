@@ -2191,6 +2191,7 @@ export class OwnerRegistry {
       const account=this.subowners[String(body.phone||"")];
       if(!account)return new Response(JSON.stringify({error:"Sub-Owner account not found."}),{status:404,headers:{"Content-Type":"application/json"}});
       if(body.action==="remove"){delete this.admins[String(body.phone)];await this.ctx.storage.put("admins",this.admins);return new Response(JSON.stringify({ok:true,message:"Admin account removed."}),{headers:{"Content-Type":"application/json"}})}
+      if(body.action==="remove"){delete this.admins[String(body.phone||"")];await this.ctx.storage.put("admins",this.admins);return new Response(JSON.stringify({ok:true,message:"Admin account removed."}),{headers:{"Content-Type":"application/json"}})}
       if(body.action==="enable")account.active=true;
       else if(body.action==="disable"){account.active=false;account.authVersion=(Number(account.authVersion)||0)+1;}
       else if(body.action==="permissions"&&body.permissions&&typeof body.permissions==="object")account.permissions=body.permissions;
