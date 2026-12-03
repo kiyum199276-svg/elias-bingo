@@ -1651,8 +1651,26 @@ export class BingoRoom {
       this.roomState.withdrawals[id] = {id,playerId,playerName:player.name,amount,currency:String(data.currency||"ETB").slice(0,8),method,account,status:"pending",createdAt:Date.now()};
       await this.saveState(); this.broadcast({type:"ROOM_STATE",data:this.roomState}); sender.send(JSON.stringify({type:"WITHDRAWAL_REQUEST_RECEIVED",withdrawalId:id})); return;
     }
-    if (data.type === "ADMIN_REVIEW_WITHDRAWAL" || data.type === "ADMIN_MARK_WITHDRAWAL_PAID") {
-      sender.send(JSON.stringify({type:"ERROR",message:"Admin transaction history is read-only. Admin cannot approve, reject, or mark withdrawals paid."}));
+    if (data.type === "ADMIN_APPROVE_WITHDRAWAL" || data.type === "ADMIN_MARK_WITHDRAWAL_PAID") {
+      let identity=null; try { identity=sender.deserializeAttachment(); } catch {}
+      if(identity?.role!=="admin"){sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"}));return;}
+      const id=String(data.withdrawalId||"").slice(0,100),withdrawal=this.roomState.withdrawals?.[id];
+      if(!withdrawal){sender.send(JSON.stringify({type:"ERROR",message:"Withdrawal request not found"}));return;}
+      if(data.type==="ADMIN_APPROVE_WITHDRAWAL"){
+        if(!["pending","failed","manual_review"].includes(String(withdrawal.status||"pending").toLowerCase())){sender.send(JSON.stringify({type:"ERROR",message:"Only pending or failed withdrawals can be approved"}));return;}
+        withdrawal.status="approved";
+        withdrawal.approvedAt=Date.now();
+        withdrawal.approvedBy=String(identity.adminPhone||"Admin").slice(0,80);
+      }else{
+        if(String(withdrawal.status||"").toLowerCase()!=="approved"){sender.send(JSON.stringify({type:"ERROR",message:"Approve the withdrawal first, then mark it paid after sending the money"}));return;}
+        withdrawal.status="paid";
+        withdrawal.paidAt=Date.now();
+        withdrawal.paidBy=String(identity.adminPhone||"Admin").slice(0,80);
+      }
+      withdrawal.updatedAt=Date.now();
+      await this.saveState();
+      this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      sender.send(JSON.stringify({type:"WITHDRAWAL_STATUS_UPDATED",withdrawalId:id,status:withdrawal.status}));
       return;
     }
 
