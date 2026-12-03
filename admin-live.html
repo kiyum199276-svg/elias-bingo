@@ -271,6 +271,15 @@ function installPage2Panel(){
  d.getElementById("addManualPaperWinner").addEventListener("click",()=>{if(!socket||socket.readyState!==WebSocket.OPEN){d.getElementById("manualPaperWinnerStatus").textContent="Connect Admin first.";return;}const playerId=d.getElementById("manualPaperWinnerPlayer").value,cardNumber=Number(d.getElementById("manualPaperWinnerCard").value);if(!playerId||!Number.isInteger(cardNumber)||cardNumber<1||cardNumber>300){d.getElementById("manualPaperWinnerStatus").textContent="Choose a paper player and enter their card number.";return;}socket.send(JSON.stringify({type:"ADMIN_ADD_MANUAL_PAPER_WINNER",playerId,cardNumber}));d.getElementById("addManualPaperWinner").disabled=true;d.getElementById("manualPaperWinnerStatus").textContent="Submitting paper winner for Admin review…";});
  const requests=d.getElementById("remoteCardRequests");
  requests.addEventListener("click",ev=>{const btn=ev.target.closest("button[data-card-action]");if(!btn||!socket||socket.readyState!==WebSocket.OPEN)return;socket.send(JSON.stringify({type:btn.dataset.cardAction,playerId:btn.dataset.playerId,cardNumber:Number(btn.dataset.cardNumber)}));btn.disabled=true;btn.textContent="Sending…";});
+ const deposits=d.getElementById("remoteDepositRequests");
+ deposits.addEventListener("click",ev=>{
+  const btn=ev.target.closest("button[data-deposit-action]");
+  if(!btn||!socket||socket.readyState!==WebSocket.OPEN)return;
+  const id=btn.dataset.depositId;if(!id||btn.disabled)return;
+  if(!confirm("Have you checked the receiving account and confirmed this deposit was received? Approval credits the player's wallet."))return;
+  btn.disabled=true;btn.textContent="Processing…";
+  socket.send(JSON.stringify({type:btn.dataset.depositAction,depositId:id}));
+ });
  const withdrawals=d.getElementById("remoteWithdrawals");
  withdrawals.addEventListener("click",ev=>{
   const btn=ev.target.closest("button[data-withdrawal-action]");
@@ -473,10 +482,14 @@ function renderDepositSettings(room){
  items.forEach(dep=>{
   const row=d.createElement("div");row.style.cssText="border:1px solid #d7dce5;border-radius:8px;padding:8px;margin:6px 0";
   const verification=String(dep.verificationStatus||"").toLowerCase();
-  const status=verification==="manual_review"?"MANUAL REVIEW":verification==="queued"?"VERIFYING":verification==="verified"?"APPROVED":verification==="rejected"||verification==="duplicate"?"REJECTED":verification==="failed"?"VERIFICATION FAILED":String(dep.status||"pending").toUpperCase();
+  const status=verification==="manual_review"?"MANUAL REVIEW":verification==="queued"?"VERIFYING":verification==="verified"||verification==="manually_approved"?"APPROVED":verification==="rejected"||verification==="duplicate"?"REJECTED":verification==="failed"?"VERIFICATION FAILED":String(dep.status||"pending").toUpperCase();
   const label=d.createElement("div");label.textContent=(dep.playerName||"Player")+" • "+dep.amount+" "+(dep.currency||"ETB")+" • "+(dep.method||"")+" • Ref: "+(dep.reference||"")+" • STATUS: "+status;row.appendChild(label);
   const note=d.createElement("div");note.className="claim-note";note.textContent="Receiver: "+(dep.receivingAccount&&dep.receivingAccount.label||"—")+" • "+(dep.receivingAccount&&dep.receivingAccount.accountNumber||"—")+" • "+(Number(dep.createdAt)?new Date(Number(dep.createdAt)).toLocaleString():"");row.appendChild(note);
   if(dep.verificationMessage){const detail=d.createElement("div");detail.className="claim-note";detail.textContent=translateOnlyVerificationMessage(dep.verificationMessage);row.appendChild(detail);}
+  if(verification==="manual_review"&&!dep.creditedToWallet){
+   const approve=d.createElement("button");approve.type="button";approve.textContent="Approve deposit";approve.dataset.depositAction="ADMIN_APPROVE_DEPOSIT";approve.dataset.depositId=String(dep.id||"");approve.style.cssText="margin-top:7px;padding:7px 10px;border:0;border-radius:6px;background:#D92E45;color:white;font-weight:bold";row.appendChild(approve);
+   const warning=d.createElement("small");warning.textContent="Check the payment in the receiving account before approving. Approval credits the player's wallet.";warning.style.cssText="display:block;margin-top:5px;color:#F5B4B8";row.appendChild(warning);
+  }
   root.appendChild(row);
  });
 }
