@@ -234,7 +234,7 @@ export default {
         if(url.pathname==="/subowner/finance"&&request.method==="GET"){
           if(!permissions.viewFinance)return ownerJson({error:"The Main Owner has not granted financial-report permission."},403);
           const month=String(url.searchParams.get("month")||new Date().toISOString().slice(0,7));
-          if(!/^\d{4}-\d{2}$/.test(month))return ownerJson({error:"Invalid month."},400);
+          if(month!=="all"&&!/^\d{4}-\d{2}$/.test(month))return ownerJson({error:"Invalid month."},400);
           const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/finance?month="+encodeURIComponent(month)+"&subOwnerPhone="+encodeURIComponent(account.phone));
           return ownerJson(await response.json(),response.status);
         }
@@ -2214,7 +2214,7 @@ export class OwnerRegistry {
       const month=String(url.searchParams.get("month")||new Date().toISOString().slice(0,7));
       const subOwnerPhone=String(url.searchParams.get("subOwnerPhone")||"");
       const ownedGames=subOwnerPhone?new Set(Object.values(this.admins||{}).filter(a=>a.createdBySubOwner===subOwnerPhone).map(a=>a.gameId)):null;
-      const rows=Object.values(this.financeEvents).filter(e=>e.month===month&&(!ownedGames||ownedGames.has(e.gameId)));
+      const rows=Object.values(this.financeEvents).filter(e=>(month==="all"||e.month===month)&&(!ownedGames||ownedGames.has(e.gameId)));
       const byAdmin={};
       for(const e of rows){
         const key=e.adminPhone+"|"+e.gameId;
