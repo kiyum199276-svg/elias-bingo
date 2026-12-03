@@ -688,7 +688,8 @@ export class BingoRoom {
     const returnedReference=String(item?.referenceNumber||item?.receiptNumber||item?.transactionNumber||"").trim();
     const referenceKey=value=>{const raw=String(value||"").trim().toUpperCase();try{const parsed=new URL(raw);return decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop()||raw).toUpperCase();}catch{return raw;}};
     const referenceMatches=!returnedReference||referenceKey(returnedReference)===referenceKey(normalizedReference);
-    const verified=!!(item&&String(processingStatus||"").toLowerCase()==="completed"&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)===Number(deposit.amount)&&String(item.currency||"").toUpperCase()==="ETB");
+    const paymentVerified=!!(item&&String(processingStatus||"").toLowerCase()==="completed"&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)>0&&Number.isFinite(Number(item.amount))&&String(item.currency||"").toUpperCase()==="ETB");
+    const verified=paymentVerified&&Number(item.amount)===Number(deposit.amount);
     if(!match){
       deposit.verificationMessage="Verify.et completed result is missing settlementAccountMatch. Wallet credit is on hold while polling continues.";
       deposit.nextVerifyPollAt=Date.now()+15000;
@@ -712,7 +713,11 @@ export class BingoRoom {
       }
     }else{
       deposit.status="pending";deposit.verificationStatus="manual_review";
-      deposit.verificationMessage=!referenceMatches?"Returned reference does not match the submitted reference.":Number(item.amount)!==Number(deposit.amount)?"Verified amount does not match the requested amount.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":item.verified!==true?"Verify.et did not mark this transaction verified.":match.matched!==true||match.ambiguous!==false?"Receiving account did not match with certainty.":"Verification did not satisfy all automatic-credit checks.";
+      if(paymentVerified&&referenceMatches){
+        deposit.verifyResult={bank:item.bank||deposit.method,amount:Number(item.amount),currency:item.currency,receiverAccount:item.receiverAccount||"",settlementAccountMatch:match,reference:returnedReference||deposit.reference,verified:true};
+        deposit.actualReceivedAmount=Number(item.amount);
+      }
+      deposit.verificationMessage=!referenceMatches?"Returned reference does not match the submitted reference.":paymentVerified&&Number(item.amount)!==Number(deposit.amount)?"Verify.et verified "+Number(item.amount).toFixed(2)+" ETB, while the player requested "+Number(deposit.amount).toFixed(2)+" ETB. Admin must choose the amount to credit.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":item.verified!==true?"Verify.et did not mark this transaction verified.":match.matched!==true||match.ambiguous!==false?"Receiving account did not match with certainty.":"Verification did not satisfy all automatic-credit checks.";
     }
     deposit.webhookProcessedAt=Date.now();
     await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
@@ -1443,10 +1448,16 @@ export class BingoRoom {
       if(this.roomState.usedDepositReferences[reference]){sender.send(JSON.stringify({type:"ERROR",message:"This payment reference was already used"}));return;}
       const duplicate=Object.values(this.roomState.deposits||{}).some(other=>other&&other.id!==id&&String(other.reference||"").trim().toUpperCase()===reference&&(other.creditedToWallet===true||["verified","manually_approved"].includes(String(other.verificationStatus||"").toLowerCase())));
       if(duplicate){sender.send(JSON.stringify({type:"ERROR",message:"This payment reference was already credited on another deposit"}));return;}
+      const received=Number(deposit.actualReceivedAmount??deposit.verifyResult?.amount);
+      const hasVerifiedReceipt=deposit.verifyResult?.verified===true&&Number.isFinite(received)&&received>0&&String(deposit.verifyResult.currency||"").toUpperCase()==="ETB";
+      const approvedAmount=Number(data.approvedAmount??deposit.amount);
+      if(!Number.isFinite(approvedAmount)||approvedAmount<50||approvedAmount>5000){sender.send(JSON.stringify({type:"ERROR",message:"Enter a valid approved amount between 50 and 5,000 ETB."}));return;}
+      if(hasVerifiedReceipt&&approvedAmount>received){sender.send(JSON.stringify({type:"ERROR",message:"Approved amount cannot exceed the verified amount received ("+received.toFixed(2)+" ETB)."}));return;}
+      if(hasVerifiedReceipt&&!deposit.verifyResult.settlementAccountMatch?.matched){sender.send(JSON.stringify({type:"ERROR",message:"Receiving account is not verified. No wallet change was made."}));return;}
       const creditedAt=Date.now();
-      player.walletBalance=(Number(player.walletBalance)||0)+Number(deposit.amount);
+      player.walletBalance=(Number(player.walletBalance)||0)+approvedAmount;
       player.depositApproved=true;
-      deposit.status="approved";deposit.verificationStatus="manually_approved";deposit.creditedToWallet=true;deposit.creditedAt=creditedAt;deposit.approvedAt=creditedAt;deposit.approvedBy=String(identity.adminPhone||"Admin").slice(0,80);deposit.verificationMessage="Manually approved by Admin after checking the payment in the receiving account.";
+      deposit.status="approved";deposit.verificationStatus="manually_approved";deposit.creditedToWallet=true;deposit.creditedAt=creditedAt;deposit.approvedAt=creditedAt;deposit.approvedAmount=approvedAmount;deposit.approvedBy=String(identity.adminPhone||"Admin").slice(0,80);deposit.verificationMessage="Admin approved "+approvedAmount.toFixed(2)+" ETB after checking the payment. Verified received: "+(hasVerifiedReceipt?received.toFixed(2):"not available")+" ETB.";
       this.roomState.usedDepositReferences[reference]=true;
       await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"DEPOSIT_STATUS_UPDATED",depositId:id,status:"approved",verificationStatus:"manually_approved"}));return;
