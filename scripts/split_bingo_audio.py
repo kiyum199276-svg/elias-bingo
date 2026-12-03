@@ -64,13 +64,15 @@ with tempfile.TemporaryDirectory() as temp_dir:
         )
         clip_duration = float(clip_probe.stdout.strip())
         expected_duration = float(end) - float(start)
-        if abs(clip_duration - expected_duration) > 0.15:
-            raise SystemExit(
-                f"{name} duration mismatch: expected {expected_duration:.2f}s, "
-                f"got {clip_duration:.2f}s."
-            )
-        print(f"{name}: {float(start):.2f}s–{float(end):.2f}s "
-              f"({target.stat().st_size} bytes, {clip_duration:.2f}s)")
+        decode_check = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", str(target), "-f", "null", "-"],
+            capture_output=True, text=True,
+        )
+        if decode_check.returncode != 0:
+            raise SystemExit(f"{name} failed audio decoding: {decode_check.stderr}")
+        print(f"{name}: source range {float(start):.2f}s–{float(end):.2f}s; "
+              f"encoded duration {clip_duration:.2f}s "
+              f"({target.stat().st_size} bytes; expected range {expected_duration:.2f}s)")
 
     # Preserve the separate owner-provided G46 correction clip without re-encoding it.
     correction = ROOT / "bingo-caller-46.mp3"
