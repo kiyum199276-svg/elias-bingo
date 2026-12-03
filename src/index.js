@@ -1726,6 +1726,12 @@ export class BingoRoom {
     }
 
     if (data.type === "PLAYER_REGISTER") {
+      const registryId=this.env.OWNER_REGISTRY.idFromName("global");
+      const assignedResponse=await this.env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({gameId:String(this.roomState.gameId||"")})});
+      const assignedAdmin=await assignedResponse.json().catch(()=>null);
+      if(!assignedResponse.ok||!assignedAdmin||!assignedAdmin.active||String(assignedAdmin.gameId||"")!==String(this.roomState.gameId||"")){
+        sender.send(JSON.stringify({type:"ERROR",message:"This Game ID is not assigned by the Owner or its Admin account is disabled. Please use an assigned Game ID."}));return;
+      }
       let currentIdentity = null; try { currentIdentity = sender.deserializeAttachment(); } catch {}
       if (currentIdentity?.role === "admin") { sender.send(JSON.stringify({type:"ERROR",message:"Admin connections cannot register player accounts."})); return; }
       const phone = normalizePhone(data.phone), password = String(data.password || ""), name = String(data.name || "").trim().slice(0,60) || normalizePhone(data.phone);
@@ -1752,6 +1758,12 @@ export class BingoRoom {
       this.broadcast({type:"ROOM_STATE",data:this.roomState}); return;
     }
     if (data.type === "PLAYER_RESUME") {
+      const registryId=this.env.OWNER_REGISTRY.idFromName("global");
+      const assignedResponse=await this.env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({gameId:String(this.roomState.gameId||"")})});
+      const assignedAdmin=await assignedResponse.json().catch(()=>null);
+      if(!assignedResponse.ok||!assignedAdmin||!assignedAdmin.active||String(assignedAdmin.gameId||"")!==String(this.roomState.gameId||"")){
+        sender.send(JSON.stringify({type:"ERROR",message:"This Game ID is not assigned by the Owner or its Admin account is disabled. Please use an assigned Game ID."}));return;
+      }
       const phone=normalizePhone(data.phone),playerId=String(data.playerId||"").slice(0,100),playerToken=String(data.playerToken||"");
       if(!phone||!playerId||playerToken.length<32){sender.send(JSON.stringify({type:"ERROR",message:"Saved player session is invalid. Please log in again."}));return;}
       const account=await this.ctx.storage.get("playerAccount:"+phone)||await this.ctx.storage.get("playerAccount:251"+phone.slice(1));
@@ -1764,6 +1776,12 @@ export class BingoRoom {
       this.broadcast({type:"ROOM_STATE",data:this.roomState});return;
     }
     if (data.type === "PLAYER_LOGIN") {
+      const registryId=this.env.OWNER_REGISTRY.idFromName("global");
+      const assignedResponse=await this.env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({gameId:String(this.roomState.gameId||"")})});
+      const assignedAdmin=await assignedResponse.json().catch(()=>null);
+      if(!assignedResponse.ok||!assignedAdmin||!assignedAdmin.active||String(assignedAdmin.gameId||"")!==String(this.roomState.gameId||"")){
+        sender.send(JSON.stringify({type:"ERROR",message:"This Game ID is not assigned by the Owner or its Admin account is disabled. Please use an assigned Game ID."}));return;
+      }
       const phone = normalizePhone(data.phone), password = String(data.password || "");
       if (!phone || !password) { sender.send(JSON.stringify({type:"ERROR",message:"Enter your phone number and password."})); return; }
       const failKey = "playerLoginFail:" + phone;
