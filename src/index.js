@@ -824,8 +824,21 @@ export class BingoRoom {
     await this.scheduleCombinedRoomAlarm();
   }
   async fetch(request) {
-    await this.ready;
     const requestUrl = new URL(request.url);
+    // Do not wait for Durable Object storage initialization before a WebSocket
+    // upgrade. The browser must receive 101 before room initialization/auth work.
+    if (request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
+      const gameId = decodeURIComponent(requestUrl.pathname.slice("/room/".length));
+      if (!/^[A-Za-z0-9_-]{3,80}$/.test(gameId)) {
+        return new Response("Invalid Game ID", { status: 400 });
+      }
+      const pair = new WebSocketPair();
+      const client = pair[0], server = pair[1];
+      server.serializeAttachment({ requestedGameId: gameId });
+      this.ctx.acceptWebSocket(server);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    await this.ready;
     if (requestUrl.pathname === "/owner-reset-player-password" && request.method === "POST") {
       let body={};try{body=await request.json()}catch{}
       const phone=normalizePhone(body.phone),temporaryPassword=String(body.temporaryPassword||"");
@@ -923,24 +936,25 @@ export class BingoRoom {
       await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
       return new Response(JSON.stringify({ok:true,message:"Payment record updated."}),{headers:{"Content-Type":"application/json"}});
     }
-    const gameId = decodeURIComponent(requestUrl.pathname.slice("/room/".length));
-    // Keep the first room ID in memory during the handshake. Avoid Durable Object
-    // storage writes before returning 101; persist on the first authenticated message.
-    if (!this.roomState.gameId) this.roomState.gameId = gameId;
-    if (this.roomState.gameId !== gameId) return new Response("Game ID mismatch", { status: 404 });
-    const pair = new WebSocketPair();
-    const client = pair[0], server = pair[1];
-    // Complete the WebSocket upgrade immediately. Load account data later in GET_STATE,
-    // after the browser has completed the handshake and authenticated.
-    this.ctx.acceptWebSocket(server);
-    return new Response(null, { status: 101, webSocket: client });
+    return new Response("WebSocket connection required", { status: 426 });
   }
 
   async webSocketMessage(sender, message) {
     await this.ready;
-    // The room ID is assigned in memory before the WebSocket upgrade; persist it
-    // only after the client has successfully connected and sent its first message.
-    if (this.roomState.gameId) await this.ctx.storage.put("roomState", this.roomState);
+    let connection = {};
+    try { connection = sender.deserializeAttachment() || {}; } catch {}
+    const requestedGameId = String(connection.requestedGameId || "");
+    if (!/^[A-Za-z0-9_-]{3,80}$/.test(requestedGameId)) {
+      try { sender.close(1008, "Invalid Game ID"); } catch {}
+      return;
+    }
+    if (!this.roomState.gameId) {
+      this.roomState.gameId = requestedGameId;
+      await this.saveState();
+    } else if (this.roomState.gameId !== requestedGameId) {
+      try { sender.close(1008, "Game ID mismatch"); } catch {}
+      return;
+    }
     let data;
     try { data = JSON.parse(String(message)); }
     catch { sender.send(JSON.stringify({ type: "ERROR", message: "Invalid JSON" })); return; }
