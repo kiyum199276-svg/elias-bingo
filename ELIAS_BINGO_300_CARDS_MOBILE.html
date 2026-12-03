@@ -93,7 +93,7 @@ body:has(.bottom-nav:not([hidden])) main{padding-bottom:82px}
 .selection-preview .cell{font-size:clamp(12px,3.5vw,17px);border-radius:4px}
 .selection-preview .letter{min-height:22px;font-size:12px}
 .selection-preview-status{font-size:11px;margin:3px 0;color:#526579}
-#previewSelectBtn{width:100%;padding:7px;margin-top:6px;background:#16834a;color:#fff;font-size:12px}
+.selection-preview-actions{display:flex;gap:5px;margin-top:6px}.selection-preview-actions button{flex:1;min-width:0;padding:6px 3px;font-size:10px}.selection-preview-actions #previewSelectBtn{width:auto;margin:0;padding:6px 3px;font-size:10px}#purchaseCardsBtn{display:none!important}
 #cardBoards{display:flex;flex-wrap:nowrap;gap:9px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;padding:2px 1px 9px}
 .player-card{flex:0 0 min(76vw,270px);scroll-snap-align:start}
 .player-card .actions .bingo-claim{font-size:12px;padding:8px}
@@ -289,10 +289,10 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
       <strong id="selectionPreviewTitle" style="font-size:12px">Bingo card preview</strong>
       <div id="selectionPreviewStatus" class="selection-preview-status">Available card</div>
       <div id="selectionCardPreview"></div>
-      <button id="previewSelectBtn" type="button">SELECT CARD</button>
+      <div class="selection-preview-actions"><button id="previewDeselectBtn" type="button" class="secondary">DESELECT</button><button id="previewSelectBtn" type="button">SELECT CARD</button></div>
     </section>
   </div>
-  <div id="selectedCards" class="help">Selected cards: 1</div><div id="cardPurchaseInfo" class="help">Connect to see card price and wallet balance.</div><button id="purchaseCardsBtn" type="button" style="width:100%;margin:8px 0;padding:12px;border:0;border-radius:10px;background:#16865d;color:white;font-weight:bold">Confirm purchase</button><div id="purchaseStatus" class="help" role="status"></div>
+  <div id="selectedCards" class="help">Selected cards: 1</div><div id="cardPurchaseInfo" class="help">Connect to see card price and wallet balance.</div><button id="purchaseCardsBtn" type="button" hidden style="width:100%;margin:8px 0;padding:12px;border:0;border-radius:10px;background:#16865d;color:white;font-weight:bold">Confirm purchase</button><div id="purchaseStatus" class="help" role="status"></div>
   <p class="help">የካርድ ቁጥርህን ምረጥ። ቁጥር ላይ በጣትህ ስትነካ ምልክት ይደረጋል፤ እንደገና ስትነካው ይሰረዛል።</p>
 </section>
 <section id="walletArea" hidden>
@@ -621,7 +621,8 @@ select.addEventListener("change",()=>{selectionPreviewOpen=true;renderSelectionP
 document.getElementById("cardNumberGrid").addEventListener("scroll",positionSelectionPreview);
 window.addEventListener("resize",positionSelectionPreview);
 window.addEventListener("scroll",positionSelectionPreview,true);
-document.getElementById("previewSelectBtn").addEventListener("click",()=>{document.getElementById("addCardBtn").click();selectionPreviewOpen=false;renderSelectionPreview();});
+document.getElementById("previewSelectBtn").addEventListener("click",()=>{const n=Number(select.value)||1;document.getElementById("addCardBtn").click();if(!selectedCards.includes(n))return;selectionPreviewOpen=false;renderSelectionPreview();document.getElementById("purchaseCardsBtn").click();});
+document.getElementById("previewDeselectBtn").addEventListener("click",()=>{selectionPreviewOpen=false;renderSelectionPreview();document.getElementById("purchaseStatus").textContent="Card "+(Number(select.value)||1)+" ignored. Choose another card.";});
 document.getElementById("fullBtn").addEventListener("click",async()=>{
   try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();}catch(e){}
 });
