@@ -25,13 +25,16 @@ jobs:
       - name: Check player JavaScript syntax
         run: |
           python - <<'PY'
-          import re
           from pathlib import Path
           html = Path('ELIAS_BINGO_300_CARDS_MOBILE.html').read_text(encoding='utf-8')
-          scripts = re.findall(r'<script(?:\s[^>]*)?>([\s\S]*?)</script>', html, re.I)
-          if not scripts:
+          start = html.rfind('<script')
+          if start < 0:
               raise SystemExit('Player JavaScript block not found')
-          Path('/tmp/elias-player-check.js').write_text(scripts[-1], encoding='utf-8')
+          start = html.find('>', start) + 1
+          end = html.find('</script>', start)
+          if end < 0:
+              raise SystemExit('Player JavaScript closing tag not found')
+          Path('/tmp/elias-player-check.js').write_text(html[start:end], encoding='utf-8')
           PY
           node --check /tmp/elias-player-check.js
       - name: Verify player audio is byte-for-byte identical to Admin recording
