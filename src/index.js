@@ -629,9 +629,8 @@ export class BingoRoom {
         game.calledNumbers=[];game.roundSalesTotal=0;game.cards={};game.claims={};game.winnerRoundPending=false;
         game.winnerDisplay=null;game.autoStartStartedAt=0;game.autoStartCompletedAt=0;game.nextCallAt=0;
         const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
-        if(!game.pattern||!patterns.includes(game.pattern)){
-          const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
-          game.pattern=pool[secureRandomIndex(pool.length)];game.patternName=names[game.pattern];game.patternMode="auto";
+        const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
+        game.pattern=pool[secureRandomIndex(pool.length)];game.patternName=names[game.pattern];game.patternMode="auto";
         game.patternHistory=[...(game.patternHistory||[]),game.pattern].slice(-100);
         for(const player of Object.values(game.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;player.cardPurchases=[];}
         changed=true;await this.broadcastGameRoom(optionId);continue;
@@ -936,11 +935,12 @@ export class BingoRoom {
         const isHighPatternLobby=["auto-50","auto-100","auto-200"].includes(optionId);
         const patterns=isHighPatternLobby?["4lines","5lines","6lines"]:["all5"];
         const names={"all5":"Any 1 Line","4lines":"4 Any Line","5lines":"5 Any Line","6lines":"6 Any Line"};
-        const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
-        const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
-        game.pattern=pool[secureRandomIndex(pool.length)];
-        game.patternName=names[game.pattern];game.patternMode="auto";
-        game.patternHistory=[...(game.patternHistory||[]),game.pattern].slice(-100);
+        if(!game.pattern||!patterns.includes(game.pattern)){
+          const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
+          const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
+          game.pattern=pool[secureRandomIndex(pool.length)];
+          game.patternMode="auto";
+          game.patternHistory=[...(game.patternHistory||[]),game.pattern].slice(-100);
         }
         game.patternName=names[game.pattern]||game.pattern;
         game.updatedAt=Date.now();await this.saveGameRooms();
