@@ -237,7 +237,7 @@ export default {
           if(month!=="all"&&!/^\d{4}-\d{2}$/.test(month))return ownerJson({error:"Invalid month."},400);
           const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/finance?month="+encodeURIComponent(month)+"&subOwnerPhone="+encodeURIComponent(account.phone));
           const report=await response.json();
-          const subOwnerReport={...report,admins:(report.admins||[]).map(a=>({adminPhone:a.adminPhone,gameId:a.gameId,sales:a.sales,transactions:a.transactions,subOwnerShare:a.subOwnerShare})),totals:{sales:report.totals?.sales||0,subOwnerShare:report.totals?.subOwnerShare||0},shareRate:0.10};
+          const subOwnerReport={...report,admins:(report.admins||[]).map(a=>({adminPhone:a.adminPhone,gameId:a.gameId,sales:a.sales,transactions:a.transactions,adminIncome:a.adminIncome,ownerShare:a.ownerShare,subOwnerShare:a.subOwnerShare,combinedShare:(a.ownerShare||0)+(a.subOwnerShare||0),adminNet:a.adminNet})),totals:{sales:report.totals?.sales||0,adminIncome:report.totals?.adminIncome||0,ownerShare:report.totals?.ownerShare||0,subOwnerShare:report.totals?.subOwnerShare||0,combinedShare:(report.totals?.ownerShare||0)+(report.totals?.subOwnerShare||0),adminNet:report.totals?.adminNet||0},shareRate:0.30,ownerShareRate:0.20,subOwnerShareRate:0.10};
           return ownerJson(subOwnerReport,response.status);
         }
         if(url.pathname==="/subowner/payments"&&request.method==="GET"){
@@ -391,7 +391,7 @@ export default {
         const registryId=env.OWNER_REGISTRY.idFromName("global");
         const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/finance?month="+encodeURIComponent(month));
         const report=await response.json();
-        const ownerReport={...report,admins:(report.admins||[]).map(a=>({adminPhone:a.adminPhone,gameId:a.gameId,sales:a.sales,transactions:a.transactions,adminIncome:a.adminIncome,ownerShare:a.ownerShare})),totals:{sales:report.totals?.sales||0,adminIncome:report.totals?.adminIncome||0,ownerShare:report.totals?.ownerShare||0},shareRate:0.20};
+        const ownerReport={...report,admins:(report.admins||[]).map(a=>({adminPhone:a.adminPhone,gameId:a.gameId,sales:a.sales,transactions:a.transactions,adminIncome:a.adminIncome,ownerShare:a.ownerShare,subOwnerShare:a.subOwnerShare,combinedShare:(a.ownerShare||0)+(a.subOwnerShare||0),adminNet:a.adminNet})),totals:{sales:report.totals?.sales||0,adminIncome:report.totals?.adminIncome||0,ownerShare:report.totals?.ownerShare||0,subOwnerShare:report.totals?.subOwnerShare||0,combinedShare:(report.totals?.ownerShare||0)+(report.totals?.subOwnerShare||0),adminNet:report.totals?.adminNet||0},shareRate:0.30,ownerShareRate:0.20,subOwnerShareRate:0.10};
         return ownerJson(ownerReport,response.status);
       }
       if (url.pathname === "/owner/admins" && request.method === "POST") {
