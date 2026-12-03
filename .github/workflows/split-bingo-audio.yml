@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - '.github/workflows/split-bingo-audio.yml'
+      - 'scripts/split_bingo_audio.py'
 
 permissions:
   contents: write
