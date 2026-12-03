@@ -28,10 +28,19 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 with tempfile.TemporaryDirectory() as temp_dir:
     source = Path(temp_dir) / "original-bingo-caller.mp3"
+    normalized = Path(temp_dir) / "original-bingo-caller-normalized.wav"
     source.write_bytes(audio_bytes)
+    # Decode the full MP3 once to continuous PCM. This removes MP3 timestamp
+    # gaps/seek quirks before applying the supplied segment boundaries.
+    subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+         "-i", str(source), "-vn", "-ac", "2", "-ar", "44100",
+         "-c:a", "pcm_s16le", str(normalized)],
+        check=True,
+    )
     probe = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-         "-of", "default=noprint_wrappers=1:nokey=1", str(source)],
+         "-of", "default=noprint_wrappers=1:nokey=1", str(normalized)],
         check=True, capture_output=True, text=True,
     )
     duration = float(probe.stdout.strip())
@@ -49,7 +58,7 @@ with tempfile.TemporaryDirectory() as temp_dir:
         target = OUT / name
         subprocess.run(
             ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-             "-i", str(source),
+             "-i", str(normalized),
              "-af", f"atrim=start={float(start)}:end={float(end)},asetpts=PTS-STARTPTS",
              "-vn", "-codec:a", "libmp3lame", "-q:a", "3",
              "-map_metadata", "-1", str(target)],
