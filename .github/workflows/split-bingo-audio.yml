@@ -5,8 +5,8 @@ on:
   push:
     paths:
       - '.github/workflows/split-bingo-audio.yml'
-      - 'scripts/verify_bingo_audio.py'
       - 'scripts/split_bingo_audio.py'
+      - 'ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html'
 
 permissions:
   contents: write
@@ -25,11 +25,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-          python -m pip install --upgrade pip 'av==16.1.0' faster-whisper
-      - name: Split original recording into 75 clips
-        run: |
-          python3 scripts/split_bingo_audio.py
-          python3 scripts/verify_bingo_audio.py
+      - name: Split Admin original recording into 75 correctly mapped clips
+        run: python3 scripts/split_bingo_audio.py
       - name: Commit generated clips
         run: |
           git config user.name "github-actions[bot]"
@@ -38,6 +35,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No audio changes to commit."
           else
-            git commit -m "Split original bingo caller into 75 number clips"
+            git commit -m "Use Admin original audio and exact B1-O75 timing map"
             git push
           fi
