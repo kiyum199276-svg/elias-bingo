@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Split the supplied original ELIAS BINGO caller recording into B1–O75 clips."""
-import base64
 import json
 import re
 import subprocess
@@ -9,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HTML = ROOT / "ELIAS_BINGO_300_CARDS_MOBILE.html"
-CHUNKS = [ROOT / "audio" / f"bingo-caller-user-{part}.txt" for part in ("00", "01", "02")]
+ORIGINAL = ROOT / "bingo-caller.mp3"
 OUT = ROOT / "audio" / "segments"
 
 html = HTML.read_text(encoding="utf-8")
@@ -22,14 +21,13 @@ segments = json.loads(match.group(1))
 if len(segments) != 74:
     raise SystemExit(f"Expected 74 original timestamps (G46 is separate), found {len(segments)}.")
 
-encoded = "".join(path.read_text(encoding="utf-8").strip() for path in CHUNKS)
-audio_bytes = base64.b64decode(encoded, validate=True)
+if not ORIGINAL.is_file() or ORIGINAL.stat().st_size < 1_000_000:
+    raise SystemExit("The full original recording bingo-caller.mp3 is missing or unexpectedly small.")
 OUT.mkdir(parents=True, exist_ok=True)
 
 with tempfile.TemporaryDirectory() as temp_dir:
-    source = Path(temp_dir) / "original-bingo-caller.mp3"
+    source = ORIGINAL
     normalized = Path(temp_dir) / "original-bingo-caller-normalized.wav"
-    source.write_bytes(audio_bytes)
     # Decode the full MP3 once to continuous PCM. This removes MP3 timestamp
     # gaps/seek quirks before applying the supplied segment boundaries.
     subprocess.run(
