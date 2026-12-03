@@ -28,7 +28,7 @@ jobs:
           import re
           from pathlib import Path
           html = Path('ELIAS_BINGO_300_CARDS_MOBILE.html').read_text(encoding='utf-8')
-          scripts = re.findall(r'<script(?:\\s[^>]*)?>([\\s\\S]*?)</script>', html, re.I)
+          scripts = re.findall(r'<script(?:\s[^>]*)?>([\s\S]*?)</script>', html, re.I)
           if not scripts:
               raise SystemExit('Player JavaScript block not found')
           Path('/tmp/elias-player-check.js').write_text(scripts[-1], encoding='utf-8')
@@ -41,7 +41,7 @@ jobs:
           from pathlib import Path
           admin = Path('ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html').read_text(encoding='utf-8')
           voice = re.search(r"const MY_VOICE_DATA='data:audio/mpeg;base64,([^']+)'", admin)
-          timing = re.search(r'const MY_VOICE_SEGMENTS=(\\[[\\s\\S]*?\\]);', admin)
+          timing = re.search(r'const MY_VOICE_SEGMENTS=(\[[\s\S]*?\]);', admin)
           if not voice or not timing:
               raise SystemExit('Admin original voice or timestamp map is missing')
           parts = sorted(Path('audio/admin-voice').glob('part-*.txt'))
