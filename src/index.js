@@ -583,10 +583,10 @@ export class BingoRoom {
       nextAt=nextAt?Math.min(nextAt,pollAt):pollAt;
     }
     for (const game of Object.values(this.gameRooms || {})) {
-      if (!game) continue;
+      // Only automatic lobbies receive game timers. Lobby 8 waits for Admin.
+      if (!game || game.controlMode !== "automatic") continue;
       let due = 0;
       if (game.winnerRoundPending) due = Number(game.winnerDisplay?.expiresAt) || now + 7000;
-      else if (game.controlMode !== "automatic") continue;
       else if (game.gameStarted) due = Number(game.nextCallAt) || now + 5000;
       else if (game.autoStartStartedAt) {
         const cardCount=Object.values(game.players||{}).reduce((sum,p)=>sum+(p.cardPurchases||[]).filter(x=>x.paymentMethod==="wallet"&&Number(x.gameRound)===Number(game.gameRound)).reduce((n,x)=>n+(x.cards||[]).length,0),0);
@@ -612,16 +612,7 @@ export class BingoRoom {
     const patterns=["all5"];
     const names={"all5":"Any of 5 Patterns"};
     for(const [optionId,game] of Object.entries(this.gameRooms||{})){
-      if(game.winnerRoundPending && game.controlMode==="admin"){
-        if(Number(game.winnerDisplay?.expiresAt||0)>now)continue;
-        game.gameRound=(Number(game.gameRound)||1)+1;game.gameStarted=false;game.gameStartedAt=0;game.gameStartedBy="";
-        game.calledNumbers=[];game.roundSalesTotal=0;game.cards={};game.claims={};game.winnerRoundPending=false;
-        game.winnerDisplay=null;game.autoStartStartedAt=0;game.autoStartCompletedAt=0;game.nextCallAt=0;
-        game.pattern="";game.patternName="";game.patternMode="auto";
-        game.pattern="";game.patternName="";game.patternMode="auto";
-        for(const player of Object.values(game.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;player.cardPurchases=[];}
-        changed=true;await this.broadcastGameRoom(optionId);continue;
-      }
+      // Manual Lobby 8 is never advanced by the server. Admin starts its next round.
       if(game.controlMode!=="automatic")continue;
       if(game.winnerRoundPending){
         if(Number(game.winnerDisplay?.expiresAt||0)>now)continue;
