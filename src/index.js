@@ -1966,7 +1966,7 @@ export class BingoRoom {
       const id=this.env.OWNER_REGISTRY.idFromName("global");
       const response=await this.env.OWNER_REGISTRY.get(id).fetch("https://registry/receiving-list?gameId="+encodeURIComponent(this.roomState.gameId||""));
       const data=await response.json();
-      this.roomState.availableReceivingAccounts=Array.isArray(data.accounts)?data.accounts.filter(a=>a&&a.active).map(a=>({id:String(a.id),provider:String(a.provider),label:String(a.label),accountNumber:String(a.accountNumber)})):[];
+      this.roomState.availableReceivingAccounts=Array.isArray(data.accounts)?data.accounts.filter(a=>a&&a.active).map(a=>({id:String(a.id),provider:String(a.provider)==="CBE"?"CBE Birr":String(a.provider),label:String(a.label),accountNumber:String(a.accountNumber)})):[];
     }catch{this.roomState.availableReceivingAccounts=[];}
   }
   pruneFinancialHistory(now = Date.now()) {
