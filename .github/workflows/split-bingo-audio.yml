@@ -17,11 +17,15 @@ jobs:
     steps:
       - name: Check out project
         uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
       - name: Install FFmpeg
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-          python3 -m pip install --upgrade pip faster-whisper
+          python -m pip install --upgrade pip 'av==16.1.0' faster-whisper
       - name: Split original recording into 75 clips
         run: |
           python3 scripts/split_bingo_audio.py
