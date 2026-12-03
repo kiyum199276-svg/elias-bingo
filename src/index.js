@@ -1075,7 +1075,7 @@ export class BingoRoom {
       if(identity.role!=="admin"){sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"}));return;}
       const game=this.gameRooms.manual;
       game.gameRound=(Number(game.gameRound)||1)+1;game.autoStartStartedAt=0;game.autoStartCompletedAt=0;
-      game.gameStarted=false;game.gameStartedAt=0;game.gameStartedBy="";game.calledNumbers=[];
+      game.gameStarted=false;game.gameStartedAt=0;game.gameStartedBy="";game.calledNumbers=[];game.lastNumberCalledAt=0;
       game.winnerRoundPending=false;game.winnerDisplay=null;game.roundSalesTotal=0;game.cards={};game.claims={};game.nextCallAt=0;
       for(const player of Object.values(game.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;player.cardPurchases=[];}
       await this.saveGameRooms();await this.broadcastGameRoom("manual");
@@ -1259,6 +1259,13 @@ export class BingoRoom {
         if(unique.length!==nums.length){sender.send(JSON.stringify({type:"ERROR",message:"A Bingo number cannot be called more than once."}));return;}
         const previous=Array.isArray(game.calledNumbers)?game.calledNumbers:[];
         if(unique.length<previous.length||previous.some((n,index)=>unique[index]!==n)){sender.send(JSON.stringify({type:"ERROR",message:"Called numbers cannot be removed or reordered during a live round."}));return;}
+        if(unique.length>previous.length+1){sender.send(JSON.stringify({type:"ERROR",message:"Call only one Bingo number at a time."}));return;}
+        if(unique.length===previous.length+1&&previous.length>0){
+          const now=Date.now(),last=Number(game.lastNumberCalledAt)||0;
+          if(last&&now-last<5000){sender.send(JSON.stringify({type:"ERROR",message:"Wait 5 seconds between called numbers."}));return;}
+          if(!last){game.lastNumberCalledAt=now;await this.saveGameRooms();sender.send(JSON.stringify({type:"ERROR",message:"Wait 5 seconds before calling the next number."}));return;}
+          game.lastNumberCalledAt=now;
+        }else if(unique.length===1&&previous.length===0){game.lastNumberCalledAt=Date.now();}
         game.calledNumbers=unique;
         if(unique.length){
           game.gameStarted=true;
