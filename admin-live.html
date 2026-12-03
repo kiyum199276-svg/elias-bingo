@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ELIAS BINGO Admin Live</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VICTORY BINGO Admin Live</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#101827;color:#fff}
 #bar{position:sticky;top:0;z-index:10;background:#17263b;padding:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;box-shadow:0 3px 12px #0005}
@@ -26,7 +26,7 @@ iframe{display:none;width:100%;height:calc(100vh - 62px);border:0;background:#ff
 .reset-request button{font-size:12px;padding:7px 10px}
 @media(max-width:520px){.reset-request{align-items:flex-start;flex-direction:column}}
 
-/* ELIAS BINGO black-purple-red theme */
+/* VICTORY BINGO black-purple-red theme */
 body{background:#120D19;color:#EAD9F7}
 #bar{background:#281638;border-bottom:1px solid #593C8C}
 #bar strong,.loginBrand{color:#D9A7FF}
@@ -38,7 +38,7 @@ button,#bar button,#bar a,.loginCard button{background:#D92E45!important;color:#
 #passwordResetQueue{background:#281638;color:#EAD9F7;border-color:#593C8C}
 .reset-request{border-color:#593C8C}
 
-/* FINAL ELIAS BINGO palette */
+/* FINAL VICTORY BINGO palette */
 :root{color-scheme:dark}
 html,body{background:#120D19!important;color:#F5B4B8!important}
 #bar{background:#281638!important;border-bottom:1px solid #59344F!important}
@@ -51,14 +51,17 @@ button,#bar button,#bar a,.loginCard button{background:#D92E45!important;color:#
 #passwordResetQueue{background:#281638!important;color:#F5B4B8!important;border-color:#59344F!important}
 .reset-request{border-color:#59344F!important}
 
+
+/* Unified golden Star Shine VICTORY BINGO branding */
+h1,.brand,.loginBrand,.dashboard-header h2,header h1,header h2{color:#F5C75E!important;text-shadow:0 0 7px #F5C75E66,0 0 14px #F5C75E44}
 </style><meta name="theme-color" content="#120D19">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/elias-bingo.svg" type="image/svg+xml">
 </head><body>
-<section id="loginScreen"><div class="loginCard"><div class="loginBrand">🎱 ELIAS BINGO</div><div class="loginSubtitle">LIVE ROOM • ADMIN ACCESS</div><h2>Admin Login</h2><input id="adminPhone" inputmode="tel" placeholder="Admin phone number" autocomplete="username"><input id="adminPassword" type="password" placeholder="Admin password" autocomplete="current-password"><button id="adminLogin" type="button">LOGIN TO BINGO</button><span id="status">Sign in with your registered Admin phone number and password.</span></div></section>
-<div id="bar" hidden><strong>ELIAS BINGO LIVE ROOM</strong><input id="gameId" readonly aria-label="Game ID"><button id="newRoom">Create permanent Game ID</button><button id="copy">Copy ID</button><select id="adminGameOption" aria-label="Admin game option" style="font-size:14px;padding:9px;border-radius:8px;border:0"><option value="manual">Manual Game</option></select><input id="manualCardPrice" type="number" min="1" step="1" placeholder="ETB / card" aria-label="Manual game card price" style="width:95px;padding:9px"><button id="saveManualCardPrice" type="button">Save Price</button><button id="startManualGame" type="button">Start Manual Game</button><a href="admin-deposit-requests.html" target="_blank" rel="noopener" style="display:inline-block;padding:10px;border-radius:8px;background:#f4c542;color:#17243a;font-size:15px;font-weight:bold;text-decoration:none">Deposit History</a><button id="resetRound" type="button">Reset Game &amp; Release Cards</button></div>
+<section id="loginScreen"><div class="loginCard"><div class="loginBrand">🎱 VICTORY BINGO</div><div class="loginSubtitle">LIVE ROOM • ADMIN ACCESS</div><h2>Admin Login</h2><input id="adminPhone" inputmode="tel" placeholder="Admin phone number" autocomplete="username"><input id="adminPassword" type="password" placeholder="Admin password" autocomplete="current-password"><button id="adminLogin" type="button">LOGIN TO BINGO</button><span id="status">Sign in with your registered Admin phone number and password.</span></div></section>
+<div id="bar" hidden><strong>VICTORY BINGO LIVE ROOM</strong><input id="gameId" readonly aria-label="Game ID"><button id="newRoom">Create permanent Game ID</button><button id="copy">Copy ID</button><select id="adminGameOption" aria-label="Admin game option" style="font-size:14px;padding:9px;border-radius:8px;border:0"><option value="manual">Manual Game</option></select><input id="manualCardPrice" type="number" min="1" step="1" placeholder="ETB / card" aria-label="Manual game card price" style="width:95px;padding:9px"><button id="saveManualCardPrice" type="button">Save Price</button><button id="startManualGame" type="button">Start Manual Game</button><a href="admin-deposit-requests.html" target="_blank" rel="noopener" style="display:inline-block;padding:10px;border-radius:8px;background:#f4c542;color:#17243a;font-size:15px;font-weight:bold;text-decoration:none">Deposit History</a><button id="resetRound" type="button">Reset Game &amp; Release Cards</button></div>
 <section id="passwordResetQueue" hidden aria-live="polite"></section>
-<iframe id="adminFrame" src="ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html" title="ELIAS BINGO Admin"></iframe>
+<iframe id="adminFrame" src="ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html" title="VICTORY BINGO Admin"></iframe>
 <script>
 "use strict";
 const SERVER="wss://elias-bingo.elum199276kk.workers.dev/room/";
@@ -213,7 +216,7 @@ function launchAutoGame(){
   if(!started){autoStartTriggered=true;acknowledgeAutoStart();setAutoStartStatus("Time is up, but no approved player cards are ready. Start manually after approving cards.");return;}
   if(typeof win.toggleAuto==="function"&&!win.eval("!!autoRunning"))win.toggleAuto();
   autoStartTriggered=true;acknowledgeAutoStart();setAutoStartStatus("Game started automatically. Number calling is running.");
- }catch(error){autoStartTriggered=true;setAutoStartStatus("Automatic start failed. Please start the game manually.");console.error("ELIAS BINGO automatic start failed",error);}
+ }catch(error){autoStartTriggered=true;setAutoStartStatus("Automatic start failed. Please start the game manually.");console.error("VICTORY BINGO automatic start failed",error);}
  finally{autoStartLaunching=false;}
 }
 function processAutoStartRoom(room){
@@ -769,7 +772,7 @@ window.addEventListener("beforeinstallprompt", event => {
     const button = document.createElement("button");
     button.id = "eliasInstallButton";
     button.type = "button";
-    button.textContent = "Install ELIAS BINGO";
+    button.textContent = "Install VICTORY BINGO";
     button.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:99999;padding:12px 16px;border:0;border-radius:999px;background:#f4c542;color:#17243a;font-weight:700;box-shadow:0 3px 14px #0005";
     button.addEventListener("click", async () => {
       if (!eliasInstallPrompt) return;
@@ -788,7 +791,7 @@ window.addEventListener("appinstalled", () => {
 </script>
 
 
-<!-- ELIAS BINGO admin iframe theme -->
+<!-- VICTORY BINGO admin iframe theme -->
 <script>
 (function(){
   const frame=document.getElementById("adminFrame");
@@ -821,7 +824,7 @@ window.addEventListener("appinstalled", () => {
         .good,.pill{color:#FF9AAA!important}
       `;
       doc.head.appendChild(style);
-    }catch(e){console.warn("Could not apply ELIAS BINGO admin theme",e);}
+    }catch(e){console.warn("Could not apply VICTORY BINGO admin theme",e);}
   };
   frame.addEventListener("load",applyTheme);
   applyTheme();
