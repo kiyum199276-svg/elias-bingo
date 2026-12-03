@@ -2135,8 +2135,8 @@ export class OwnerRegistry {
     }
     if(url.pathname==="/receiving-list" && request.method==="GET"){
       const gameId=String(url.searchParams.get("gameId")||"");
-      const normalizedGameId=String(gameId||"").trim();
-      const assigned=normalizedGameId?Object.values(this.admins||{}).find(a=>String(a.gameId||"").trim()===normalizedGameId):null;
+      const normalizedGameId=String(gameId||"").trim().toLowerCase();
+      const assigned=normalizedGameId?Object.values(this.admins||{}).find(a=>String(a.gameId||"").trim().toLowerCase()===normalizedGameId):null;
       // A known Admin Game ID must use only that Admin's assigned deposit account.
       // Never fall back to the Main Owner's shared accounts for an Admin game.
       const accounts=gameId
