@@ -11,15 +11,10 @@ HTML = ROOT / "ELIAS_BINGO_300_CARDS_MOBILE.html"
 ORIGINAL = ROOT / "bingo-caller.mp3"
 OUT = ROOT / "audio" / "segments"
 
-html = HTML.read_text(encoding="utf-8")
-match = re.search(r"const PLAYER_ORIGINAL_CALL_SEGMENTS\s*=\s*(\[[\s\S]*?\]);", html)
-if not match:
-    raise SystemExit("Could not find the 75 original segment timestamps in the player HTML.")
-segments = json.loads(match.group(1))
-# The timestamp list intentionally omits G46 because that number has its own
-# owner-supplied correction recording (bingo-caller-46.mp3).
-if len(segments) != 74:
-    raise SystemExit(f"Expected 74 original timestamps (G46 is separate), found {len(segments)}.")
+# The original 74 source ranges were preserved from the player's original
+# caller recording map. G46 is a separate owner-supplied correction clip.
+segments = [[0.31,2.33],[5.21,7.37],[10.03,12.01],[14.05,16.41],[18.85,21.01],[23.65,25.81],[28.13,30.33],[32.77,35.33],[38.63,41.03],[43.51,46.25],[48.81,52.19],[54.01,57.55],[60.13,63.51],[65.61,68.93],[71.71,74.91],[77.37,81.05],[83.61,87.23],[89.17,93.01],[94.95,98.61],[100.71,103.23],[105.35,108.71],[111.29,114.97],[117.87,121.45],[123.99,127.99],[130.71,134.73],[137.95,141.77],[144.03,147.83],[151.15,154.89],[158.79,162.35],[165.73,168.37],[171.41,174.85],[178.09,181.65],[185.21,188.77],[191.85,195.53],[198.57,202.17],[204.95,208.57],[210.99,214.69],[217.61,221.53],[224.81,228.63],[231.75,234.21],[237.13,240.53],[243.09,246.93],[249.79,253.57],[256.83,260.65],[263.35,267.07],[270.85,271.81],[273.67,275.53],[277.95,287.55],[290.13,294.23],[296.69,299.51],[301.67,305.03],[307.61,311.03],[313.51,317.29],[319.91,324.03],[327.51,331.49],[333.95,338.47],[341.81,345.77],[349.35,353.47],[357.27,361.13],[364.17,366.97],[369.93,374.03],[377.17,380.79],[383.97,387.65],[391.17,394.93],[398.33,402.27],[405.77,409.73],[413.43,417.47],[420.75,424.63],[428.41,432.39],[435.63,438.15],[441.17,444.25],[447.73,451.11],[454.31,457.69],[460.95,464.51]]
+
 
 if not ORIGINAL.is_file() or ORIGINAL.stat().st_size < 1_000_000:
     raise SystemExit("The full original recording bingo-caller.mp3 is missing or unexpectedly small.")
