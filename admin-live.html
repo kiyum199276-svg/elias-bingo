@@ -800,6 +800,11 @@ window.addEventListener("appinstalled", () => {
     try{
       const doc=frame.contentDocument;
       if(!doc||!doc.head)return;
+      doc.title="VICTORY BINGO — Admin";
+      const brand=doc.querySelector(".brand");
+      if(brand)brand.textContent="⋆｡°✩ ቪክቶሪ ቢንጎ ✩°｡⋆";
+      const appTitle=doc.querySelector('meta[name="apple-mobile-web-app-title"]');
+      if(appTitle)appTitle.setAttribute("content","VICTORY BINGO");
       if(doc.getElementById("eliasBlackPurpleRedTheme"))return;
       const style=doc.createElement("style");
       style.id="eliasBlackPurpleRedTheme";
@@ -807,7 +812,7 @@ window.addEventListener("appinstalled", () => {
         :root{--bg:#120D19;--panel:#281638;--gold:#D9A7FF;--green:#D92E45;--red:#B91F39;--muted:#D8C4E8;--line:#593C8C}
         body{background:linear-gradient(135deg,#120D19 0%,#1B1025 65%,#351C45 100%)!important;color:#EAD9F7!important}
         header{background:#1B1025!important;border-bottom-color:#593C8C!important}
-        .brand,h3,#current,.public-winner-title{color:#D9A7FF!important}
+        .brand,h3,#current,.public-winner-title{color:#F5C75E!important;text-shadow:0 0 7px #F5C75E66,0 0 14px #F5C75E44}
         .panel{background:linear-gradient(145deg,#351C45,#281638)!important;border-color:#593C8C!important}
         input,select{background:#160E20!important;color:#F1DFFF!important;border-color:#754B91!important}
         button,.primary,.red{background:#D92E45!important;color:#FFF0F2!important}
