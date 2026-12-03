@@ -384,33 +384,62 @@ const STORE_KEY="eliasBingoPlayerMarksV1";
 let voiceRound=null;
 const spokenVoiceNumbers=new Set();
 let playerAudioEnabled=false,playerAudioQueue=[],playerAudioPlaying=false,lastAudioGameStarted=false;
-// Play the individual clips generated from the Admin's exact original voice and timing map.
-const PLAYER_CLIP_BASE="/audio/segments/";
+// Reuse the exact original caller audio and number timing used by Admin.
+const PLAYER_VOICE_URL="/bingo-caller.mp3";
+const PLAYER_G46_URL="/bingo-caller-46.mp3";
+const PLAYER_VOICE_SEGMENTS=[[0.31,2.33],[5.21,7.37],[10.03,12.01],[14.05,16.41],[18.85,21.01],[23.65,25.81],[28.13,30.33],[32.77,35.33],[38.63,41.03],[43.51,46.25],[48.81,52.19],[54.01,57.55],[60.13,63.51],[65.61,68.93],[71.71,74.91],[77.37,81.05],[83.61,87.23],[89.17,93.01],[94.95,98.61],[100.71,103.23],[105.35,108.71],[111.29,114.97],[117.87,121.45],[123.99,127.99],[130.71,134.73],[137.95,141.77],[144.03,147.83],[151.15,154.89],[158.79,162.35],[165.73,168.37],[171.41,174.85],[178.09,181.65],[185.21,188.77],[191.85,195.53],[198.57,202.17],[204.95,208.57],[210.99,214.69],[217.61,221.53],[224.81,228.63],[231.75,234.21],[237.13,240.53],[243.09,246.93],[249.79,253.57],[256.83,260.65],[263.35,267.07],[270.85,271.81],[273.67,275.53],[277.95,287.55],[290.13,294.23],[296.69,299.51],[301.67,305.03],[307.61,311.03],[313.51,317.29],[319.91,324.03],[327.51,331.49],[333.95,338.47],[341.81,345.77],[349.35,353.47],[357.27,361.13],[364.17,366.97],[369.93,374.03],[377.17,380.79],[383.97,387.65],[391.17,394.93],[398.33,402.27],[405.77,409.73],[413.43,417.47],[420.75,424.63],[428.41,432.39],[435.63,438.15],[441.17,444.25],[447.73,451.11],[454.31,457.69],[460.95,464.51],[467.93,471.65]];
+let playerVoiceAudio=null,playerCorrectionAudio=null,playerVoiceStopAt=0;
 let stopActivePlayerAudio=null;
+function getPlayerVoiceAudio(){
+ if(!playerVoiceAudio){
+  playerVoiceAudio=new Audio(PLAYER_VOICE_URL);
+  playerVoiceAudio.preload="auto";
+  playerVoiceAudio.addEventListener("timeupdate",()=>{
+   if(playerVoiceAudio&&playerVoiceAudio.currentTime>=playerVoiceStopAt)playerVoiceAudio.pause();
+  });
+ }
+ return playerVoiceAudio;
+}
 function playOriginalBingoCall(number){
  const n=Number(number);
  if(!Number.isInteger(n)||n<1||n>75)return Promise.resolve(false);
- const letter="BINGO"[Math.floor((n-1)/15)];
- const clip=new Audio(PLAYER_CLIP_BASE+letter+n+".mp3");
- clip.preload="auto";
- return new Promise(resolve=>{
-  let finished=false,guard=null;
+ const a=getPlayerVoiceAudio();
+ let player=a,seg=PLAYER_VOICE_SEGMENTS[n-1];
+ if(n===46){
+  a.pause();
+  if(playerCorrectionAudio){playerCorrectionAudio.pause();playerCorrectionAudio.currentTime=0;}
+  playerCorrectionAudio=new Audio(PLAYER_G46_URL);
+  player=playerCorrectionAudio;
+  seg=null;
+ }else if(!seg)return Promise.resolve(false);
+ return new Promise(async resolve=>{
+  let done=false,poll=null,guard=null;
   const cleanup=()=>{
-   clip.removeEventListener("ended",onEnded);
-   clip.removeEventListener("error",onError);
+   player.removeEventListener("ended",onEnded);
+   player.removeEventListener("error",onError);
+   player.removeEventListener("timeupdate",checkEnd);
+   if(poll)clearInterval(poll);
    if(guard)clearTimeout(guard);
    if(stopActivePlayerAudio===stopCurrent)stopActivePlayerAudio=null;
   };
-  const finish=ok=>{
-   if(finished)return;
-   finished=true;cleanup();clip.pause();clip.src="";resolve(ok);
-  };
-  const onEnded=()=>finish(true),onError=()=>finish(false),stopCurrent=()=>finish(false);
-  stopActivePlayerAudio=stopCurrent;
-  clip.addEventListener("ended",onEnded,{once:true});
-  clip.addEventListener("error",onError,{once:true});
-  guard=setTimeout(()=>finish(false),20000);
-  clip.play().catch(error=>{console.warn("Could not play Admin-matched bingo clip "+letter+n+":",error);finish(false);});
+  const finish=ok=>{if(done)return;done=true;cleanup();player.pause();resolve(ok);};
+  const checkEnd=()=>{if(seg&&player.currentTime>=seg[1]-0.03)finish(true);};
+  const onEnded=()=>finish(true);
+  const onError=()=>finish(false);
+  const stopCurrent=()=>finish(false);
+  try{
+   if(stopActivePlayerAudio)stopActivePlayerAudio();
+   stopActivePlayerAudio=stopCurrent;
+   player.pause();
+   if(seg){playerVoiceStopAt=seg[1];player.currentTime=seg[0];}
+   player.addEventListener("ended",onEnded);
+   player.addEventListener("error",onError);
+   player.addEventListener("timeupdate",checkEnd);
+   poll=setInterval(checkEnd,100);
+   const expected=seg?Math.max(4000,(seg[1]-seg[0])*2500+4000):30000;
+   guard=setTimeout(()=>finish(false),expected);
+   await player.play();
+  }catch(error){finish(false);}
  });
 }
 const announcedWinnerCards=new Set();
