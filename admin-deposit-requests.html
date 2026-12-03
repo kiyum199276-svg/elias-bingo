@@ -213,9 +213,8 @@ function handleRoomState(room){
  showWithdrawals(room);
  if(room.gameOptionId){
   scannedGames.set(String(room.gameOptionId),room);
-  scanIndex++;
-  renderSales();
-  scanNextGame();
+  if(scanIndex<gameOptions.length){scanIndex++;renderSales();scanNextGame();}
+  else renderSales();
  }
 }
 document.getElementById("withdrawalList").addEventListener("click",e=>{
@@ -240,7 +239,6 @@ function connect(){
   if(socket!==ws)return;let m;try{m=JSON.parse(e.data)}catch{return;}
   if(m.type==="ADMIN_AUTH_OK"){
    setStatus("Connected • Game ID: "+session.gameId+" • Live updates every 5 seconds");
-   ws.send(JSON.stringify({type:"GET_STATE"}));
    ws.send(JSON.stringify({type:"GET_GAME_OPTIONS"}));
    if(refreshTimer)clearInterval(refreshTimer);
    refreshTimer=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},5000);
@@ -270,7 +268,7 @@ document.getElementById("loginForm").addEventListener("submit",async e=>{
  }catch(err){document.getElementById("loginStatus").textContent=err.message||"Admin login failed. Check your phone number and password.";}
  finally{button.disabled=false;}
 });
-document.getElementById("refresh").addEventListener("click",()=>{if(socket&&socket.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:"GET_STATE"}));socket.send(JSON.stringify({type:"GET_GAME_OPTIONS"}));}else connect();});
+document.getElementById("refresh").addEventListener("click",()=>{if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:"GET_GAME_OPTIONS"}));else connect();});
 document.getElementById("back").addEventListener("click",()=>{location.href="admin-live.html";});
 document.getElementById("logout").addEventListener("click",()=>{showLogin("You have logged out. Sign in again to view deposit requests.");document.getElementById("adminPhone").value="";});
 showLogin();
