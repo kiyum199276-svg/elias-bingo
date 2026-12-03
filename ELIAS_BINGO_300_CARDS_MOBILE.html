@@ -383,7 +383,6 @@ const DECK={"1":[2,30,33,55,66,4,29,37,49,68,14,23,"FREE",52,71,5,27,44,51,73,1,
 const STORE_KEY="eliasBingoPlayerMarksV1";
 let voiceRound=null;
 const spokenVoiceNumbers=new Set();
-const PLAYER_VOICE_API="https://elias-bingo.elum199276kk.workers.dev";
 let playerAudioEnabled=false,playerAudioQueue=[],playerAudioPlaying=false,lastAudioGameStarted=false;
 const PLAYER_ORIGINAL_CALL_SEGMENTS=[[0.31,2.33],[5.21,7.37],[10.03,12.01],[14.05,16.41],[18.85,21.01],[23.65,25.81],[28.13,30.33],[32.77,35.33],[38.63,41.03],[43.51,46.25],[48.81,52.19],[54.01,57.55],[60.13,63.51],[65.61,68.93],[71.71,74.91],[77.37,81.05],[83.61,87.23],[89.17,93.01],[94.95,98.61],[100.71,103.23],[105.35,108.71],[111.29,114.97],[117.87,121.45],[123.99,127.99],[130.71,134.73],[137.95,141.77],[144.03,147.83],[151.15,154.89],[158.79,162.35],[165.73,168.37],[171.41,174.85],[178.09,181.65],[185.21,188.77],[191.85,195.53],[198.57,202.17],[204.95,208.57],[210.99,214.69],[217.61,221.53],[224.81,228.63],[231.75,234.21],[237.13,240.53],[243.09,246.93],[249.79,253.57],[256.83,260.65],[263.35,267.07],[270.85,271.81],[273.67,275.53],[277.95,287.55],[290.13,294.23],[296.69,299.51],[301.67,305.03],[307.61,311.03],[313.51,317.29],[319.91,324.03],[327.51,331.49],[333.95,338.47],[341.81,345.77],[349.35,353.47],[357.27,361.13],[364.17,366.97],[369.93,374.03],[377.17,380.79],[383.97,387.65],[391.17,394.93],[398.33,402.27],[405.77,409.73],[413.43,417.47],[420.75,424.63],[428.41,432.39],[435.63,438.15],[441.17,444.25],[447.73,451.11],[454.31,457.69],[460.95,464.51]];
 let playerOriginalCallerAudio=null,playerOriginalCaller46Audio=null;
@@ -413,23 +412,9 @@ async function playNextPlayerAudio(){
  const item=playerAudioQueue.shift();
  try{
   const callMatch=item.type!=="url"&&/^call-(\d+)$/.exec(item.key||"");
-  if(callMatch){
-   if(!await playOriginalBingoCall(Number(callMatch[1])))throw new Error("Original BINGO call audio unavailable");
-  }else{
-   const src=item.type==="url"?item.url:PLAYER_VOICE_API+"/player/voice-clip?key="+encodeURIComponent(item.key);
-   const audio=new Audio(src);audio.preload="auto";
-   await new Promise((resolve,reject)=>{audio.onended=resolve;audio.onerror=()=>reject(new Error("Bingo audio unavailable"));const started=audio.play();if(started&&typeof started.catch==="function")started.catch(reject);});
-  }
+  if(callMatch)await playOriginalBingoCall(Number(callMatch[1]));
  }catch(error){console.warn("Player Bingo audio:",error.message||error);}
  finally{playerAudioPlaying=false;if(playerAudioQueue.length)playNextPlayerAudio();}
-}
-async function queueConfirmedWinnerAudio(room,cardNumber){
- try{
-  const response=await fetch(PLAYER_VOICE_API+"/player/voice-winner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({gameId:gameInput.value.trim(),gameOptionId:selectedGameOptionId,round:Number(room.gameRound)||1,cardNumber})});
-  const payload=await response.json().catch(()=>({}));
-  if(!response.ok||!payload.audioUrl)throw new Error(payload.error||"Winner announcement unavailable");
-  queuePlayerAudio({type:"url",url:payload.audioUrl});
- }catch(error){console.warn("Winner announcement:",error.message||error);}
 }
 const bingoSoundButton=document.getElementById("enableBingoSound");
 if(bingoSoundButton)bingoSoundButton.addEventListener("click",()=>{playerAudioEnabled=true;bingoSoundButton.textContent="Bingo sound enabled";bingoSoundButton.disabled=true;playNextPlayerAudio();});
@@ -818,10 +803,10 @@ function syncBingoVoice(room){
   const firstSync=voiceRound===null;
   voiceRound=round;spokenVoiceNumbers.clear();announcedWinnerCards.clear();lastAudioGameStarted=false;
   numbers.forEach(n=>spokenVoiceNumbers.add(round+":"+n));
-  if(!firstSync&&room&&room.gameStarted){queuePlayerAudio({type:"key",key:"game-start"});lastAudioGameStarted=true;}
+  if(!firstSync&&room&&room.gameStarted){lastAudioGameStarted=true;}
   return;
  }
- if(room&&room.gameStarted&&!lastAudioGameStarted){queuePlayerAudio({type:"key",key:"game-start"});lastAudioGameStarted=true;}
+ if(room&&room.gameStarted&&!lastAudioGameStarted){lastAudioGameStarted=true;}
  if(!room||!room.gameStarted)lastAudioGameStarted=false;
  if(!(room&&room.winnerRoundPending)){
   for(const n of numbers){
@@ -837,7 +822,7 @@ function syncBingoVoice(room){
    const cardNumber=Number(winner.cardNumber),key=round+":"+cardNumber;
    if(!Number.isInteger(cardNumber)||cardNumber<1||cardNumber>300||announcedWinnerCards.has(key))continue;
    announcedWinnerCards.add(key);
-   queueConfirmedWinnerAudio(room,cardNumber);
+   
   }
  }
 }
