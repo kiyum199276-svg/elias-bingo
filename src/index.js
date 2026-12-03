@@ -14,8 +14,11 @@ function verifyServerBingoCard(card, calledNumbers, pattern) {
   if(!Array.isArray(card)||card.length!==25||!Array.isArray(calledNumbers)||!calledNumbers.length||typeof pattern!=="string"||!pattern)return false;
   const called=new Set(calledNumbers.map(Number));
   const marked=card.map(v=>v==="FREE"||called.has(Number(v)));
-  const done=BINGO_WINNING_LINES.filter(line=>line.cells.every(i=>marked[i]));
-  const h=done.filter(x=>x.type==="h").length,v=done.filter(x=>x.type==="v").length;
+  const specialLines=[{type:"cross",cells:[7,11,12,13,17]},{type:"corners",cells:[0,4,20,24]}];
+  const standardDone=BINGO_WINNING_LINES.filter(line=>line.cells.every(i=>marked[i]));
+  const specialDone=specialLines.filter(line=>line.cells.every(i=>marked[i]));
+  const done=[...standardDone,...specialDone];
+  const h=standardDone.filter(x=>x.type==="h").length,v=standardDone.filter(x=>x.type==="v").length;
   const all=cells=>cells.every(i=>marked[i]),corners=[0,4,20,24];
   switch(pattern){
     case "6lines": return done.length>=6;
@@ -25,7 +28,7 @@ function verifyServerBingoCard(card, calledNumbers, pattern) {
     case "3v3h": return v>=3&&h>=3;
     case "different": return corners.every(i=>marked[i])&&v>=1&&h>=1&&done.some(x=>x.type==="d");
     case "blackout": return marked.every(Boolean);
-    case "all5": return done.length>0||all(corners)||all([2,7,10,11,12,13,14,17,22]);
+    case "all5": return done.length>0;
     case "fourcorners": return all(corners);
     case "xpattern": return all([0,6,12,18,24,4,8,16,20]);
     case "plus": return all([2,7,10,11,12,13,14,17,22]);
@@ -614,11 +617,12 @@ export class BingoRoom {
   }
   async processIndependentGameRooms(now=Date.now()) {
     let changed=false;
-    const patterns=["all5"];
-    const names={"all5":"Any of 5 Patterns"};
     for(const [optionId,game] of Object.entries(this.gameRooms||{})){
       // Manual Lobby 8 is never advanced by the server. Admin starts its next round.
       if(game.controlMode!=="automatic")continue;
+      const isHighPatternLobby=["auto-50","auto-100","auto-200"].includes(optionId);
+      const patterns=isHighPatternLobby?["4lines","5lines","6lines"]:["all5"];
+      const names={"all5":"Any 1 Line","4lines":"4 Any Line","5lines":"5 Any Line","6lines":"6 Any Line"};
       if(game.winnerRoundPending){
         if(Number(game.winnerDisplay?.expiresAt||0)>now)continue;
         game.gameRound=(Number(game.gameRound)||1)+1;game.gameStarted=false;game.gameStartedAt=0;game.gameStartedBy="";
@@ -928,8 +932,9 @@ export class BingoRoom {
       try { sender.serializeAttachment({...identity,gameOptionId:optionId}); } catch {}
       const game = this.gameRooms[optionId];
       if(game.controlMode==="automatic"&&!game.gameStarted&&!game.pattern){
-        const patterns=["6lines","5lines","4lines","2v2h","3v3h","different","blackout"];
-        const names={"all5":"Any of 5 Patterns"};
+        const isHighPatternLobby=["auto-50","auto-100","auto-200"].includes(optionId);
+        const patterns=isHighPatternLobby?["4lines","5lines","6lines"]:["all5"];
+        const names={"all5":"Any 1 Line","4lines":"4 Any Line","5lines":"5 Any Line","6lines":"6 Any Line"};
         const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
         const available=patterns.filter(x=>!recent.includes(x)),pool=available.length?available:patterns;
         game.pattern=pool[secureRandomIndex(pool.length)];
