@@ -1,5 +1,5 @@
 "use strict";
-const CACHE_NAME = "elias-bingo-pwa-v5";
+const CACHE_NAME = "elias-bingo-pwa-v6";
 const APP_SHELL = [
   "/", "/index.html", "/offline.html", "/manifest.webmanifest",
   "/icons/elias-bingo.svg",
