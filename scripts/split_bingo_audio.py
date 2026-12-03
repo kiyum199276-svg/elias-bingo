@@ -57,13 +57,6 @@ with tempfile.TemporaryDirectory() as temp_dir:
         )
         if not target.exists() or target.stat().st_size < 128:
             raise SystemExit(f"Generated segment is missing or invalid: {name}")
-        clip_probe = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-             "-of", "default=noprint_wrappers=1:nokey=1", str(target)],
-            check=True, capture_output=True, text=True,
-        )
-        clip_duration = float(clip_probe.stdout.strip())
-        expected_duration = float(end) - float(start)
         decode_check = subprocess.run(
             ["ffmpeg", "-v", "error", "-i", str(target), "-f", "null", "-"],
             capture_output=True, text=True,
