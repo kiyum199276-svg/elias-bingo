@@ -7,10 +7,13 @@ ADMIN=ROOT/"ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html"
 CLIPS=ROOT/"audio"/"segments"
 html=ADMIN.read_text(encoding="utf-8")
 rm=re.search(r"const MY_VOICE_SEGMENTS=(\[[\s\S]*?\]);",html)
-cm=re.search(r"const MY_CORRECTION_VOICES=\{46:'data:audio/mpeg;base64,([^']+)'\}",html)
-if not rm or not cm: raise SystemExit("Admin source ranges or G46 correction missing.")
+marker="const MY_CORRECTION_VOICES={46:'data:audio/mpeg;base64,"
+cp=html.find(marker)
+ce=html.find("};let myCorrectionAudio",cp)
+if not rm or cp<0 or ce<0: raise SystemExit("Admin source ranges or G46 correction missing.")
 ranges=json.loads(rm.group(1))
-correction=base64.b64decode(cm.group(1),validate=True)
+payload=html[cp+len(marker):ce-1]
+correction=base64.b64decode(payload,validate=True)
 if len(ranges)!=75: raise SystemExit(f"Admin range count {len(ranges)} != 75.")
 def duration(path):
     out=subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(path)],capture_output=True,text=True,check=True)
