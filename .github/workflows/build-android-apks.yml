@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        role: [owner, admin, player]
+        role: [owner, admin, subowner, player]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -49,7 +49,7 @@ jobs:
           gradle-version: '8.9'
       - name: Build APK
         working-directory: android
-        run: gradle assemble${{ matrix.role == 'owner' && 'Owner' || matrix.role == 'admin' && 'Admin' || 'Player' }}Debug
+        run: gradle assemble${{ matrix.role == 'owner' && 'Owner' || matrix.role == 'admin' && 'Admin' || matrix.role == 'subowner' && 'Subowner' || 'Player' }}Debug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
