@@ -35,10 +35,8 @@ jobs:
           Path('/tmp/elias-player-check.js').write_text(scripts[-1], encoding='utf-8')
           PY
           node --check /tmp/elias-player-check.js
-      - name: Install FFmpeg
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
+      - name: Check FFmpeg
+        run: ffmpeg -version
       - name: Split Admin original recording into 75 correctly mapped clips
         run: python3 scripts/split_bingo_audio.py
       - name: Verify every clip against Admin source timing and G46 correction
