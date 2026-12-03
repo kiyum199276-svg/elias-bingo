@@ -107,7 +107,7 @@ body:has(.bottom-nav:not([hidden])) main{padding-bottom:82px}
 #purchaseCardsBtn{font-size:12px!important;padding:9px!important}
 @media(max-width:360px){.card-number-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.card-number-grid button{padding:6px 1px;font-size:11px}.player-card{flex-basis:78vw}}
 
-/* ELIAS BINGO black-purple-red theme */
+/* VICTORY BINGO black-purple-red theme */
 :root{--bg:#120D19;--ink:#EAD9F7;--blue:#593C8C;--gold:#D9A7FF;--marked:#D92E45;--line:#593C8C}
 body{background:#120D19;color:#EAD9F7}
 header{background:linear-gradient(135deg,#120D19,#351C45);color:#D9A7FF;border-bottom:1px solid #593C8C}
@@ -127,7 +127,7 @@ select,input,textarea{background:#1B1025;color:#F1DFFF;border-color:#754B91}
 .player-game-stat strong,.player-game-stat span{color:#EAD9F7}
 footer{color:#BFA9D1}
 
-/* ELIAS BINGO black-purple-red player theme */
+/* VICTORY BINGO black-purple-red player theme */
 :root{--bg:#120D19;--ink:#EAD9F7;--blue:#593C8C;--gold:#D9A7FF;--line:#593C8C;--marked:#F5B4B8}
 html,body{background:#120D19!important;color:#EAD9F7!important}
 header{background:linear-gradient(135deg,#120D19,#351C45)!important;color:#D9A7FF!important;border-bottom:1px solid #593C8C}
@@ -167,7 +167,7 @@ button.secondary,.wallet-tabs button{background:#593C8C!important;color:#F1DFFF!
 footer{color:#BDA6CC!important}
 
 
-/* FINAL ELIAS BINGO palette */
+/* FINAL VICTORY BINGO palette */
 :root{--bg:#120D19;--ink:#F5B4B8;--blue:#281638;--gold:#F5C75E;--marked:#D92E45;--line:#59344F}
 html,body{background:#120D19!important;color:#F5B4B8!important}
 header{background:#120D19!important;color:#D9A7FF!important;border-bottom:1px solid #59344F}
@@ -205,7 +205,7 @@ button.secondary,.wallet-tabs button{background:#281638!important;color:#F5B4B8!
 .card-number-grid button.unavailable{background:#593C8C!important;color:#F5B4B8!important}
 
 
-/* ELIAS BINGO FINAL BRAND PALETTE */
+/* VICTORY BINGO FINAL BRAND PALETTE */
 :root{color-scheme:dark;--eb-bg:#120D19;--eb-card:#281638;--eb-purple:#D9A7FF;--eb-red:#D92E45;--eb-pink:#F5B4B8;--eb-gold:#F5C75E;--eb-line:#59344F}
 html,body{background:var(--eb-bg)!important;color:var(--eb-pink)!important}
 header{background:linear-gradient(135deg,#120D19,#281638)!important;color:var(--eb-purple)!important;border-color:var(--eb-line)!important}
@@ -866,7 +866,7 @@ window.addEventListener("popstate",()=>{
  }
  // At the app's first screen, ask before allowing the phone Back button to leave the site.
  try{history.pushState({eliasBingoScreen:"window1"},"",location.href);}catch(e){}
- if(window.confirm("Do you want to exit ELIAS BINGO?")){
+ if(window.confirm("Do you want to exit VICTORY BINGO?")){
   playerBackExitAllowed=true;
   try{history.back();}catch(e){}
  }
