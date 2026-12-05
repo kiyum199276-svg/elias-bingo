@@ -133,3 +133,37 @@ test("prize pool is split between unique winning players", async () => {
   assert.equal(room.roomState.players.p2.walletBalance, 8);
   assert.equal(room.roomState.winnerHistory[0].winnerIds.length, 2);
 });
+
+
+test("independent automatic lobby claims every winning card and credits each player once", async () => {
+  const game = {
+    gameRound: 1,
+    controlMode: "automatic",
+    gameStarted: true,
+    nextCallAt: 0,
+    calledNumbers: Array.from({ length: 74 }, (_, i) => i + 1),
+    pattern: "all5",
+    roundSalesTotal: 10,
+    claims: {},
+    players: {
+      p1: { approvedCards: [1, 2] },
+    },
+  };
+  const room = makeRoom({
+    gameRooms: { "auto-5": game },
+    roomState: {
+      players: {
+        p1: { name: "Player One", walletBalance: 0 },
+      },
+    },
+  });
+
+  const changed = await room.processIndependentGameRooms(90000);
+  assert.equal(changed, true);
+  assert.equal(game.calledNumbers.length, 75);
+  assert.equal(Object.values(game.claims).length, 2);
+  assert.ok(Object.values(game.claims).every(c => c.status === "confirmed" && c.automatic));
+  assert.equal(room.roomState.players.p1.walletBalance, 8);
+  assert.equal(game.winnerDisplay.winnerIds.length, 1);
+  assert.equal(game.winnerDisplay.prizePool, 8);
+});
