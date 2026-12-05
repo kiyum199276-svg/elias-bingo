@@ -26,10 +26,57 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STAGING_API_TOKEN }}
 
-      - name: Smoke-test staging Worker
+      - name: Smoke-test staging Worker HTTP endpoint
         env:
           STAGING_URL: https://elias-bingo-staging.elum199276kk.workers.dev
         run: |
           response="$(curl --retry 5 --retry-all-errors --retry-delay 2 --fail --silent --show-error "$STAGING_URL/")"
           test "$response" = "ELIAS BINGO SERVER ONLINE"
-          echo "Staging Worker endpoint responded successfully."
+          echo "Staging Worker HTTP endpoint responded successfully."
+
+      - name: Test staging Durable Object WebSocket game-room flow
+        env:
+          STAGING_URL: https://elias-bingo-staging.elum199276kk.workers.dev
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+
+          const wsUrl = process.env.STAGING_URL.replace(/^https:/, "wss:") + "/room/staging-smoke";
+          const ws = new WebSocket(wsUrl);
+          const received = [];
+          const timeout = setTimeout(() => {
+            ws.close();
+            console.error("Timed out waiting for staging game-room messages:", received);
+            process.exit(1);
+          }, 15000);
+
+          ws.addEventListener("open", () => {
+            ws.send(JSON.stringify({ type: "PING" }));
+            ws.send(JSON.stringify({ type: "GET_STATE" }));
+          });
+
+          ws.addEventListener("message", (event) => {
+            let message;
+            try { message = JSON.parse(String(event.data)); }
+            catch {
+              clearTimeout(timeout);
+              ws.close();
+              console.error("Game room returned invalid JSON.");
+              process.exit(1);
+            }
+            received.push(message.type);
+            if (received.includes("PONG") && received.includes("ROOM_STATE")) {
+              clearTimeout(timeout);
+              ws.close();
+              assert.ok(received.includes("PONG"), "Expected PONG response");
+              assert.ok(received.includes("ROOM_STATE"), "Expected room state response");
+              console.log("Staging Durable Object WebSocket passed: PING/PONG and GET_STATE/ROOM_STATE.");
+            }
+          });
+
+          ws.addEventListener("error", () => {
+            clearTimeout(timeout);
+            console.error("Staging game-room WebSocket connection failed.");
+            process.exit(1);
+          });
+          NODE
