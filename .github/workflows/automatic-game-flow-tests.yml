@@ -1,0 +1,25 @@
+name: Automatic Game Flow Tests
+
+on:
+  pull_request:
+    paths:
+      - "src/index.js"
+      - "test/**"
+      - ".github/workflows/automatic-game-flow-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  automatic-game-flow:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test automatic game timers, claims, and wallet settlement
+        run: node --test test/automatic-game-flow.test.mjs
