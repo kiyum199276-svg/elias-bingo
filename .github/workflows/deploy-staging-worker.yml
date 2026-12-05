@@ -22,3 +22,11 @@ jobs:
         run: npx --yes wrangler@4 deploy --config wrangler.staging.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STAGING_API_TOKEN }}
+
+      - name: Smoke-test staging Worker
+        env:
+          STAGING_URL: https://elias-bingo-staging.elum199276kk.workers.dev
+        run: |
+          response="$(curl --retry 5 --retry-all-errors --retry-delay 2 --fail --silent --show-error "$STAGING_URL/")"
+          test "$response" = "ELIAS BINGO SERVER ONLINE"
+          echo "Staging Worker endpoint responded successfully."
