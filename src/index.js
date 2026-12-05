@@ -608,15 +608,22 @@ export class BingoRoom {
 
   async broadcastGameRoom(optionId) {
     const game=this.gameRooms?.[optionId]; if(!game)return;
-    const view={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
-    for(const [pid,p] of Object.entries(view.players)){const gp=game.players?.[pid]||{};view.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};}
-    // Serialize the identical room snapshot once, not once per connected socket.
-    // This avoids repeating a potentially large JSON traversal for every player.
-    const roomMessage=JSON.stringify({type:"ROOM_STATE",data:view});
+    const sockets=this.ctx.getWebSockets();
+    const roomSockets=[];
+    for(const socket of sockets){try{const a=socket.deserializeAttachment()||{};if(a.gameOptionId===optionId)roomSockets.push(socket);}catch{}}
+    // Do not build/serialize a large player snapshot when nobody is watching this lobby.
+    let roomMessage=null;
+    if(roomSockets.length){
+      const view={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
+      for(const [pid,p] of Object.entries(view.players)){const gp=game.players?.[pid]||{};view.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};}
+      // Serialize once and reuse the same payload for every subscriber.
+      roomMessage=JSON.stringify({type:"ROOM_STATE",data:view});
+    }
     const optionsMessage=JSON.stringify({type:"GAME_OPTIONS",options:this.getGameOptionList()});
     const optionsChanged=optionsMessage!==this.lastGameOptionsJSON;
     if(optionsChanged)this.lastGameOptionsJSON=optionsMessage;
-    for(const socket of this.ctx.getWebSockets()){try{const a=socket.deserializeAttachment()||{};if(a.gameOptionId===optionId)socket.send(roomMessage);if(optionsChanged)socket.send(optionsMessage);}catch{}}
+    if(roomMessage)for(const socket of roomSockets){try{socket.send(roomMessage);}catch{}}
+    if(optionsChanged)for(const socket of sockets){try{socket.send(optionsMessage);}catch{}}
   }
   async processIndependentGameRooms(now=Date.now()) {
     let changed=false;
