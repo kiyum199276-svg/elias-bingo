@@ -43,16 +43,15 @@ function lobby(cardPurchases, startedAt = 1000, controlMode = "automatic") {
   };
 }
 
-test("one wallet-purchased card starts at 7 seconds, not before", async () => {
+test("one wallet-purchased card never auto-starts, even after 80 seconds", async () => {
   const game = lobby([{ paymentMethod: "wallet", gameRound: 1, cards: [1] }]);
   const room = makeRoom({ gameRooms: { "auto-5": game } });
 
-  await room.processIndependentGameRooms(7999);
+  await room.processIndependentGameRooms(8000);
   assert.equal(game.gameStarted, false);
 
-  await room.processIndependentGameRooms(8000);
-  assert.equal(game.gameStarted, true);
-  assert.equal(game.gameStartedAt, 8000);
+  await room.processIndependentGameRooms(81000);
+  assert.equal(game.gameStarted, false);
 });
 
 test("more than one wallet card starts at 80 seconds across purchases", async () => {
