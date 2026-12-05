@@ -1982,7 +1982,7 @@ export class BingoRoom {
     if(this.roomState.gameStarted||Number(this.roomState.autoStartCompletedAt)||this.roomState.winnerRoundPending)return;
     if(!this.roomState.autoStartEnabled||cardCount<2){
       this.roomState.autoStartStartedAt=0;
-      await this.ctx.storage.deleteAlarm();
+      await this.scheduleCombinedRoomAlarm();
       return;
     }
     if(!Number(this.roomState.autoStartStartedAt))this.roomState.autoStartStartedAt=Date.now();
