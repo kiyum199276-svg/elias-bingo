@@ -22,4 +22,4 @@ jobs:
         with:
           node-version: 22
       - name: Test automatic game timers, claims, and wallet settlement
-        run: node --test test/automatic-game-flow.test.mjs
+        run: node --test test/*.test.mjs
