@@ -5,11 +5,11 @@ import { randomBytes } from "node:crypto";
 const BASE_URL = process.env.STAGING_URL || "https://elias-bingo-staging.elum199276kk.workers.dev";
 const OWNER_PASSWORD = process.env.STAGING_OWNER_PASSWORD;
 const RUN_ID = String(process.env.GITHUB_RUN_ID || Date.now());
-const PLAYER_COUNT = Number(process.env.PLAYERS || 2000);
+const PLAYER_COUNT = Number(process.env.PLAYERS || 2500);
 const GAME_COUNT = Number(process.env.GAMES || 20);
 
 assert.ok(OWNER_PASSWORD && OWNER_PASSWORD.length >= 8, "Set the STAGING_OWNER_PASSWORD GitHub Actions secret.");
-assert.ok(Number.isInteger(PLAYER_COUNT) && PLAYER_COUNT >= 1 && PLAYER_COUNT <= 2000, "PLAYERS must be 1..2000.");
+assert.ok(Number.isInteger(PLAYER_COUNT) && PLAYER_COUNT >= 1 && PLAYER_COUNT <= 2500, "PLAYERS must be 1..2500.");
 assert.ok(Number.isInteger(GAME_COUNT) && GAME_COUNT >= 1 && GAME_COUNT <= 20, "GAMES must be 1..20.");
 
 const source = await readFile("src/index.js", "utf8");
@@ -110,7 +110,6 @@ const roomSizes = Array.from({ length: GAME_COUNT }, (_, i) =>
   Math.floor(PLAYER_COUNT / GAME_COUNT) + (i < PLAYER_COUNT % GAME_COUNT ? 1 : 0)
 ).filter(n => n > 0);
 
-let playerIndex = 0;
 let createdPlayerCount = 0;
 try {
   console.log(`Provisioning ${roomSizes.length} isolated staging games for ${PLAYER_COUNT} synthetic players.`);
@@ -133,7 +132,7 @@ try {
     const clients = [];
     for (let n = 0; n < roomSizes[roomIndex]; n++) {
       const localIndex = n + 1;
-      const playerPhone = phoneFromNumber((Number(RUN_ID.slice(-6)) * 100 + localIndex) % 100000000);
+      const playerPhone = phoneFromNumber((Number(RUN_ID.slice(-6)) * 100 + (roomIndex * 1000) + localIndex) % 100000000);
       const player = {
         name: `Synthetic Player ${roomNo}-${localIndex}`,
         phone: playerPhone,
@@ -142,7 +141,6 @@ try {
         playerToken: randomSecret(32)
       };
       clients.push(await connectPlayer(gameId, player));
-      playerIndex++;
       createdPlayerCount++;
     }
 
