@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 const BASE_URL = process.env.STAGING_URL || "https://elias-bingo-staging.elum199276kk.workers.dev";
 const OWNER_PASSWORD = process.env.STAGING_OWNER_PASSWORD;
 const RUN_ID = String(process.env.GITHUB_RUN_ID || Date.now());
-const PLAYER_COUNT = Number(process.env.PLAYERS || 100);
+const PLAYER_COUNT = Number(process.env.PLAYERS || 500);
 const GAME_COUNT = Number(process.env.GAMES || 20);
 
 assert.ok(OWNER_PASSWORD && OWNER_PASSWORD.length >= 8, "Set the STAGING_OWNER_PASSWORD GitHub Actions secret.");
