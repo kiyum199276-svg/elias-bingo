@@ -7,6 +7,7 @@ on:
       - "test/**"
       - "scripts/load-test-websocket.mjs"
       - ".github/workflows/automatic-game-flow-tests.yml"
+      - ".github/workflows/staging-websocket-capacity.yml"
   push:
     branches:
       - main
