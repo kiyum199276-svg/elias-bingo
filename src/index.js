@@ -622,7 +622,24 @@ export class BingoRoom {
     const optionsMessage=JSON.stringify({type:"GAME_OPTIONS",options:this.getGameOptionList()});
     const optionsChanged=optionsMessage!==this.lastGameOptionsJSON;
     if(optionsChanged)this.lastGameOptionsJSON=optionsMessage;
-    if(roomMessage)for(const socket of roomSockets){try{socket.send(roomMessage);}catch{}}
+    if(roomMessage)for(const socket of roomSockets){
+      try{
+        const identity=socket.deserializeAttachment()||{};
+        if(identity.role==="player"){
+          const ownId=String(identity.playerId||"");
+          const playerView={...view,players:{...(view.players||{})}};
+          for(const [pid,p] of Object.entries(playerView.players)){
+            if(pid===ownId)continue;
+            const {walletBalance,phone,depositApproved,lastLoginAt,...publicPlayer}=p||{};
+            playerView.players[pid]=publicPlayer;
+          }
+          playerView.deposits=Object.fromEntries(Object.entries(playerView.deposits||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
+          playerView.withdrawals=Object.fromEntries(Object.entries(playerView.withdrawals||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
+          delete playerView.ownerRevenueEvents;delete playerView.passwordResetRequests;delete playerView.usedDepositReferences;
+          socket.send(JSON.stringify({type:"ROOM_STATE",data:playerView}));
+        }else if(identity.role==="admin")socket.send(roomMessage);
+      }catch{}
+    }
     if(optionsChanged)for(const socket of sockets){try{socket.send(optionsMessage);}catch{}}
   }
   async processIndependentGameRooms(now=Date.now()) {
@@ -2062,11 +2079,24 @@ export class BingoRoom {
     for (const socket of this.ctx.getWebSockets()) {
       try {
         const identity=socket.deserializeAttachment()||{},optionId=String(identity.gameOptionId||"");
-        if(data?.type==="ROOM_STATE"&&optionId&&this.gameRooms?.[optionId]){
-          const game=this.gameRooms[optionId],state={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
-          for(const [pid,p] of Object.entries(state.players)){const gp=game.players?.[pid]||{};state.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};}
+        if(data?.type==="ROOM_STATE"&&identity.role==="player"){
+          let state;
+          if(optionId&&this.gameRooms?.[optionId]){
+            const game=this.gameRooms[optionId];
+            state={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
+            for(const [pid,p] of Object.entries(state.players)){const gp=game.players?.[pid]||{};state.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};}
+          }else state={...this.roomState,players:{...(this.roomState.players||{})}};
+          const ownId=String(identity.playerId||"");
+          for(const [pid,p] of Object.entries(state.players)){
+            if(pid===ownId)continue;
+            const {walletBalance,phone,depositApproved,lastLoginAt,...publicPlayer}=p||{};
+            state.players[pid]=publicPlayer;
+          }
+          state.deposits=Object.fromEntries(Object.entries(state.deposits||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
+          state.withdrawals=Object.fromEntries(Object.entries(state.withdrawals||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
+          delete state.ownerRevenueEvents;delete state.passwordResetRequests;delete state.usedDepositReferences;
           socket.send(JSON.stringify({type:"ROOM_STATE",data:state}));
-        }else socket.send(JSON.stringify(data));
+        }else if(identity.role==="admin")socket.send(JSON.stringify(data));
       } catch {}
     }
   }
