@@ -2,23 +2,23 @@ name: Staging Authenticated Player Test
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - scale-readiness
-    paths:
-      - "test/staging-authenticated-player-test.mjs"
-      - ".github/workflows/staging-authenticated-player-test.yml"
     inputs:
       players:
-        description: "Synthetic authenticated players (1-2500)"
+        description: "Synthetic authenticated players (1-5000)"
         required: true
-        default: "100"
+        default: "5000"
         type: string
       games:
         description: "Isolated staging games (1-20)"
         required: true
         default: "20"
         type: string
+  push:
+    branches:
+      - scale-readiness
+    paths:
+      - "test/staging-authenticated-player-test.mjs"
+      - ".github/workflows/staging-authenticated-player-test.yml"
 
 permissions:
   contents: read
@@ -26,7 +26,7 @@ permissions:
 jobs:
   authenticated-player-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Check out repository
         uses: actions/checkout@v4

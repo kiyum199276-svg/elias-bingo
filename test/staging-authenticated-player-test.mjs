@@ -5,11 +5,11 @@ import { randomBytes } from "node:crypto";
 const BASE_URL = process.env.STAGING_URL || "https://elias-bingo-staging.elum199276kk.workers.dev";
 const OWNER_PASSWORD = process.env.STAGING_OWNER_PASSWORD;
 const RUN_ID = String(process.env.GITHUB_RUN_ID || Date.now());
-const PLAYER_COUNT = Number(process.env.PLAYERS || 2500);
+const PLAYER_COUNT = Number(process.env.PLAYERS || 5000);
 const GAME_COUNT = Number(process.env.GAMES || 20);
 
 assert.ok(OWNER_PASSWORD && OWNER_PASSWORD.length >= 8, "Set the STAGING_OWNER_PASSWORD GitHub Actions secret.");
-assert.ok(Number.isInteger(PLAYER_COUNT) && PLAYER_COUNT >= 1 && PLAYER_COUNT <= 2500, "PLAYERS must be 1..2500.");
+assert.ok(Number.isInteger(PLAYER_COUNT) && PLAYER_COUNT >= 1 && PLAYER_COUNT <= 5000, "PLAYERS must be 1..5000.");
 assert.ok(Number.isInteger(GAME_COUNT) && GAME_COUNT >= 1 && GAME_COUNT <= 20, "GAMES must be 1..20.");
 
 const source = await readFile("src/index.js", "utf8");
