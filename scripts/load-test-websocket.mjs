@@ -1,0 +1,123 @@
+#!/usr/bin/env node
+/**
+ * Staging-only WebSocket connection load test for ELIAS BINGO.
+ *
+ * This opens real WebSocket connections to isolated staging game-room IDs.
+ * It does not purchase cards, debit wallets, start games, or call production.
+ *
+ * Run:
+ *   node scripts/load-test-websocket.mjs --confirm-staging
+ *   node scripts/load-test-websocket.mjs --confirm-staging --players=2000 --games=20
+ *
+ * Sends PING only; it deliberately does not request room/player/wallet state.
+ */
+import assert from "node:assert/strict";
+
+const args = new Map(process.argv.slice(2).map((arg) => {
+  const [key, ...rest] = arg.replace(/^--/, "").split("=");
+  return [key, rest.length ? rest.join("=") : "true"];
+}));
+
+if (args.get("confirm-staging") !== "true") {
+  throw new Error("Safety stop: pass --confirm-staging to run against staging.");
+}
+
+const base = new URL(process.env.STAGING_URL || "https://elias-bingo-staging.elum199276kk.workers.dev");
+if (!base.hostname.includes("staging")) {
+  throw new Error("Safety stop: STAGING_URL must use a hostname containing 'staging'. Production is not allowed.");
+}
+
+const players = Number(args.get("players") || 2000);
+const games = Number(args.get("games") || 20);
+const batchSize = Number(args.get("batch") || 100);
+const timeoutMs = Number(args.get("timeout-ms") || 20000);
+
+assert.ok(Number.isInteger(players) && players > 0 && players <= 5000, "--players must be 1–5000");
+assert.ok(Number.isInteger(games) && games > 0 && games <= 100, "--games must be 1–100");
+assert.ok(Number.isInteger(batchSize) && batchSize > 0 && batchSize <= 200, "--batch must be 1–200");
+assert.ok(players >= games, "players must be at least the number of games");
+
+const wsBase = new URL(base);
+wsBase.protocol = wsBase.protocol === "https:" ? "wss:" : "ws:";
+const runId = Date.now().toString(36);
+const sockets = [];
+let failed = 0;
+
+function connect(playerIndex) {
+  const gameIndex = playerIndex % games;
+  const gameId = `scale-test-${runId}-game-${gameIndex + 1}`;
+  const url = new URL(`/room/${gameId}`, wsBase);
+  const ws = new WebSocket(url);
+  sockets.push(ws);
+
+  return new Promise((resolve, reject) => {
+    let gotPong = false;
+    let settled = false;
+
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve();
+    };
+
+    const timer = setTimeout(() => finish(new Error(`Player ${playerIndex + 1}: timed out waiting for PONG`)), timeoutMs);
+
+    ws.addEventListener("open", () => {
+      ws.send(JSON.stringify({ type: "PING" }));
+    }, { once: true });
+
+    ws.addEventListener("message", (event) => {
+      let message;
+      try {
+        message = JSON.parse(String(event.data));
+      } catch {
+        finish(new Error(`Player ${playerIndex + 1}: invalid JSON response`));
+        return;
+      }
+      if (message.type === "PONG") gotPong = true;
+      if (gotPong) finish();
+    });
+
+    ws.addEventListener("error", () => finish(new Error(`Player ${playerIndex + 1}: WebSocket error`)), { once: true });
+    ws.addEventListener("close", () => {
+      if (!settled) finish(new Error(`Player ${playerIndex + 1}: socket closed before checks completed`));
+    }, { once: true });
+  });
+}
+
+console.log(`Staging WebSocket capacity test: ${players} connections across ${games} isolated rooms; batch size ${batchSize}.`);
+console.log("Safety: PING/PONG only; no room, player, or wallet state is requested.");
+console.log(`Target: ${wsBase.origin}`);
+
+const startedAt = Date.now();
+for (let offset = 0; offset < players; offset += batchSize) {
+  const end = Math.min(offset + batchSize, players);
+  const results = await Promise.allSettled(
+    Array.from({ length: end - offset }, (_, i) => connect(offset + i))
+  );
+  for (const result of results) {
+    if (result.status === "rejected") {
+      failed++;
+      console.error(result.reason?.message || result.reason);
+    }
+  }
+  console.log(`Connected batch through ${end}/${players}; failures: ${failed}`);
+}
+
+const connected = sockets.filter((socket) => socket.readyState === WebSocket.OPEN).length;
+console.log(`Handshake checks complete in ${((Date.now() - startedAt) / 1000).toFixed(1)}s.`);
+console.log(`Open sockets: ${connected}/${players}; failed checks: ${failed}.`);
+
+await new Promise((resolve) => setTimeout(resolve, 10000));
+for (const socket of sockets) {
+  try { socket.close(1000, "Staging load test complete"); } catch {}
+}
+
+if (failed > 0 || connected !== players) {
+  process.exitCode = 1;
+  console.error("LOAD TEST FAILED: investigate staging errors before attempting a larger run.");
+} else {
+  console.log("CONNECTION TEST PASSED. This verifies connection capacity only, not full gameplay or payment correctness.");
+}
