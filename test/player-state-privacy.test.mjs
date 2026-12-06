@@ -111,9 +111,9 @@ test("broadcast sends full state only to admins and redacted state to players", 
   room.broadcast({ type: "ROOM_STATE", data: room.roomState });
   const playerState = player.messages.find(m => m.type === "ROOM_STATE");
   const adminState = admin.messages.find(m => m.type === "ROOM_STATE");
-  assert.ok(playerState);
+  assert.ok(playerState, JSON.stringify({ player: player.messages, admin: admin.messages, anonymous: anonymous.messages }));
   assertPlayerRedacted(playerState.data);
-  assert.equal(adminState.data.players.p2.walletBalance, 700);
+  assert.equal(adminState?.data?.players?.p2?.walletBalance, 700);
   assert.equal(anonymous.messages.some(m => m.type === "ROOM_STATE"), false);
 });
 
