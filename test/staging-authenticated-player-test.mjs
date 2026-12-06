@@ -152,7 +152,13 @@ try {
       );
       assert.equal(Object.keys(state.data.players).length, roomSizes[roomIndex]);
     }));
-    console.log(`Game ${roomNo}/${roomSizes.length}: ${roomSizes[roomIndex]} authenticated players joined; room state broadcast verified.`);
+
+    // Release this game's WebSockets before opening the next room. This keeps
+    // the staging load bounded to one game's player count at a time.
+    for (const client of clients) {
+      try { client.ws.close(1000, "room verification complete"); } catch {}
+    }
+    console.log(`Game ${roomNo}/${roomSizes.length}: ${roomSizes[roomIndex]} authenticated players joined; room state broadcast verified; connections released.`);
   }
 
   console.log(`PASS: ${createdPlayerCount}/${PLAYER_COUNT} synthetic players authenticated over live staging WebSockets across ${roomSizes.length} games.`);
