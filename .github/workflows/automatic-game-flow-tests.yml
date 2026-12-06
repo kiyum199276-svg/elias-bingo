@@ -5,6 +5,7 @@ on:
     paths:
       - "src/index.js"
       - "test/**"
+      - "scripts/load-test-websocket.mjs"
       - ".github/workflows/automatic-game-flow-tests.yml"
   push:
     branches:
@@ -28,6 +29,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check staging load-test script syntax
+        run: node --check scripts/load-test-websocket.mjs
       - name: Test automatic game timers, claims, and wallet settlement
         run: node --test test/*.test.mjs
       - name: Smoke-test production Worker HTTP endpoint
