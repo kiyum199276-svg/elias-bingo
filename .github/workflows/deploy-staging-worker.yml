@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - scale-readiness
 
 permissions:
   contents: read
