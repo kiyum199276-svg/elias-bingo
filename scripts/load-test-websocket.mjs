@@ -8,6 +8,8 @@
  * Run:
  *   node scripts/load-test-websocket.mjs --confirm-staging
  *   node scripts/load-test-websocket.mjs --confirm-staging --players=2000 --games=20
+ *
+ * Sends PING only; it deliberately does not request room/player/wallet state.
  */
 import assert from "node:assert/strict";
 
@@ -50,7 +52,6 @@ function connect(playerIndex) {
 
   return new Promise((resolve, reject) => {
     let gotPong = false;
-    let gotState = false;
     let settled = false;
 
     const finish = (error) => {
@@ -61,11 +62,10 @@ function connect(playerIndex) {
       else resolve();
     };
 
-    const timer = setTimeout(() => finish(new Error(`Player ${playerIndex + 1}: timed out waiting for PONG and ROOM_STATE`)), timeoutMs);
+    const timer = setTimeout(() => finish(new Error(`Player ${playerIndex + 1}: timed out waiting for PONG`)), timeoutMs);
 
     ws.addEventListener("open", () => {
       ws.send(JSON.stringify({ type: "PING" }));
-      ws.send(JSON.stringify({ type: "GET_STATE" }));
     }, { once: true });
 
     ws.addEventListener("message", (event) => {
@@ -77,8 +77,7 @@ function connect(playerIndex) {
         return;
       }
       if (message.type === "PONG") gotPong = true;
-      if (message.type === "ROOM_STATE") gotState = true;
-      if (gotPong && gotState) finish();
+      if (gotPong) finish();
     });
 
     ws.addEventListener("error", () => finish(new Error(`Player ${playerIndex + 1}: WebSocket error`)), { once: true });
@@ -88,7 +87,8 @@ function connect(playerIndex) {
   });
 }
 
-console.log(`Staging load test: ${players} connections across ${games} isolated rooms; batch size ${batchSize}.`);
+console.log(`Staging WebSocket capacity test: ${players} connections across ${games} isolated rooms; batch size ${batchSize}.`);
+console.log("Safety: PING/PONG only; no room, player, or wallet state is requested.");
 console.log(`Target: ${wsBase.origin}`);
 
 const startedAt = Date.now();
