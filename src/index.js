@@ -983,8 +983,25 @@ export class BingoRoom {
           selectedCard:cards.selectedCard ?? null,cardPurchases:Array.isArray(cards.cardPurchases)?cards.cardPurchases:[]
         };
       }
-      sender.send(JSON.stringify({type:"GAME_SELECTED",gameOptionId:optionId,gameState:state,options:this.getGameOptionList()}));
-      sender.send(JSON.stringify({type:"ROOM_STATE",data:state}));
+      let visibleState=state;
+      if(identity.role==="player"){
+        // The initial lobby-selection response must follow the same privacy
+        // rules as GET_STATE and live broadcasts.
+        visibleState={...state,players:{...(state.players||{})}};
+        const ownId=String(identity.playerId||"");
+        for(const [pid,p] of Object.entries(visibleState.players)){
+          if(pid===ownId)continue;
+          const {walletBalance,phone,depositApproved,lastLoginAt,...publicPlayer}=p||{};
+          visibleState.players[pid]=publicPlayer;
+        }
+        visibleState.deposits=Object.fromEntries(Object.entries(visibleState.deposits||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
+        visibleState.withdrawals=Object.fromEntries(Object.entries(visibleState.withdrawals||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
+        delete visibleState.ownerRevenueEvents;
+        delete visibleState.passwordResetRequests;
+        delete visibleState.usedDepositReferences;
+      }
+      sender.send(JSON.stringify({type:"GAME_SELECTED",gameOptionId:optionId,gameState:visibleState,options:this.getGameOptionList()}));
+      sender.send(JSON.stringify({type:"ROOM_STATE",data:visibleState}));
       return;
     }
     if (data.type === "PLAYER_PURCHASE_CARDS" && (() => { try { return !!sender.deserializeAttachment()?.gameOptionId; } catch { return false; } })()) {
