@@ -87,3 +87,84 @@ test("100 synthetic players across 20 isolated rooms complete the automatic game
     }
   }
 });
+
+
+test("100 synthetic players complete real wallet card-purchase handling across 20 rooms", async () => {
+  const rooms = Array.from({ length: 20 }, (_, roomIndex) => {
+    const room = Object.create(BingoRoom.prototype);
+    const players = {};
+    const gamePlayers = {};
+    for (let i = 0; i < 5; i++) {
+      const playerId = `purchase-${roomIndex}-player-${i + 1}`;
+      players[playerId] = { name: playerId, walletBalance: 50 };
+      gamePlayers[playerId] = { approvedCards: [], cardPurchases: [] };
+    }
+    const game = {
+      id: `purchase-auto-${roomIndex + 1}`,
+      cardPrice: 5,
+      controlMode: "automatic",
+      gameRound: 1,
+      gameStarted: false,
+      calledNumbers: [],
+      winnerRoundPending: false,
+      players: gamePlayers,
+      cards: {},
+      roundSalesTotal: 0,
+    };
+    room.roomState = {
+      gameId: `purchase-test-${roomIndex + 1}`,
+      gameRound: 1,
+      players,
+      depositConfig: { enabled: true },
+      winnerHistory: [],
+    };
+    room.gameRooms = { [game.id]: game };
+    room.ready = Promise.resolve();
+    room.recordOwnerRevenue = async () => {};
+    room.scheduleCombinedRoomAlarm = async () => {};
+    room.broadcastGameRoom = async () => {};
+    room.saveState = async () => {};
+    room.saveGameRooms = async () => {};
+    room.scheduleRoomAlarm = async () => {};
+    room.broadcast = () => {};
+    return { room, game, players };
+  });
+
+  let completedPurchases = 0;
+  for (const { room, game, players } of rooms) {
+    for (const [playerId, account] of Object.entries(players)) {
+      let attachment = {
+        requestedGameId: room.roomState.gameId,
+        role: "player",
+        playerId,
+        gameOptionId: game.id,
+      };
+      const messages = [];
+      const sender = {
+        deserializeAttachment: () => attachment,
+        serializeAttachment: value => { attachment = value; },
+        send: raw => messages.push(JSON.parse(raw)),
+        close: () => assert.fail("Unexpected socket close during purchase"),
+      };
+
+      await room.webSocketMessage(sender, JSON.stringify({
+        type: "PLAYER_PURCHASE_CARDS",
+        cards: [1, 2],
+      }));
+
+      assert.equal(account.walletBalance, 40);
+      assert.deepEqual(game.players[playerId].approvedCards, [1, 2]);
+      assert.deepEqual(game.players[playerId].cardPurchases[0].cards, [1, 2]);
+      assert.equal(game.players[playerId].cardPurchases[0].paymentMethod, "wallet");
+      assert.equal(messages.at(-1).type, "CARD_PURCHASE_SUCCESS");
+      assert.equal(messages.at(-1).balance, 40);
+      completedPurchases++;
+    }
+    assert.equal(game.roundSalesTotal, 50);
+    assert.equal(Object.keys(game.players).length, 5);
+    assert.ok(game.autoStartEnabled);
+    assert.ok(game.autoStartStartedAt > 0);
+  }
+
+  assert.equal(completedPurchases, 100);
+});
