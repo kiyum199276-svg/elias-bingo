@@ -2,6 +2,12 @@ name: Staging Authenticated Player Test
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - scale-readiness
+    paths:
+      - "test/staging-authenticated-player-test.mjs"
+      - ".github/workflows/staging-authenticated-player-test.yml"
     inputs:
       players:
         description: "Synthetic authenticated players (1-2000)"
