@@ -69,6 +69,30 @@ h1,.brand,.loginBrand,.dashboard-header h2,header h1,header h2{color:#F5C75E!imp
 const SERVER="wss://elias-bingo.elum199276kk.workers.dev/room/";
 const API="https://elias-bingo.elum199276kk.workers.dev";
 const input=document.getElementById("gameId"),status=document.getElementById("status");
+
+const dailyStatsBar=document.createElement("section");
+dailyStatsBar.id="dailyPlayerStats";
+dailyStatsBar.hidden=true;
+dailyStatsBar.style.cssText="display:flex;gap:8px;flex-wrap:wrap;padding:8px 12px;background:#1B1025;border-bottom:1px solid #59344F;color:#F5B4B8;font-size:12px";
+dailyStatsBar.innerHTML='<span>Today: <b id="dailyPlayersToday" style="color:#F5C75E">—</b></span><span>Yesterday: <b id="dailyPlayersYesterday" style="color:#F5C75E">—</b></span><span>Last 7 days: <b id="dailyPlayers7" style="color:#F5C75E">—</b></span>';
+document.getElementById("bar").after(dailyStatsBar);
+function dailyDateKey(offset=0){
+ const date=new Date();
+ date.setDate(date.getDate()-offset);
+ const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Addis_Ababa",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(date);
+ const part=type=>parts.find(item=>item.type===type)?.value||"";
+ return part("year")+"-"+part("month")+"-"+part("day");
+}
+function renderDailyPlayerStats(room){
+ const history=room&&room.dailyActivePlayers&&typeof room.dailyActivePlayers==="object"?room.dailyActivePlayers:{};
+ const count=day=>Object.keys(history[day]&&typeof history[day]==="object"?history[day]:{}).length;
+ const today=count(dailyDateKey(0)),yesterday=count(dailyDateKey(1));
+ const weekPlayers=new Set();for(let i=0;i<7;i++)Object.keys(history[dailyDateKey(i)]||{}).forEach(id=>weekPlayers.add(id));const week=weekPlayers.size;
+ document.getElementById("dailyPlayersToday").textContent=String(today);
+ document.getElementById("dailyPlayersYesterday").textContent=String(yesterday);
+ document.getElementById("dailyPlayers7").textContent=String(week);
+}
+
 let socket=null,token="",lastSent="",timer=null,heartbeat=null,reconnectTimer=null,reconnectAttempts=0,adminFrameReady=false,latestRoomState=null;
 let autoStartCountdownTimer=null,autoStartDeadline=0,autoStartRoundKey="",autoStartStartAtSeen=0,autoStartTriggered=false,autoStartLaunching=false;
 let depositRefreshTimer=null;
@@ -162,9 +186,10 @@ function connect(){
  let authAccepted=false,authRejected=false,lastServerError="";
  ws.addEventListener("open",()=>{if(socket!==ws)return;reconnectAttempts=0;status.textContent="Connection opened. Verifying Admin login…";try{ws.send(JSON.stringify({type:"ADMIN_AUTH",token}));}catch(error){lastServerError="Could not send Admin authentication: "+(error.message||"connection send failed");status.textContent=lastServerError;return;}heartbeat=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)try{ws.send(JSON.stringify({type:"PING"}));}catch{}},15000);});
  ws.addEventListener("message",e=>{if(socket!==ws)return;let m;try{m=JSON.parse(e.data)}catch{return}
-  if(m.type==="ADMIN_AUTH_OK"){authAccepted=true;authRejected=false;lastServerError="";document.getElementById("loginScreen").hidden=true;document.getElementById("bar").hidden=false;document.getElementById("bar").appendChild(status);status.textContent="Admin connected • Game ID: "+input.value;document.getElementById("adminFrame").style.display="block";ws.send(JSON.stringify({type:"GET_STATE"}));ws.send(JSON.stringify({type:"ADMIN_SELECT_GAME_OPTION",gameOptionId:"manual"}));if(depositRefreshTimer)clearInterval(depositRefreshTimer);depositRefreshTimer=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},5000);sync();}
+  if(m.type==="ADMIN_AUTH_OK"){authAccepted=true;authRejected=false;lastServerError="";document.getElementById("loginScreen").hidden=true;document.getElementById("bar").hidden=false;dailyStatsBar.hidden=false;document.getElementById("bar").appendChild(status);status.textContent="Admin connected • Game ID: "+input.value;document.getElementById("adminFrame").style.display="block";ws.send(JSON.stringify({type:"GET_STATE"}));ws.send(JSON.stringify({type:"ADMIN_SELECT_GAME_OPTION",gameOptionId:"manual"}));if(depositRefreshTimer)clearInterval(depositRefreshTimer);depositRefreshTimer=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},5000);sync();}
   if(m.type==="ROOM_STATE"&&m.data){
     latestRoomState=m.data;
+    renderDailyPlayerStats(m.data);
     const manualPriceInput=document.getElementById("manualCardPrice");if(manualPriceInput&&Number(m.data.cardPrice)>0&&document.activeElement!==manualPriceInput)manualPriceInput.value=String(m.data.cardPrice);
      renderPasswordResetRequests(m.data);
     const roundKey="eliasBingoAdminRound:"+input.value,previousRound=localStorage.getItem(roundKey),incomingRound=String(Number(m.data.gameRound)||0);
