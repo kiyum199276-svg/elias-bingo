@@ -2289,7 +2289,14 @@ export class OwnerRegistry {
       // Never fall back to the Main Owner's shared accounts for an Admin game.
       const accounts=gameId
         ? (assigned&&assigned.active&&String(assigned.depositNumber||"").trim()
-            ? [{id:"admin-"+gameId,provider:String(assigned.depositProvider||"Telebirr"),label:String(assigned.depositLabel||"Admin deposit"),accountNumber:String(assigned.depositNumber),active:true,assignedToAdmin:true}]
+            ? ["Telebirr","CBE Birr","Coopay E-Birr"].map(provider=>({
+                id:"admin-"+gameId+"-"+provider.toLowerCase().replace(/[^a-z0-9]+/g,"-"),
+                provider,
+                label:String(assigned.depositLabel||"Admin deposit"),
+                accountNumber:String(assigned.depositNumber),
+                active:true,
+                assignedToAdmin:true
+              }))
             : [])
         : Object.values(this.receivingAccounts||{}).map(a=>({...a,accountNumber:String(a.accountNumber||"")}));
       return new Response(JSON.stringify({accounts}),{headers:{"Content-Type":"application/json"}});
