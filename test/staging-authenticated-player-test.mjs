@@ -153,6 +153,32 @@ try {
       createdPlayerCount++;
     }
 
+    // Exercise a real authenticated player action against the live staging Worker.
+    // Fresh synthetic accounts have no verified wallet funds, so a two-card
+    // wallet purchase must be rejected without changing the player's balance.
+    const purchaseProbe = clients[0];
+    const purchaseProbeId = `stg-${RUN_ID}-${roomNo}-1`;
+    purchaseProbe.ws.send(JSON.stringify({ type: "PLAYER_SELECT_GAME_OPTION", gameOptionId: "auto-5" }));
+    const selected = await purchaseProbe.waitFor(
+      m => m.type === "GAME_SELECTED" && m.gameOptionId === "auto-5",
+      "authenticated GAME_SELECTED response"
+    );
+    const probePlayer = selected.gameState?.players?.[purchaseProbeId];
+    assert.ok(probePlayer, "Selected game state must include the authenticated player.");
+    assert.equal(Number(probePlayer.walletBalance) || 0, 0, "Fresh staging player must start with zero wallet funds.");
+    assert.deepEqual(probePlayer.approvedCards || [], [], "Fresh staging player must have no approved cards.");
+    purchaseProbe.ws.send(JSON.stringify({ type: "PLAYER_PURCHASE_CARDS", cards: [1, 2] }));
+    const rejectedPurchase = await purchaseProbe.waitFor(
+      m => m.type === "ERROR",
+      "safe rejection of an unfunded wallet purchase"
+    );
+    assert.match(
+      rejectedPurchase.message || "",
+      /Insufficient balance|approved wallet deposit/i,
+      "Unfunded wallet purchase must be rejected by the server."
+    );
+    console.log(`Game ${roomNo}: authenticated game selection passed; unfunded two-card wallet purchase safely rejected.`);
+
     await Promise.all(clients.map(async client => {
       const state = await client.waitFor(
         m => m.type === "ROOM_STATE" && Object.keys(m.data?.players || {}).length === roomSizes[roomIndex],
