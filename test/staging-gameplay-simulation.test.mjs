@@ -5,7 +5,7 @@ import { BingoRoom } from "../src/index.js";
 function makeSyntheticRoom(roomIndex) {
   const players = {};
   const gamePlayers = {};
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 100; i++) {
     const playerId = `synthetic-${roomIndex}-player-${i + 1}`;
     players[playerId] = { name: playerId, walletBalance: 0 };
     gamePlayers[playerId] = {
@@ -28,7 +28,7 @@ function makeSyntheticRoom(roomIndex) {
     autoStartStartedAt: 1000,
     autoStartCompletedAt: 0,
     nextCallAt: 0,
-    roundSalesTotal: 100,
+    roundSalesTotal: 1000,
     claims: {},
     players: gamePlayers,
   };
@@ -49,9 +49,9 @@ function makeSyntheticRoom(roomIndex) {
   return { room, game, players };
 }
 
-test("100 synthetic players across 20 isolated rooms complete the automatic game flow", async () => {
+test("2,000 synthetic players across 20 isolated rooms complete the automatic game flow", async () => {
   const rooms = Array.from({ length: 20 }, (_, i) => makeSyntheticRoom(i));
-  assert.equal(rooms.reduce((n, item) => n + Object.keys(item.players).length, 0), 100);
+  assert.equal(rooms.reduce((n, item) => n + Object.keys(item.players).length, 0), 2000);
 
   // The 80-second timer must not start early.
   for (const { room, game } of rooms) {
@@ -89,12 +89,12 @@ test("100 synthetic players across 20 isolated rooms complete the automatic game
 });
 
 
-test("100 synthetic players complete real wallet card-purchase handling across 20 rooms", async () => {
+test("2,000 synthetic players complete real wallet card-purchase handling across 20 rooms", async () => {
   const rooms = Array.from({ length: 20 }, (_, roomIndex) => {
     const room = Object.create(BingoRoom.prototype);
     const players = {};
     const gamePlayers = {};
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 100; i++) {
       const playerId = `purchase-${roomIndex}-player-${i + 1}`;
       players[playerId] = { name: playerId, walletBalance: 50 };
       gamePlayers[playerId] = { approvedCards: [], cardPurchases: [] };
@@ -160,11 +160,11 @@ test("100 synthetic players complete real wallet card-purchase handling across 2
       assert.equal(messages.at(-1).balance, 40);
       completedPurchases++;
     }
-    assert.equal(game.roundSalesTotal, 50);
-    assert.equal(Object.keys(game.players).length, 5);
+    assert.equal(game.roundSalesTotal, 1000);
+    assert.equal(Object.keys(game.players).length, 100);
     assert.ok(game.autoStartEnabled);
     assert.ok(game.autoStartStartedAt > 0);
   }
 
-  assert.equal(completedPurchases, 100);
+  assert.equal(completedPurchases, 2000);
 });
