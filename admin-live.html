@@ -71,7 +71,8 @@ const API="https://elias-bingo.elum199276kk.workers.dev";
 const input=document.getElementById("gameId"),status=document.getElementById("status");
 
 const dailyStatsBar=document.createElement("section");
-dailyStatsBar.id="dailyPlayerStats";\ndailyStatsBar.hidden=true;
+dailyStatsBar.id="dailyPlayerStats";
+dailyStatsBar.hidden=true;
 dailyStatsBar.style.cssText="display:flex;gap:8px;flex-wrap:wrap;padding:8px 12px;background:#1B1025;border-bottom:1px solid #59344F;color:#F5B4B8;font-size:12px";
 dailyStatsBar.innerHTML='<span>Today: <b id="dailyPlayersToday" style="color:#F5C75E">—</b></span><span>Yesterday: <b id="dailyPlayersYesterday" style="color:#F5C75E">—</b></span><span>Last 7 days: <b id="dailyPlayers7" style="color:#F5C75E">—</b></span>';
 document.getElementById("bar").after(dailyStatsBar);
@@ -187,7 +188,8 @@ function connect(){
  ws.addEventListener("message",e=>{if(socket!==ws)return;let m;try{m=JSON.parse(e.data)}catch{return}
   if(m.type==="ADMIN_AUTH_OK"){authAccepted=true;authRejected=false;lastServerError="";document.getElementById("loginScreen").hidden=true;document.getElementById("bar").hidden=false;dailyStatsBar.hidden=false;document.getElementById("bar").appendChild(status);status.textContent="Admin connected • Game ID: "+input.value;document.getElementById("adminFrame").style.display="block";ws.send(JSON.stringify({type:"GET_STATE"}));ws.send(JSON.stringify({type:"ADMIN_SELECT_GAME_OPTION",gameOptionId:"manual"}));if(depositRefreshTimer)clearInterval(depositRefreshTimer);depositRefreshTimer=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},5000);sync();}
   if(m.type==="ROOM_STATE"&&m.data){
-    latestRoomState=m.data;\n    renderDailyPlayerStats(m.data);
+    latestRoomState=m.data;
+    renderDailyPlayerStats(m.data);
     const manualPriceInput=document.getElementById("manualCardPrice");if(manualPriceInput&&Number(m.data.cardPrice)>0&&document.activeElement!==manualPriceInput)manualPriceInput.value=String(m.data.cardPrice);
      renderPasswordResetRequests(m.data);
     const roundKey="eliasBingoAdminRound:"+input.value,previousRound=localStorage.getItem(roundKey),incomingRound=String(Number(m.data.gameRound)||0);
