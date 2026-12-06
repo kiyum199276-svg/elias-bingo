@@ -132,7 +132,7 @@ test("100 synthetic players complete real wallet card-purchase handling across 2
 
   let completedPurchases = 0;
   for (const { room, game, players } of rooms) {
-    for (const [playerId, account] of Object.entries(players)) {
+    for (const [playerIndex, [playerId, account]] of Object.entries(players).entries()) {
       let attachment = {
         requestedGameId: room.roomState.gameId,
         role: "player",
@@ -149,12 +149,12 @@ test("100 synthetic players complete real wallet card-purchase handling across 2
 
       await room.webSocketMessage(sender, JSON.stringify({
         type: "PLAYER_PURCHASE_CARDS",
-        cards: [1, 2],
+        cards: [playerIndex * 2 + 1, playerIndex * 2 + 2],
       }));
 
       assert.equal(account.walletBalance, 40);
-      assert.deepEqual(game.players[playerId].approvedCards, [1, 2]);
-      assert.deepEqual(game.players[playerId].cardPurchases[0].cards, [1, 2]);
+      assert.deepEqual(game.players[playerId].approvedCards, [playerIndex * 2 + 1, playerIndex * 2 + 2]);
+      assert.deepEqual(game.players[playerId].cardPurchases[0].cards, [playerIndex * 2 + 1, playerIndex * 2 + 2]);
       assert.equal(game.players[playerId].cardPurchases[0].paymentMethod, "wallet");
       assert.equal(messages.at(-1).type, "CARD_PURCHASE_SUCCESS");
       assert.equal(messages.at(-1).balance, 40);
