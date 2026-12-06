@@ -1,3 +1,4 @@
+// Regression coverage for WebSocket state privacy across initial selection, GET_STATE, and broadcasts.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BingoRoom } from "../src/index.js";
