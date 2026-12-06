@@ -1059,9 +1059,15 @@ export class BingoRoom {
       await this.recordOwnerRevenue(total);
       for (const n of cards) game.cards[String(n)]={playerId:identity.playerId,status:"approved",paymentMethod:"wallet"};
       game.autoStartEnabled = optionId !== "manual";
-      if (optionId !== "manual" && !game.autoStartStartedAt) {
+      if (optionId !== "manual") {
         const count=Object.values(game.players).reduce((sum,p)=>sum+(p.cardPurchases||[]).filter(x=>x.paymentMethod==="wallet"&&Number(x.gameRound)===Number(game.gameRound)).reduce((n,x)=>n+(x.cards||[]).length,0),0);
-        if (count>=1) game.autoStartStartedAt=Date.now();
+        // Start the 80-second countdown only when the room reaches two
+        // wallet-purchased cards. A lone card must never start the timer.
+        if (count>=2) {
+          if (!game.autoStartStartedAt) game.autoStartStartedAt=Date.now();
+        } else {
+          game.autoStartStartedAt=0;
+        }
       }
       game.updatedAt=Date.now();
       await this.saveState(); await this.saveGameRooms(); await this.scheduleCombinedRoomAlarm();
