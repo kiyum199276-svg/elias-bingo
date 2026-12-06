@@ -65,12 +65,13 @@ jobs:
               process.exit(1);
             }
             received.push(message.type);
-            if (received.includes("PONG") && received.includes("ROOM_STATE")) {
+            if (received.includes("PONG") && received.includes("ERROR")) {
               clearTimeout(timeout);
               ws.close();
               assert.ok(received.includes("PONG"), "Expected PONG response");
-              assert.ok(received.includes("ROOM_STATE"), "Expected room state response");
-              console.log("Staging Durable Object WebSocket passed: PING/PONG and GET_STATE/ROOM_STATE.");
+              assert.ok(received.includes("ERROR"), "Expected unauthenticated GET_STATE to be rejected");
+              assert.ok(!received.includes("ROOM_STATE"), "Unauthenticated client must not receive room state");
+              console.log("Staging Durable Object WebSocket passed: PING/PONG and unauthenticated GET_STATE rejection.");
             }
           });
 
