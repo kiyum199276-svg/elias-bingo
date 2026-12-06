@@ -613,8 +613,9 @@ export class BingoRoom {
     for(const socket of sockets){try{const a=socket.deserializeAttachment()||{};if(a.gameOptionId===optionId)roomSockets.push(socket);}catch{}}
     // Do not build/serialize a large player snapshot when nobody is watching this lobby.
     let roomMessage=null;
+    let view=null;
     if(roomSockets.length){
-      const view={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
+      view={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
       for(const [pid,p] of Object.entries(view.players)){const gp=game.players?.[pid]||{};view.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};}
       // Serialize once and reuse the same payload for every subscriber.
       roomMessage=JSON.stringify({type:"ROOM_STATE",data:view});
@@ -622,8 +623,25 @@ export class BingoRoom {
     const optionsMessage=JSON.stringify({type:"GAME_OPTIONS",options:this.getGameOptionList()});
     const optionsChanged=optionsMessage!==this.lastGameOptionsJSON;
     if(optionsChanged)this.lastGameOptionsJSON=optionsMessage;
-    if(roomMessage)for(const socket of roomSockets){try{socket.send(roomMessage);}catch{}}
-    if(optionsChanged)for(const socket of sockets){try{socket.send(optionsMessage);}catch{}}
+    if(roomMessage)for(const socket of roomSockets){
+      try{
+        const identity=socket.deserializeAttachment()||{};
+        if(identity.role==="player"){
+          const ownId=String(identity.playerId||"");
+          const playerView={...view,players:{...(view.players||{})}};
+          for(const [pid,p] of Object.entries(playerView.players)){
+            if(pid===ownId)continue;
+            const {walletBalance,phone,depositApproved,lastLoginAt,...publicPlayer}=p||{};
+            playerView.players[pid]=publicPlayer;
+          }
+          playerView.deposits=Object.fromEntries(Object.entries(playerView.deposits||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
+          playerView.withdrawals=Object.fromEntries(Object.entries(playerView.withdrawals||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
+          delete playerView.ownerRevenueEvents;delete playerView.passwordResetRequests;delete playerView.usedDepositReferences;
+          socket.send(JSON.stringify({type:"ROOM_STATE",data:playerView}));
+        }else if(identity.role==="admin")socket.send(roomMessage);
+      }catch(error){console.error("broadcastGameRoom socket delivery failed",error);}
+    }
+    if(optionsChanged)for(const socket of sockets){try{socket.send(optionsMessage);}catch(error){console.error("broadcastGameRoom options delivery failed",error);}}
   }
   async processIndependentGameRooms(now=Date.now()) {
     let changed=false;
@@ -966,8 +984,25 @@ export class BingoRoom {
           selectedCard:cards.selectedCard ?? null,cardPurchases:Array.isArray(cards.cardPurchases)?cards.cardPurchases:[]
         };
       }
-      sender.send(JSON.stringify({type:"GAME_SELECTED",gameOptionId:optionId,gameState:state,options:this.getGameOptionList()}));
-      sender.send(JSON.stringify({type:"ROOM_STATE",data:state}));
+      let visibleState=state;
+      if(identity.role==="player"){
+        // The initial lobby-selection response must follow the same privacy
+        // rules as GET_STATE and live broadcasts.
+        visibleState={...state,players:{...(state.players||{})}};
+        const ownId=String(identity.playerId||"");
+        for(const [pid,p] of Object.entries(visibleState.players)){
+          if(pid===ownId)continue;
+          const {walletBalance,phone,depositApproved,lastLoginAt,...publicPlayer}=p||{};
+          visibleState.players[pid]=publicPlayer;
+        }
+        visibleState.deposits=Object.fromEntries(Object.entries(visibleState.deposits||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
+        visibleState.withdrawals=Object.fromEntries(Object.entries(visibleState.withdrawals||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
+        delete visibleState.ownerRevenueEvents;
+        delete visibleState.passwordResetRequests;
+        delete visibleState.usedDepositReferences;
+      }
+      sender.send(JSON.stringify({type:"GAME_SELECTED",gameOptionId:optionId,gameState:visibleState,options:this.getGameOptionList()}));
+      sender.send(JSON.stringify({type:"ROOM_STATE",data:visibleState}));
       return;
     }
     if (data.type === "PLAYER_PURCHASE_CARDS" && (() => { try { return !!sender.deserializeAttachment()?.gameOptionId; } catch { return false; } })()) {
@@ -1024,9 +1059,15 @@ export class BingoRoom {
       await this.recordOwnerRevenue(total);
       for (const n of cards) game.cards[String(n)]={playerId:identity.playerId,status:"approved",paymentMethod:"wallet"};
       game.autoStartEnabled = optionId !== "manual";
-      if (optionId !== "manual" && !game.autoStartStartedAt) {
+      if (optionId !== "manual") {
         const count=Object.values(game.players).reduce((sum,p)=>sum+(p.cardPurchases||[]).filter(x=>x.paymentMethod==="wallet"&&Number(x.gameRound)===Number(game.gameRound)).reduce((n,x)=>n+(x.cards||[]).length,0),0);
-        if (count>=1) game.autoStartStartedAt=Date.now();
+        // Start the 80-second countdown only when the room reaches two
+        // wallet-purchased cards. A lone card must never start the timer.
+        if (count>=2) {
+          if (!game.autoStartStartedAt) game.autoStartStartedAt=Date.now();
+        } else {
+          game.autoStartStartedAt=0;
+        }
       }
       game.updatedAt=Date.now();
       await this.saveState(); await this.saveGameRooms(); await this.scheduleCombinedRoomAlarm();
@@ -1034,14 +1075,47 @@ export class BingoRoom {
       sender.send(JSON.stringify({type:"CARD_PURCHASE_SUCCESS",cards,total,balance:account.walletBalance,gameOptionId:optionId})); return;
     }
     if (data.type === "GET_STATE") {
-      await this.refreshReceivingAccounts();
       const identity=(()=>{try{return sender.deserializeAttachment()||{};}catch{return {};}})();
+      // Full room state contains every player's wallet and financial records.
+      // Only an authenticated Admin may receive it; Players receive a redacted
+      // room view with their own account details and public game information.
+      if(identity.role!=="admin"&&identity.role!=="player"){
+        sender.send(JSON.stringify({type:"ERROR",message:"Log in before requesting game state."}));return;
+      }
+      if(identity.role==="player"){
+        if(!identity.phone||!identity.playerId){
+          sender.send(JSON.stringify({type:"ERROR",message:"Player session is invalid. Please log in again."}));return;
+        }
+        const account=await this.ctx.storage.get("playerAccount:"+identity.phone)||await this.ctx.storage.get("playerAccount:251"+identity.phone.slice(1));
+        if(!account||account.playerId!==identity.playerId||account.mustChangePassword){
+          sender.send(JSON.stringify({type:"ERROR",message:"Player account session is no longer valid. Please log in again."}));return;
+        }
+      }
+      await this.refreshReceivingAccounts();
       const optionId=String(identity.gameOptionId||"");
+      let state;
       if(optionId&&this.gameRooms?.[optionId]){
-        const game=this.gameRooms[optionId],state={...this.roomState,...game,gameOptionId:optionId,availableReceivingAccounts:Array.isArray(this.roomState.availableReceivingAccounts)?this.roomState.availableReceivingAccounts:[],players:{...(this.roomState.players||{})}};
-        for(const [pid,p] of Object.entries(state.players)){const gp=game.players?.[pid]||{};state.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};}
-        sender.send(JSON.stringify({type:"ROOM_STATE",data:state}));
-      }else sender.send(JSON.stringify({ type: "ROOM_STATE", data: this.roomState }));
+        const game=this.gameRooms[optionId];
+        state={...this.roomState,...game,gameOptionId:optionId,availableReceivingAccounts:Array.isArray(this.roomState.availableReceivingAccounts)?this.roomState.availableReceivingAccounts:[],players:{...(this.roomState.players||{})}};
+        for(const [pid,p] of Object.entries(state.players)){
+          const gp=game.players?.[pid]||{};
+          state.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};
+        }
+      }else state={...this.roomState,players:{...(this.roomState.players||{})}};
+      if(identity.role==="player"){
+        const ownId=String(identity.playerId);
+        for(const [pid,p] of Object.entries(state.players)){
+          if(pid===ownId)continue;
+          const {walletBalance,phone,depositApproved,lastLoginAt,...publicPlayer}=p||{};
+          state.players[pid]=publicPlayer;
+        }
+        state.deposits=Object.fromEntries(Object.entries(state.deposits||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
+        state.withdrawals=Object.fromEntries(Object.entries(state.withdrawals||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
+        delete state.ownerRevenueEvents;
+        delete state.passwordResetRequests;
+        delete state.usedDepositReferences;
+      }
+      sender.send(JSON.stringify({type:"ROOM_STATE",data:state}));
       return;
     }
     if (data.type === "PING") { sender.send(JSON.stringify({ type: "PONG" })); return; }
@@ -1252,14 +1326,24 @@ export class BingoRoom {
       const identity=sender.deserializeAttachment()||{};
       if(identity.role!=="admin"){sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"}));return;}
       const game=this.gameRooms.manual;
-      const nums=Array.isArray(data.calledNumbers)?data.calledNumbers.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=75).slice(-75):[];
+      const nums=Array.isArray(data.calledNumbers)?data.calledNumbers.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=75).slice(0,75):[];
       const previous=Array.isArray(game.calledNumbers)?game.calledNumbers:[];
-      if(previous.length&&!nums.length){
+      const unique=[...new Set(nums)];
+      if(unique.length!==nums.length){sender.send(JSON.stringify({type:"ERROR",message:"A Bingo number cannot be called more than once."}));return;}
+      if(unique.length<previous.length||previous.some((n,index)=>unique[index]!==n)){sender.send(JSON.stringify({type:"ERROR",message:"Called numbers cannot be removed or reordered during a live round."}));return;}
+      if(unique.length>previous.length+1){sender.send(JSON.stringify({type:"ERROR",message:"Call only one Bingo number at a time."}));return;}
+      if(unique.length===previous.length+1&&previous.length>0){
+        const now=Date.now(),last=Number(game.lastNumberCalledAt)||0;
+        if(last&&now-last<NUMBER_CALL_INTERVAL_MS){sender.send(JSON.stringify({type:"ERROR",message:"Wait 5 seconds between called numbers."}));return;}
+        if(!last){game.lastNumberCalledAt=now;await this.saveGameRooms();sender.send(JSON.stringify({type:"ERROR",message:"Wait 5 seconds before calling the next number."}));return;}
+        game.lastNumberCalledAt=now;
+      }else if(unique.length===1&&previous.length===0){game.lastNumberCalledAt=Date.now();}
+      if(previous.length&&!unique.length){
         game.gameRound=(Number(game.gameRound)||1)+1;game.roundSalesTotal=0;game.cards={};game.claims={};
         game.gameStarted=false;game.gameStartedAt=0;game.gameStartedBy="";game.winnerRoundPending=false;game.winnerDisplay=null;
         for(const player of Object.values(game.players||{})){player.approvedCards=[];player.pendingCards=[];player.selectedCards=[];player.selectedCard=null;player.cardPurchases=[];}
       }
-      game.calledNumbers=[...new Set(nums)];
+      game.calledNumbers=unique;
       game.gameStarted=!!game.gameStarted||nums.length>0||data.gameStarted===true;game.gameStartedAt=game.gameStarted?(game.gameStartedAt||Date.now()):0;
       game.gameStartedBy=game.gameStarted?"admin":"";
       if(!game.gameStarted){game.pattern=typeof data.pattern==="string"?data.pattern.slice(0,32):"";game.patternMode="manual";game.patternName=typeof data.patternName==="string"?data.patternName.slice(0,80):"";}
@@ -2029,11 +2113,24 @@ export class BingoRoom {
     for (const socket of this.ctx.getWebSockets()) {
       try {
         const identity=socket.deserializeAttachment()||{},optionId=String(identity.gameOptionId||"");
-        if(data?.type==="ROOM_STATE"&&optionId&&this.gameRooms?.[optionId]){
-          const game=this.gameRooms[optionId],state={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
-          for(const [pid,p] of Object.entries(state.players)){const gp=game.players?.[pid]||{};state.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};}
+        if(data?.type==="ROOM_STATE"&&identity.role==="player"){
+          let state;
+          if(optionId&&this.gameRooms?.[optionId]){
+            const game=this.gameRooms[optionId];
+            state={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
+            for(const [pid,p] of Object.entries(state.players)){const gp=game.players?.[pid]||{};state.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};}
+          }else state={...this.roomState,players:{...(this.roomState.players||{})}};
+          const ownId=String(identity.playerId||"");
+          for(const [pid,p] of Object.entries(state.players)){
+            if(pid===ownId)continue;
+            const {walletBalance,phone,depositApproved,lastLoginAt,...publicPlayer}=p||{};
+            state.players[pid]=publicPlayer;
+          }
+          state.deposits=Object.fromEntries(Object.entries(state.deposits||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
+          state.withdrawals=Object.fromEntries(Object.entries(state.withdrawals||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
+          delete state.ownerRevenueEvents;delete state.passwordResetRequests;delete state.usedDepositReferences;
           socket.send(JSON.stringify({type:"ROOM_STATE",data:state}));
-        }else socket.send(JSON.stringify(data));
+        }else if(identity.role==="admin")socket.send(JSON.stringify(data));
       } catch {}
     }
   }

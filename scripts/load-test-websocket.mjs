@@ -1,8 +1,14 @@
 #!/usr/bin/env node
 /**
  * Staging-only WebSocket connection load test for ELIAS BINGO.
- * Opens real WebSocket connections to isolated staging game-room IDs.
+ *
+ * This opens real WebSocket connections to isolated staging game-room IDs.
  * It does not purchase cards, debit wallets, start games, or call production.
+ *
+ * Run:
+ *   node scripts/load-test-websocket.mjs --confirm-staging
+ *   node scripts/load-test-websocket.mjs --confirm-staging --players=2000 --games=20
+ *
  * Sends PING only; it deliberately does not request room/player/wallet state.
  */
 import assert from "node:assert/strict";
@@ -47,6 +53,7 @@ function connect(playerIndex) {
   return new Promise((resolve, reject) => {
     let gotPong = false;
     let settled = false;
+
     const finish = (error) => {
       if (settled) return;
       settled = true;
@@ -54,15 +61,25 @@ function connect(playerIndex) {
       if (error) reject(error);
       else resolve();
     };
+
     const timer = setTimeout(() => finish(new Error(`Player ${playerIndex + 1}: timed out waiting for PONG`)), timeoutMs);
-    ws.addEventListener("open", () => ws.send(JSON.stringify({ type: "PING" })), { once: true });
+
+    ws.addEventListener("open", () => {
+      ws.send(JSON.stringify({ type: "PING" }));
+    }, { once: true });
+
     ws.addEventListener("message", (event) => {
       let message;
-      try { message = JSON.parse(String(event.data)); }
-      catch { finish(new Error(`Player ${playerIndex + 1}: invalid JSON response`)); return; }
+      try {
+        message = JSON.parse(String(event.data));
+      } catch {
+        finish(new Error(`Player ${playerIndex + 1}: invalid JSON response`));
+        return;
+      }
       if (message.type === "PONG") gotPong = true;
       if (gotPong) finish();
     });
+
     ws.addEventListener("error", () => finish(new Error(`Player ${playerIndex + 1}: WebSocket error`)), { once: true });
     ws.addEventListener("close", () => {
       if (!settled) finish(new Error(`Player ${playerIndex + 1}: socket closed before checks completed`));
@@ -77,7 +94,9 @@ console.log(`Target: ${wsBase.origin}`);
 const startedAt = Date.now();
 for (let offset = 0; offset < players; offset += batchSize) {
   const end = Math.min(offset + batchSize, players);
-  const results = await Promise.allSettled(Array.from({ length: end - offset }, (_, i) => connect(offset + i)));
+  const results = await Promise.allSettled(
+    Array.from({ length: end - offset }, (_, i) => connect(offset + i))
+  );
   for (const result of results) {
     if (result.status === "rejected") {
       failed++;
