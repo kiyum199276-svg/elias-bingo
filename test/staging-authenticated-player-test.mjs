@@ -54,7 +54,16 @@ function connectPlayer(gameId, player) {
         const waiter = waiters.splice(index, 1)[0];
         clearTimeout(waiter.timer);
         waiter.resolve(message);
-      } else queue.push(message);
+      } else if (message.type === "ROOM_STATE") {
+        // Keep only the newest room snapshot while no waiter is attached.
+        // The server broadcasts a full snapshot after every join; retaining
+        // all snapshots grows quadratically with players in a busy room.
+        const previous = queue.findIndex(item => item.type === "ROOM_STATE");
+        if (previous >= 0) queue[previous] = message;
+        else queue.push(message);
+      } else if (queue.length < 20) {
+        queue.push(message);
+      }
     };
     ws.addEventListener("message", event => {
       let message;
