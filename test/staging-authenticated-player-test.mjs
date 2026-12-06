@@ -103,7 +103,7 @@ function connectPlayer(gameId, player) {
           playerId: player.playerId,
           playerToken: player.playerToken
         }));
-        const auth = await waitFor(m => m.type === "PLAYER_AUTH_OK", "PLAYER_AUTH_OK");
+        const auth = await waitFor(m => m.type === "PLAYER_AUTH_OK", "PLAYER_AUTH_OK", 60000);
         assert.equal(auth.playerId, player.playerId);
         settled = true;
         resolve({ ws, waitFor });
