@@ -613,8 +613,9 @@ export class BingoRoom {
     for(const socket of sockets){try{const a=socket.deserializeAttachment()||{};if(a.gameOptionId===optionId)roomSockets.push(socket);}catch{}}
     // Do not build/serialize a large player snapshot when nobody is watching this lobby.
     let roomMessage=null;
+    let view=null;
     if(roomSockets.length){
-      const view={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
+      view={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
       for(const [pid,p] of Object.entries(view.players)){const gp=game.players?.[pid]||{};view.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};}
       // Serialize once and reuse the same payload for every subscriber.
       roomMessage=JSON.stringify({type:"ROOM_STATE",data:view});
