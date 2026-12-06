@@ -638,9 +638,9 @@ export class BingoRoom {
           delete playerView.ownerRevenueEvents;delete playerView.passwordResetRequests;delete playerView.usedDepositReferences;
           socket.send(JSON.stringify({type:"ROOM_STATE",data:playerView}));
         }else if(identity.role==="admin")socket.send(roomMessage);
-      }catch{}
+      }catch(error){console.error("broadcastGameRoom socket delivery failed",error);}
     }
-    if(optionsChanged)for(const socket of sockets){try{socket.send(optionsMessage);}catch{}}
+    if(optionsChanged)for(const socket of sockets){try{socket.send(optionsMessage);}catch(error){console.error("broadcastGameRoom options delivery failed",error);}}
   }
   async processIndependentGameRooms(now=Date.now()) {
     let changed=false;
