@@ -13,7 +13,7 @@ assert.ok(Number.isInteger(PLAYER_COUNT) && PLAYER_COUNT >= 1 && PLAYER_COUNT <=
 assert.ok(Number.isInteger(GAME_COUNT) && GAME_COUNT >= 1 && GAME_COUNT <= 20, "GAMES must be 1..20.");
 
 const source = await readFile("src/index.js", "utf8");
-const ownerPhoneMatch = source.match(/const OWNER_PHONE\\s*=\\s*["'](0[79]\\d{8})["']/);
+const ownerPhoneMatch = source.match(/const OWNER_PHONE\s*=\s*["'](0[79]\d{8})["']/);
 assert.ok(ownerPhoneMatch, "Could not locate the configured Owner login phone in src/index.js.");
 const ownerPhone = ownerPhoneMatch[1];
 
