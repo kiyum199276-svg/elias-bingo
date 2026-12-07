@@ -726,7 +726,7 @@ function updateDepositProviderFields(){const select=document.getElementById("dep
 function renderDepositReceivingAccounts(){
  const select=document.getElementById("depositReceivingAccount");if(!select)return;
  const accounts=Array.isArray(latestRoomState&&latestRoomState.availableReceivingAccounts)?latestRoomState.availableReceivingAccounts:[];
- const methods=["Telebirr","CBE Birr","Coopay E-Birr"],previous=select.value;select.innerHTML="";
+ const methods=["Telebirr","CBE Birr","Coopay E-Birr","Kaafi E-Birr"],previous=select.value;select.innerHTML="";
  const methodAccounts=methods.map(provider=>({provider,account:accounts.find(a=>(a.provider==="CBE"?"CBE Birr":a.provider)===provider)}));
  methodAccounts.forEach(({provider,account})=>{
   const option=document.createElement("option");
