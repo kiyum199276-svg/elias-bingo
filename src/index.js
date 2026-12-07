@@ -1487,6 +1487,7 @@ export class BingoRoom {
       let chekiHandled=false;
       let checkEtHandled=false;
       let checkEtFallbackReason="";
+      const senderPhone=String(data.senderPhone||"").trim().slice(0,30);
       const chekiBankMap={"Telebirr":"telebirr","CBE":"cbe","CBE Birr":"cbebirr","Coopay E-Birr":"ebirr","Kaafi E-Birr":"kaafi"};
       const chekiBank=chekiBankMap[receivingAccount.provider];
       if(chekiBank){
