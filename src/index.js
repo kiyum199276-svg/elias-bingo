@@ -1591,6 +1591,22 @@ export class BingoRoom {
       await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"DEPOSIT_STATUS_UPDATED",depositId:id,status:"approved",verificationStatus:"manually_approved"}));return;
     }
+    if (data.type === "ADMIN_REJECT_DEPOSIT") {
+      let identity=null; try { identity=sender.deserializeAttachment(); } catch {}
+      if(identity?.role!=="admin"){sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"}));return;}
+      const id=String(data.depositId||"").slice(0,100),deposit=this.roomState.deposits?.[id];
+      if(!deposit){sender.send(JSON.stringify({type:"ERROR",message:"Deposit request not found"}));return;}
+      if(deposit.creditedToWallet===true||["approved","manually_approved","verified"].includes(String(deposit.verificationStatus||"").toLowerCase())){sender.send(JSON.stringify({type:"ERROR",message:"This deposit has already been credited and cannot be rejected"}));return;}
+      if(String(deposit.status||"").toLowerCase()!=="pending"||String(deposit.verificationStatus||"").toLowerCase()!=="manual_review"){sender.send(JSON.stringify({type:"ERROR",message:"Only deposits awaiting manual review can be rejected"}));return;}
+      deposit.status="rejected";
+      deposit.verificationStatus="manually_rejected";
+      deposit.rejectedAt=Date.now();
+      deposit.rejectedBy=String(identity.adminPhone||"Admin").slice(0,80);
+      deposit.rejectionReason=String(data.reason||"Admin rejected after manual review").slice(0,240);
+      deposit.verificationMessage=deposit.rejectionReason;
+      await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      sender.send(JSON.stringify({type:"DEPOSIT_STATUS_UPDATED",depositId:id,status:"rejected",verificationStatus:"manually_rejected"}));return;
+    }
     if (data.type === "ADMIN_REVIEW_DEPOSIT") {
       sender.send(JSON.stringify({type:"ERROR",message:"Use the manual approval action only for deposits flagged for manual review."}));
       return;
