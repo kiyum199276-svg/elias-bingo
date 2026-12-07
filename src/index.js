@@ -2517,7 +2517,7 @@ export class OwnerRegistry {
           if(!providers.includes(provider)||!label||!accountNumber)return new Response(JSON.stringify({error:"Choose a supported provider and enter the account label and number."}),{status:400});
           const duplicate=Object.values(this.admins).some(a=>(Array.isArray(a.depositAccounts)?a.depositAccounts:(a.depositNumber?[{accountNumber:a.depositNumber}]:[])).some(x=>String(x.accountNumber||"").trim()===accountNumber&&!(a.phone===account.phone&&String(x.id||"")===String(body.depositAccountId||""))));
           if(duplicate)return new Response(JSON.stringify({error:"This deposit account number is already assigned to another Admin account."}),{status:409});
-          if(body.action==="edit-deposit"){const target=account.depositAccounts.find(a=>String(a.id)===String(body.depositAccountId||""));if(!target)return new Response(JSON.stringify({error:"Deposit account not found."}),{status:404});Object.assign(target,{provider,label,accountNumber,updatedAt:Date.now()});}
+          if(body.action==="edit-deposit"||body.action==="update-deposit"){const target=body.depositAccountId?account.depositAccounts.find(a=>String(a.id)===String(body.depositAccountId)):account.depositAccounts[0];if(!target)return new Response(JSON.stringify({error:"Deposit account not found."}),{status:404});Object.assign(target,{provider,label,accountNumber,updatedAt:Date.now()});}
           else account.depositAccounts.push({id:crypto.randomUUID(),provider,label,accountNumber,active:true,createdAt:Date.now()});
         }
         const first=account.depositAccounts[0];account.depositProvider=first?.provider||"";account.depositLabel=first?.label||"";account.depositNumber=first?.accountNumber||"";
