@@ -1584,8 +1584,8 @@ export class BingoRoom {
           checkEtFallbackReason="Check.et request failed: "+String(error).slice(0,160);
         }
       }
-      if(checkEtHandled||chekiHandled){
-        // A verified, duplicate, or non-retryable Check.et/Cheki result is final; never credit it again through another verifier.
+      if(checkEtHandled||chekiHandled||deposit.creditedToWallet===true||deposit.verificationStatus==="verified"){
+        // Any successful verification or wallet credit is final. Never call another verifier for this deposit.
       }else if(!this.env.VERIFY_ET_API_KEY){
         deposit.verificationStatus="manual_review";
         deposit.verificationMessage="Cheki did not confirm the payment and Verify.ET backup is not configured. Manual review is required.";
