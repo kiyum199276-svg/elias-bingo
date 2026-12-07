@@ -1543,7 +1543,7 @@ export class BingoRoom {
             deposit.verificationProvider="cheki";
             deposit.chekiFailureReason=!chekiResponse.ok?"Cheki HTTP "+chekiResponse.status:!chekiResult.verified?"Cheki did not confirm the receipt.":!receiverMatches?"Cheki receiving account did not match.":!referenceMatches?"Cheki transaction reference did not match.":String(chekiResult.currency||"").toUpperCase()!=="ETB"?"Cheki currency was not ETB.":"Cheki amount did not match the deposit.";
             const chekiErrorText=String(chekiResult.error||chekiResult.code||"").toLowerCase();
-            const chekiUnavailable=chekiResponse.status===429||chekiResponse.status>=500||(chekiResponse.status===403&&receivingAccount.provider==="Telebirr")||/temporar|unavailable|timeout|timed out|geo.?block|blocked|not supported|unsupported/.test(chekiErrorText);
+            const chekiUnavailable=chekiResponse.status===408||chekiResponse.status===425||chekiResponse.status===429||chekiResponse.status>=500||(chekiResponse.status===403&&receivingAccount.provider==="Telebirr")||/temporar|unavailable|timeout|timed out|geo.?block/.test(chekiErrorText);
             if(chekiUnavailable)deposit.chekiRetryable=true;
             else{
               deposit.verificationStatus="manual_review";
@@ -1592,7 +1592,7 @@ export class BingoRoom {
               deposit.verificationMessage="Check.et returned a receipt, but one or more strict checks did not pass (transaction, amount, currency, completion, or receiving account). No wallet credit was made.";
             }
             checkEtHandled=true;
-          }else if(checkEtResponse.status===429||checkEtResponse.status>=500){
+          }else if(checkEtResponse.status===408||checkEtResponse.status===425||checkEtResponse.status===429||checkEtResponse.status>=500){
             checkEtFallbackReason="Check.et temporarily unavailable (HTTP "+checkEtResponse.status+").";
           }else{
             deposit.verificationStatus="manual_review";deposit.verificationProvider="check.et";
@@ -1603,8 +1603,17 @@ export class BingoRoom {
           checkEtFallbackReason="Check.et request failed: "+String(error).slice(0,160);
         }
       }
+      if(receivingAccount.provider==="Telebirr"&&deposit.chekiRetryable&&!this.env.CHECK_ET_API_KEY){
+        deposit.verificationStatus="manual_review";deposit.verificationProvider="check.et";
+        deposit.verificationMessage="Cheki had a temporary failure, but Check.et is not configured. Verify.ET was not called because the required Check.et step could not run. Manual review is required.";
+        checkEtHandled=true;
+      }
+      const verifyEtFallbackAllowed=receivingAccount.provider==="Telebirr"?!!checkEtFallbackReason:!!deposit.chekiRetryable;
       if(checkEtHandled||chekiHandled||deposit.creditedToWallet===true||deposit.verificationStatus==="verified"){
         // Any successful verification or wallet credit is final. Never call another verifier for this deposit.
+      }else if(!verifyEtFallbackAllowed){
+        deposit.verificationStatus="manual_review";
+        deposit.verificationMessage="The previous verifier did not report a temporary service failure. No further verification provider was called; Admin review is required.";
       }else if(!this.env.VERIFY_ET_API_KEY){
         deposit.verificationStatus="manual_review";
         deposit.verificationMessage="Cheki did not confirm the payment and Verify.ET backup is not configured. Manual review is required.";
@@ -1682,7 +1691,7 @@ export class BingoRoom {
         deposit.verificationMessage="Cheki backup attempt: "+deposit.chekiFailureReason+" Verify.ET: "+String(deposit.verificationMessage||deposit.verificationStatus||"no result");
         if(deposit.verificationStatus==="failed")deposit.verificationStatus="manual_review";
       }
-      if(deposit.verificationStatus==="verified"&&deposit.verificationProvider!=="cheki")deposit.verificationProvider="verify.et";
+      if(deposit.verificationStatus==="verified"&&!deposit.verificationProvider)deposit.verificationProvider="verify.et";
       await this.saveState();
       if(deposit.verificationStatus==="queued")await this.scheduleCombinedRoomAlarm();
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
