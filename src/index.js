@@ -1491,17 +1491,17 @@ export class BingoRoom {
       if(chekiBank){
         try{
           const chekiBody={bank:chekiBank,reference};
-          if(chekiBank==="cbe"&&!/^https?:\\/\\//i.test(reference))chekiBody.accountNumber=String(receivingAccount.accountNumber||"").replace(/\\D/g,"").slice(-8);
+          if(chekiBank==="cbe"&&!/^https?:\/\//i.test(reference))chekiBody.accountNumber=String(receivingAccount.accountNumber||"").replace(/\D/g,"").slice(-8);
           if(chekiBank==="cbebirr"&&senderPhone)chekiBody.phoneNumber=senderPhone;
           const chekiResponse=await fetch("https://cheki.et/api/verify",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(chekiBody),signal:AbortSignal.timeout(12000)});
           const chekiResult=await chekiResponse.json().catch(()=>({}));
           deposit.chekiResult={httpStatus:chekiResponse.status,success:chekiResult.success===true,verified:chekiResult.verified===true,bank:chekiResult.bank||chekiBank,reference:chekiResult.reference||"",amount:Number(chekiResult.amount)||0,currency:chekiResult.currency||"",receiverAccount:chekiResult.receiverAccount||"",date:chekiResult.date||"",error:String(chekiResult.error||"").slice(0,240)};
-          const expectedAccount=String(receivingAccount.accountNumber||"").replace(/\\D/g,"");
-          const actualAccount=String(chekiResult.receiverAccount||"").replace(/\\D/g,"");
+          const expectedAccount=String(receivingAccount.accountNumber||"").replace(/\D/g,"");
+          const actualAccount=String(chekiResult.receiverAccount||"").replace(/\D/g,"");
           const receiverMatches=expectedAccount.length>=4&&actualAccount.length>=4&&actualAccount.slice(-4)===expectedAccount.slice(-4);
           const chekiReference=String(chekiResult.reference||"").trim();
-          const inputIsUrl=/^https?:\\/\\//i.test(reference);
-          const referenceMatches=!chekiReference||inputIsUrl||chekiReference.replace(/[\\s-]/g,"").toUpperCase()===normalizedReference.replace(/[\\s-]/g,"").toUpperCase();
+          const inputIsUrl=/^https?:\/\//i.test(reference);
+          const referenceMatches=!chekiReference||inputIsUrl||chekiReference.replace(/[\s-]/g,"").toUpperCase()===normalizedReference.replace(/[\s-]/g,"").toUpperCase();
           const chekiVerified=chekiResponse.ok&&chekiResult.success===true&&chekiResult.verified===true&&Number.isFinite(Number(chekiResult.amount))&&Math.abs(Number(chekiResult.amount)-amount)<0.01&&String(chekiResult.currency||"").toUpperCase()==="ETB"&&receiverMatches&&referenceMatches;
           if(chekiVerified){
             const transactionReference=(chekiReference||reference).trim().toUpperCase();
