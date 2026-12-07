@@ -1524,7 +1524,7 @@ export class BingoRoom {
             deposit.verificationProvider="cheki";
             deposit.chekiFailureReason=!chekiResponse.ok?"Cheki HTTP "+chekiResponse.status:!chekiResult.verified?"Cheki did not confirm the receipt.":!receiverMatches?"Cheki receiving account did not match.":!referenceMatches?"Cheki transaction reference did not match.":String(chekiResult.currency||"").toUpperCase()!=="ETB"?"Cheki currency was not ETB.":"Cheki amount did not match the deposit.";
             const chekiErrorText=String(chekiResult.error||chekiResult.code||"").toLowerCase();
-            const chekiUnavailable=chekiResponse.status===429||chekiResponse.status>=500||/temporar|unavailable|timeout|timed out|geo.?block|blocked|not supported|unsupported/.test(chekiErrorText);
+            const chekiUnavailable=chekiResponse.status===429||chekiResponse.status>=500||(chekiResponse.status===403&&receivingAccount.provider==="Telebirr")||/temporar|unavailable|timeout|timed out|geo.?block|blocked|not supported|unsupported/.test(chekiErrorText);
             if(chekiUnavailable)deposit.chekiRetryable=true;
             else{
               deposit.verificationStatus="manual_review";
