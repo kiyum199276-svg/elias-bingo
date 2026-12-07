@@ -310,13 +310,13 @@ export default {
         if(url.pathname==="/subowner/admins/update"&&request.method==="POST"){
           let body={};try{body=await request.json()}catch{}
           const phone=normalizePhone(body.phone),gameId=String(body.gameId||""),action=String(body.action||"");
-          if(!phone||!["enable","disable","remove","reset-password","update-deposit"].includes(action))return ownerJson({error:"Invalid Admin update request."},400);
-          if(action==="update-deposit"&&!permissions.managePayments)return ownerJson({error:"The Main Owner has not granted payment-management permission."},403);
+          if(!phone||!["enable","disable","remove","reset-password","update-deposit","add-deposit","edit-deposit","remove-deposit"].includes(action))return ownerJson({error:"Invalid Admin update request."},400);
+          if(["update-deposit","add-deposit","edit-deposit","remove-deposit"].includes(action)&&!permissions.managePayments)return ownerJson({error:"The Main Owner has not granted payment-management permission."},403);
           const existingResponse=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId})});
           const existingAdmin=await existingResponse.json().catch(()=>null);
           if(!existingResponse.ok||!existingAdmin||existingAdmin.createdBySubOwner!==account.phone)return ownerJson({error:"You can only manage Admin accounts you created."},403);
           let passwordData={};
-          if(action==="update-deposit"){const depositProvider=String(body.depositProvider||"").trim(),depositLabel=String(body.depositLabel||"").trim().slice(0,60),depositNumber=String(body.depositNumber||"").trim().slice(0,80);if(!["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"].includes(depositProvider)||!depositLabel||!depositNumber)return ownerJson({error:"Enter a supported provider, deposit label and account number."},400);passwordData={depositProvider,depositLabel,depositNumber};}
+          if(["update-deposit","add-deposit","edit-deposit"].includes(action)){passwordData={depositProvider:body.depositProvider,depositLabel:body.depositLabel,depositNumber:body.depositNumber,depositAccountId:body.depositAccountId};}else if(action==="remove-deposit"){passwordData={depositAccountId:body.depositAccountId};}
           if(action==="reset-password"){
             const password=String(body.password||"");
             if(password.length<8||password.length>128)return ownerJson({error:"New password must be 8 to 128 characters."},400);
@@ -425,9 +425,9 @@ export default {
       if (url.pathname === "/owner/admins/update" && request.method === "POST") {
         let body={}; try { body=await request.json(); } catch {}
         const phone=normalizePhone(body.phone), action=String(body.action||""), gameId=String(body.gameId||"");
-        if (!phone || !["enable","disable","remove","reset-password","update-deposit"].includes(action)) return ownerJson({error:"Invalid Admin update request."},400);
+        if (!phone || !["enable","disable","remove","reset-password","update-deposit","add-deposit","edit-deposit","remove-deposit"].includes(action)) return ownerJson({error:"Invalid Admin update request."},400);
         let passwordData={};
-        if(action==="update-deposit"){const depositProvider=String(body.depositProvider||"").trim(),depositLabel=String(body.depositLabel||"").trim().slice(0,60),depositNumber=String(body.depositNumber||"").trim().slice(0,80);if(!["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"].includes(depositProvider)||!depositLabel||!depositNumber)return ownerJson({error:"Enter a supported provider, deposit label and account number."},400);passwordData={depositProvider,depositLabel,depositNumber};}
+        if(["update-deposit","add-deposit","edit-deposit"].includes(action)){passwordData={depositProvider:body.depositProvider,depositLabel:body.depositLabel,depositNumber:body.depositNumber,depositAccountId:body.depositAccountId};}else if(action==="remove-deposit"){passwordData={depositAccountId:body.depositAccountId};}
         if(action==="reset-password"){
           const password=String(body.password||"");
           if(password.length<8||password.length>128)return ownerJson({error:"New password must be 8 to 128 characters."},400);
