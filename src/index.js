@@ -2514,8 +2514,7 @@ export class OwnerRegistry {
         }else{
           const provider=String(body.depositProvider||"").trim(),label=String(body.depositLabel||"").trim().slice(0,60),accountNumber=String(body.depositNumber||"").trim().slice(0,80);
           if(!providers.includes(provider)||!label||!accountNumber)return new Response(JSON.stringify({error:"Choose a supported provider and enter the account label and number."}),{status:400});
-          const duplicate=account.depositAccounts.some(x=>String(x.accountNumber||"").trim()===accountNumber&&String(x.id||"")!==String(body.depositAccountId||""));
-          if(duplicate)return new Response(JSON.stringify({error:"This deposit account number is already assigned to another Admin account."}),{status:409});
+          // Receiving account numbers may be shared across Admins and repeated within an Admin.
           if(body.action==="edit-deposit"||body.action==="update-deposit"){const target=body.depositAccountId?account.depositAccounts.find(a=>String(a.id)===String(body.depositAccountId)):account.depositAccounts[0];if(!target)return new Response(JSON.stringify({error:"Deposit account not found."}),{status:404});Object.assign(target,{provider,label,accountNumber,updatedAt:Date.now()});}
           else account.depositAccounts.push({id:crypto.randomUUID(),provider,label,accountNumber,active:true,createdAt:Date.now()});
         }
