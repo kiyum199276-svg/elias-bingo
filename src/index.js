@@ -1485,6 +1485,7 @@ export class BingoRoom {
       sender.send(JSON.stringify({type:"DEPOSIT_VERIFICATION_STARTED",depositId:id,message:"Payment details received. Verifying transaction…"}));
       // Cheki is the first verifier for banks it can reach. Telebirr stays on Verify.ET
       // because Cheki's hosted server reports Telebirr as geo-blocked.
+      const senderPhone=String(data.senderPhone||"").trim().slice(0,30);
       let chekiHandled=false;
       const chekiBankMap={"CBE":"cbe","CBE Birr":"cbebirr","Coopay E-Birr":"ebirr","Kaafi E-Birr":"kaafi"};
       const chekiBank=chekiBankMap[receivingAccount.provider];
@@ -1534,7 +1535,7 @@ export class BingoRoom {
       }else{
         try{
           const bankMap={"Telebirr":"telebirr","CBE":"cbe","CBE Birr":"cbebirr","Coopay E-Birr":"coopayebirr","Kaafi E-Birr":"kaafiebirr"};
-          const bank=bankMap[receivingAccount.provider],senderPhone=String(data.senderPhone||"").trim().slice(0,30);
+          const bank=bankMap[receivingAccount.provider];
           if(!bank)throw new Error("Unsupported Verify.et provider.");
           if(bank==="cbebirr"&&!senderPhone){deposit.verificationStatus="manual_review";deposit.verificationMessage="CBE Birr verification requires the sender's phone number. Enter it with the deposit details."; }
           else{
