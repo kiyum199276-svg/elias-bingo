@@ -146,6 +146,16 @@ function showDeposits(room){
    controls.appendChild(amount);controls.appendChild(approve);card.appendChild(controls);
    const hint=document.createElement("div");hint.className="meta";hint.textContent="Enter the amount to credit. It cannot exceed the verified amount received.";card.appendChild(hint);
   }
+  if(String(dep.status||"").toLowerCase()==="pending"&&String(dep.verificationStatus||"").toLowerCase()==="manual_review"&&!(dep.verifyResult&&dep.verifyResult.verified===true)){
+   const approve=document.createElement("button");approve.type="button";approve.className="approve";approve.textContent="Approve after checking payment";approve.style.marginTop="8px";
+   approve.addEventListener("click",()=>{
+    if(!window.confirm("Have you independently checked the payment in the receiving account and confirmed the exact amount? This will credit "+Number(dep.amount||0).toFixed(2)+" ETB to the player's wallet."))return;
+    if(!socket||socket.readyState!==WebSocket.OPEN){setStatus("Not connected. Please refresh and try again.");return;}
+    approve.disabled=true;socket.send(JSON.stringify({type:"ADMIN_APPROVE_DEPOSIT",depositId:String(dep.id||""),approvedAmount:Number(dep.amount||0)}));
+    setStatus("Sending manual deposit approval…");
+   });
+   card.appendChild(approve);
+  }
   if(String(dep.status||"").toLowerCase()==="pending"&&String(dep.verificationStatus||"").toLowerCase()==="manual_review"){
    const reject=document.createElement("button");reject.type="button";reject.className="reject";reject.textContent="Reject deposit";reject.style.marginTop="8px";
    reject.addEventListener("click",()=>{
