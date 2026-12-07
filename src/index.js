@@ -1608,15 +1608,21 @@ export class BingoRoom {
         deposit.verificationMessage="Cheki had a temporary failure, but Check.et is not configured. Verify.ET was not called because the required Check.et step could not run. Manual review is required.";
         checkEtHandled=true;
       }
-      const verifyEtFallbackAllowed=receivingAccount.provider==="Telebirr"?!!checkEtFallbackReason:!!deposit.chekiRetryable;
+      const verifyEtFallbackAllowed=receivingAccount.provider==="Telebirr"&&!!checkEtFallbackReason;
       if(checkEtHandled||chekiHandled||deposit.creditedToWallet===true||deposit.verificationStatus==="verified"){
         // Any successful verification or wallet credit is final. Never call another verifier for this deposit.
+      }else if(receivingAccount.provider!=="Telebirr"){
+        deposit.verificationStatus="manual_review";
+        deposit.verificationProvider="cheki";
+        deposit.verificationMessage=deposit.chekiRetryable
+          ?"Cheki.et is temporarily unavailable. Only Cheki.et is enabled for this payment method; no other verifier was called. Admin review is required."
+          :"Cheki.et could not confirm this payment. No other verifier was called. Admin review is required.";
       }else if(!verifyEtFallbackAllowed){
         deposit.verificationStatus="manual_review";
-        deposit.verificationMessage="The previous verifier did not report a temporary service failure. No further verification provider was called; Admin review is required.";
+        deposit.verificationMessage="Cheki.et did not confirm the Telebirr payment and Check.et did not report a temporary service failure. Verify.ET was not called; Admin review is required.";
       }else if(!this.env.VERIFY_ET_API_KEY){
         deposit.verificationStatus="manual_review";
-        deposit.verificationMessage="Cheki did not confirm the payment and Verify.ET backup is not configured. Manual review is required.";
+        deposit.verificationMessage="Cheki.et and Check.et had temporary failures, but Verify.ET backup is not configured. Manual review is required.";
       }else{
         try{
           const bankMap={"Telebirr":"telebirr","CBE":"cbe","CBE Birr":"cbebirr","Coopay E-Birr":"coopayebirr","Kaafi E-Birr":"kaafiebirr"};
