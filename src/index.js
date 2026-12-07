@@ -2462,7 +2462,6 @@ export class OwnerRegistry {
       if(this.admins[phone])return new Response(JSON.stringify({error:"An Admin account with this phone number already exists."}),{status:409});
       if(Object.values(this.admins).some(a=>String(a.gameId||"")===gameId))return new Response(JSON.stringify({error:"This Game ID is already assigned to another Admin. Each Admin must have a unique Game ID."}),{status:409});
       const depositNumber=String(body.depositNumber||"").trim();
-      if(depositNumber&&Object.values(this.admins).some(a=>String(a.depositNumber||"").trim()===depositNumber))return new Response(JSON.stringify({error:"This deposit account number is already assigned to another Admin. Each Admin must have a different deposit account."}),{status:409});
       this.admins[phone]={phone,gameId,salt:body.salt,passwordHash:body.passwordHash,iterations:body.iterations||PASSWORD_ITERATIONS,active:true,authVersion:0,createdAt:body.createdAt||Date.now(),createdBySubOwner:String(body.createdBySubOwner||""),depositProvider:String(body.depositProvider||""),depositLabel:String(body.depositLabel||""),depositNumber,depositAccounts:depositNumber?[{id:crypto.randomUUID(),provider:String(body.depositProvider||"Telebirr"),label:String(body.depositLabel||"Admin deposit"),accountNumber:depositNumber,active:true,createdAt:Date.now()}]:[]}
       await this.ctx.storage.put("admins",this.admins);
       return new Response(JSON.stringify({ok:true,message:"Admin account created."}),{headers:{"Content-Type":"application/json"}});
@@ -2515,7 +2514,7 @@ export class OwnerRegistry {
         }else{
           const provider=String(body.depositProvider||"").trim(),label=String(body.depositLabel||"").trim().slice(0,60),accountNumber=String(body.depositNumber||"").trim().slice(0,80);
           if(!providers.includes(provider)||!label||!accountNumber)return new Response(JSON.stringify({error:"Choose a supported provider and enter the account label and number."}),{status:400});
-          const duplicate=Object.values(this.admins).some(a=>(Array.isArray(a.depositAccounts)&&a.depositAccounts.length?a.depositAccounts:(a.depositNumber?[{id:"legacy-"+a.phone,accountNumber:a.depositNumber}]:[])).some(x=>String(x.accountNumber||"").trim()===accountNumber&&!(a.phone===account.phone&&String(x.id||"")===String(body.depositAccountId||""))));
+          const duplicate=account.depositAccounts.some(x=>String(x.accountNumber||"").trim()===accountNumber&&String(x.id||"")!==String(body.depositAccountId||""));
           if(duplicate)return new Response(JSON.stringify({error:"This deposit account number is already assigned to another Admin account."}),{status:409});
           if(body.action==="edit-deposit"||body.action==="update-deposit"){const target=body.depositAccountId?account.depositAccounts.find(a=>String(a.id)===String(body.depositAccountId)):account.depositAccounts[0];if(!target)return new Response(JSON.stringify({error:"Deposit account not found."}),{status:404});Object.assign(target,{provider,label,accountNumber,updatedAt:Date.now()});}
           else account.depositAccounts.push({id:crypto.randomUUID(),provider,label,accountNumber,active:true,createdAt:Date.now()});
