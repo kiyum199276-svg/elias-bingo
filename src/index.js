@@ -2424,7 +2424,7 @@ export class OwnerRegistry {
     }
     if(url.pathname==="/admin-list" && request.method==="GET"){
       const subOwnerPhone=String(url.searchParams.get("subOwnerPhone")||"");
-      const admins=Object.values(this.admins).filter(a=>!subOwnerPhone||a.createdBySubOwner===subOwnerPhone).map(a=>({phone:a.phone,gameId:a.gameId,active:!!a.active,createdAt:a.createdAt,updatedAt:a.updatedAt,lastLoginAt:a.lastLoginAt||0,createdBySubOwner:a.createdBySubOwner||"",depositProvider:a.depositProvider||"",depositLabel:a.depositLabel||"",depositNumber:a.depositNumber||"",depositAccounts:Array.isArray(a.depositAccounts)?a.depositAccounts:(a.depositNumber?[{id:"legacy-"+a.phone,provider:a.depositProvider||"Telebirr",label:a.depositLabel||"Admin deposit",accountNumber:a.depositNumber,active:true}]:[])}));
+      const admins=Object.values(this.admins).filter(a=>!subOwnerPhone||a.createdBySubOwner===subOwnerPhone).map(a=>({phone:a.phone,gameId:a.gameId,active:!!a.active,createdAt:a.createdAt,updatedAt:a.updatedAt,lastLoginAt:a.lastLoginAt||0,createdBySubOwner:a.createdBySubOwner||"",depositProvider:a.depositProvider||"",depositLabel:a.depositLabel||"",depositNumber:a.depositNumber||"",depositAccounts:Array.isArray(a.depositAccounts)&&a.depositAccounts.length?a.depositAccounts:(a.depositNumber?[{id:"legacy-"+a.phone,provider:a.depositProvider||"Telebirr",label:a.depositLabel||"Admin deposit",accountNumber:a.depositNumber,active:true}]:[])}));
       return new Response(JSON.stringify({admins}),{headers:{"Content-Type":"application/json"}});
     }
     if(url.pathname==="/record-sale" && request.method==="POST"){
@@ -2507,7 +2507,7 @@ export class OwnerRegistry {
       else if(body.action==="reset-password"&&body.salt&&body.passwordHash){account.salt=body.salt;account.passwordHash=body.passwordHash;account.iterations=body.iterations||PASSWORD_ITERATIONS;account.authVersion=(Number(account.authVersion)||0)+1;}
       else if(["add-deposit","edit-deposit","remove-deposit","update-deposit"].includes(body.action)){
         const providers=["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"];
-        if(!Array.isArray(account.depositAccounts))account.depositAccounts=account.depositNumber?[{id:"legacy-"+account.phone,provider:account.depositProvider||"Telebirr",label:account.depositLabel||"Admin deposit",accountNumber:account.depositNumber,active:true}]:[];
+        if(!Array.isArray(account.depositAccounts)||(!account.depositAccounts.length&&account.depositNumber))account.depositAccounts=account.depositNumber?[{id:"legacy-"+account.phone,provider:account.depositProvider||"Telebirr",label:account.depositLabel||"Admin deposit",accountNumber:account.depositNumber,active:true}]:[];
         if(body.action==="remove-deposit"){
           const id=String(body.depositAccountId||"");
           if(!id||!account.depositAccounts.some(a=>String(a.id)===id))return new Response(JSON.stringify({error:"Deposit account not found."}),{status:404});
@@ -2515,7 +2515,7 @@ export class OwnerRegistry {
         }else{
           const provider=String(body.depositProvider||"").trim(),label=String(body.depositLabel||"").trim().slice(0,60),accountNumber=String(body.depositNumber||"").trim().slice(0,80);
           if(!providers.includes(provider)||!label||!accountNumber)return new Response(JSON.stringify({error:"Choose a supported provider and enter the account label and number."}),{status:400});
-          const duplicate=Object.values(this.admins).some(a=>(Array.isArray(a.depositAccounts)?a.depositAccounts:(a.depositNumber?[{accountNumber:a.depositNumber}]:[])).some(x=>String(x.accountNumber||"").trim()===accountNumber&&!(a.phone===account.phone&&String(x.id||"")===String(body.depositAccountId||""))));
+          const duplicate=Object.values(this.admins).some(a=>(Array.isArray(a.depositAccounts)&&a.depositAccounts.length?a.depositAccounts:(a.depositNumber?[{id:"legacy-"+a.phone,accountNumber:a.depositNumber}]:[])).some(x=>String(x.accountNumber||"").trim()===accountNumber&&!(a.phone===account.phone&&String(x.id||"")===String(body.depositAccountId||""))));
           if(duplicate)return new Response(JSON.stringify({error:"This deposit account number is already assigned to another Admin account."}),{status:409});
           if(body.action==="edit-deposit"||body.action==="update-deposit"){const target=body.depositAccountId?account.depositAccounts.find(a=>String(a.id)===String(body.depositAccountId)):account.depositAccounts[0];if(!target)return new Response(JSON.stringify({error:"Deposit account not found."}),{status:404});Object.assign(target,{provider,label,accountNumber,updatedAt:Date.now()});}
           else account.depositAccounts.push({id:crypto.randomUUID(),provider,label,accountNumber,active:true,createdAt:Date.now()});
