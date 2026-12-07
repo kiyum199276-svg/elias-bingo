@@ -1532,9 +1532,6 @@ export class BingoRoom {
         deposit.verificationStatus="manual_review";
         deposit.verificationMessage="Cheki did not confirm the payment and Verify.ET backup is not configured. Manual review is required.";
       }else{
-
-        deposit.verificationMessage="Verify.et API key is not configured. Manual review is required.";
-      }else{
         try{
           const bankMap={"Telebirr":"telebirr","CBE":"cbe","CBE Birr":"cbebirr","Coopay E-Birr":"coopayebirr","Kaafi E-Birr":"kaafiebirr"};
           const bank=bankMap[receivingAccount.provider],senderPhone=String(data.senderPhone||"").trim().slice(0,30);
