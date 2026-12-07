@@ -146,6 +146,16 @@ function showDeposits(room){
    controls.appendChild(amount);controls.appendChild(approve);card.appendChild(controls);
    const hint=document.createElement("div");hint.className="meta";hint.textContent="Enter the amount to credit. It cannot exceed the verified amount received.";card.appendChild(hint);
   }
+  if(String(dep.status||"").toLowerCase()==="pending"&&String(dep.verificationStatus||"").toLowerCase()==="manual_review"){
+   const reject=document.createElement("button");reject.type="button";reject.className="reject";reject.textContent="Reject deposit";reject.style.marginTop="8px";
+   reject.addEventListener("click",()=>{
+    if(!window.confirm("Reject this deposit? No money will be added to the player's wallet."))return;
+    if(!socket||socket.readyState!==WebSocket.OPEN){setStatus("Not connected. Please refresh and try again.");return;}
+    reject.disabled=true;socket.send(JSON.stringify({type:"ADMIN_REJECT_DEPOSIT",depositId:String(dep.id||""),reason:"Admin rejected after manual review"}));
+    setStatus("Sending deposit rejection…");
+   });
+   card.appendChild(reject);
+  }
   root.appendChild(card);
  });
 }
