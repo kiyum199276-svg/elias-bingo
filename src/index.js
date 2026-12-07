@@ -1483,12 +1483,60 @@ export class BingoRoom {
       // Publish the saved request immediately so Admin can see it while Verify.et is processing.
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"DEPOSIT_VERIFICATION_STARTED",depositId:id,message:"Payment details received. Verifying transaction…"}));
-      // Cheki is the first verifier for banks it can reach. Telebirr stays on Verify.ET
-      // because Cheki's hosted server reports Telebirr as geo-blocked.
-      const senderPhone=String(data.senderPhone||"").trim().slice(0,30);
+      // Verifiers run sequentially: Cheki first for every bank, Check.et only as Telebirr fallback, then Verify.ET.
+      let chekiHandled=false;
       let checkEtHandled=false;
       let checkEtFallbackReason="";
-      if(receivingAccount.provider==="Telebirr"&&this.env.CHECK_ET_API_KEY){
+      const chekiBankMap={"Telebirr":"telebirr","CBE":"cbe","CBE Birr":"cbebirr","Coopay E-Birr":"ebirr","Kaafi E-Birr":"kaafi"};
+      const chekiBank=chekiBankMap[receivingAccount.provider];
+      if(chekiBank){
+        try{
+          const chekiBody={bank:chekiBank,reference};
+          if(chekiBank==="cbe"&&!/^https?:\/\//i.test(reference))chekiBody.accountNumber=String(receivingAccount.accountNumber||"").replace(/\D/g,"").slice(-8);
+          if(chekiBank==="cbebirr"&&senderPhone)chekiBody.phoneNumber=senderPhone;
+          const chekiResponse=await fetch("https://cheki.et/api/verify",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(chekiBody),signal:AbortSignal.timeout(12000)});
+          const chekiResult=await chekiResponse.json().catch(()=>({}));
+          deposit.chekiResult={httpStatus:chekiResponse.status,success:chekiResult.success===true,verified:chekiResult.verified===true,bank:chekiResult.bank||chekiBank,reference:chekiResult.reference||"",amount:Number(chekiResult.amount)||0,currency:chekiResult.currency||"",receiverAccount:chekiResult.receiverAccount||"",date:chekiResult.date||"",error:String(chekiResult.error||"").slice(0,240)};
+          const expectedAccount=String(receivingAccount.accountNumber||"").replace(/\D/g,"");
+          const actualAccount=String(chekiResult.receiverAccount||"").replace(/\D/g,"");
+          const receiverMatches=expectedAccount.length>=4&&actualAccount.length>=4&&actualAccount.slice(-4)===expectedAccount.slice(-4);
+          const chekiReference=String(chekiResult.reference||"").trim();
+          const inputIsUrl=/^https?:\/\//i.test(reference);
+          const referenceMatches=!chekiReference||inputIsUrl||chekiReference.replace(/[\s-]/g,"").toUpperCase()===normalizedReference.replace(/[\s-]/g,"").toUpperCase();
+          const chekiVerified=chekiResponse.ok&&chekiResult.success===true&&chekiResult.verified===true&&Number.isFinite(Number(chekiResult.amount))&&Math.abs(Number(chekiResult.amount)-amount)<0.01&&String(chekiResult.currency||"").toUpperCase()==="ETB"&&receiverMatches&&referenceMatches;
+          if(chekiVerified){
+            const transactionReference=(chekiReference||reference).trim().toUpperCase();
+            const duplicateCheki=!!this.roomState.usedDepositReferences[transactionReference]&&transactionReference!==normalizedReference||Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==id&&d.creditedToWallet===true&&String(d.verifiedTransactionReference||d.reference||"").trim().toUpperCase()===transactionReference);
+            if(duplicateCheki){
+              deposit.status="rejected";deposit.verificationStatus="duplicate";deposit.verificationMessage="Cheki confirmed this transaction, but its reference was already used.";
+              chekiHandled=true;
+            }else{
+              const creditedAt=Date.now();
+              deposit.status="approved";deposit.verificationStatus="verified";deposit.verifiedAt=creditedAt;deposit.verifiedTransactionReference=transactionReference;
+              deposit.verifyResult={bank:chekiResult.bank||receivingAccount.provider,amount:Number(chekiResult.amount),currency:chekiResult.currency,receiverAccount:chekiResult.receiverAccount||"",reference:chekiReference||reference,verified:true,settlementAccountMatch:{matched:true,ambiguous:false,matchConfidence:"high",provider:"cheki"}};
+              this.roomState.usedDepositReferences[transactionReference]=true;
+              player.depositApproved=true;player.walletBalance=(Number(player.walletBalance)||0)+amount;deposit.creditedToWallet=true;deposit.creditedAt=creditedAt;
+              deposit.verificationProvider="cheki";deposit.verificationMessage="Cheki verified the payment, amount and receiving account. Wallet credited.";
+              chekiHandled=true;
+            }
+          }else{
+            deposit.verificationProvider="cheki";
+            deposit.chekiFailureReason=!chekiResponse.ok?"Cheki HTTP "+chekiResponse.status:!chekiResult.verified?"Cheki did not confirm the receipt.":!receiverMatches?"Cheki receiving account did not match.":!referenceMatches?"Cheki transaction reference did not match.":String(chekiResult.currency||"").toUpperCase()!=="ETB"?"Cheki currency was not ETB.":"Cheki amount did not match the deposit.";
+            const chekiErrorText=String(chekiResult.error||chekiResult.code||"").toLowerCase();
+            const chekiUnavailable=chekiResponse.status===429||chekiResponse.status>=500||/temporar|unavailable|timeout|timed out|geo.?block|blocked|not supported|unsupported/.test(chekiErrorText);
+            if(chekiUnavailable)deposit.chekiRetryable=true;
+            else{
+              deposit.verificationStatus="manual_review";
+              deposit.verificationMessage="Cheki returned a response but could not confirm this payment. Admin review is required; no wallet credit was made.";
+              chekiHandled=true;
+            }
+          }
+        }catch(error){
+          deposit.chekiFailureReason="Cheki request failed: "+String(error).slice(0,180);
+          deposit.chekiRetryable=true;
+        }
+      }
+      if(receivingAccount.provider==="Telebirr"&&deposit.chekiRetryable&&this.env.CHECK_ET_API_KEY){
         try{
           const checkEtBody={bank:"telebirr",transaction_number:reference,expected_amount:amount,require_receiver_match:true,max_age_minutes:86400};
           const checkEtResponse=await fetch("https://api.check.et/api/v1/verify",{method:"POST",headers:{"Authorization":"Bearer "+this.env.CHECK_ET_API_KEY,"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(checkEtBody),signal:AbortSignal.timeout(15000)});
@@ -1533,47 +1581,6 @@ export class BingoRoom {
           }
         }catch(error){
           checkEtFallbackReason="Check.et request failed: "+String(error).slice(0,160);
-        }
-      }
-      let chekiHandled=false;
-      const chekiBankMap={"CBE":"cbe","CBE Birr":"cbebirr","Coopay E-Birr":"ebirr","Kaafi E-Birr":"kaafi"};
-      const chekiBank=chekiBankMap[receivingAccount.provider];
-      if(!checkEtHandled&&chekiBank){
-        try{
-          const chekiBody={bank:chekiBank,reference};
-          if(chekiBank==="cbe"&&!/^https?:\/\//i.test(reference))chekiBody.accountNumber=String(receivingAccount.accountNumber||"").replace(/\D/g,"").slice(-8);
-          if(chekiBank==="cbebirr"&&senderPhone)chekiBody.phoneNumber=senderPhone;
-          const chekiResponse=await fetch("https://cheki.et/api/verify",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(chekiBody),signal:AbortSignal.timeout(12000)});
-          const chekiResult=await chekiResponse.json().catch(()=>({}));
-          deposit.chekiResult={httpStatus:chekiResponse.status,success:chekiResult.success===true,verified:chekiResult.verified===true,bank:chekiResult.bank||chekiBank,reference:chekiResult.reference||"",amount:Number(chekiResult.amount)||0,currency:chekiResult.currency||"",receiverAccount:chekiResult.receiverAccount||"",date:chekiResult.date||"",error:String(chekiResult.error||"").slice(0,240)};
-          const expectedAccount=String(receivingAccount.accountNumber||"").replace(/\D/g,"");
-          const actualAccount=String(chekiResult.receiverAccount||"").replace(/\D/g,"");
-          const receiverMatches=expectedAccount.length>=4&&actualAccount.length>=4&&actualAccount.slice(-4)===expectedAccount.slice(-4);
-          const chekiReference=String(chekiResult.reference||"").trim();
-          const inputIsUrl=/^https?:\/\//i.test(reference);
-          const referenceMatches=!chekiReference||inputIsUrl||chekiReference.replace(/[\s-]/g,"").toUpperCase()===normalizedReference.replace(/[\s-]/g,"").toUpperCase();
-          const chekiVerified=chekiResponse.ok&&chekiResult.success===true&&chekiResult.verified===true&&Number.isFinite(Number(chekiResult.amount))&&Math.abs(Number(chekiResult.amount)-amount)<0.01&&String(chekiResult.currency||"").toUpperCase()==="ETB"&&receiverMatches&&referenceMatches;
-          if(chekiVerified){
-            const transactionReference=(chekiReference||reference).trim().toUpperCase();
-            const duplicateCheki=!!this.roomState.usedDepositReferences[transactionReference]&&transactionReference!==normalizedReference||Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==id&&d.creditedToWallet===true&&String(d.verifiedTransactionReference||d.reference||"").trim().toUpperCase()===transactionReference);
-            if(duplicateCheki){
-              deposit.status="rejected";deposit.verificationStatus="duplicate";deposit.verificationMessage="Cheki confirmed this transaction, but its reference was already used.";
-              chekiHandled=true;
-            }else{
-              const creditedAt=Date.now();
-              deposit.status="approved";deposit.verificationStatus="verified";deposit.verifiedAt=creditedAt;deposit.verifiedTransactionReference=transactionReference;
-              deposit.verifyResult={bank:chekiResult.bank||receivingAccount.provider,amount:Number(chekiResult.amount),currency:chekiResult.currency,receiverAccount:chekiResult.receiverAccount||"",reference:chekiReference||reference,verified:true,settlementAccountMatch:{matched:true,ambiguous:false,matchConfidence:"high",provider:"cheki"}};
-              this.roomState.usedDepositReferences[transactionReference]=true;
-              player.depositApproved=true;player.walletBalance=(Number(player.walletBalance)||0)+amount;deposit.creditedToWallet=true;deposit.creditedAt=creditedAt;
-              deposit.verificationProvider="cheki";deposit.verificationMessage="Cheki verified the payment, amount and receiving account. Wallet credited.";
-              chekiHandled=true;
-            }
-          }else{
-            deposit.verificationProvider="cheki";
-            deposit.chekiFailureReason=!chekiResponse.ok?"Cheki HTTP "+chekiResponse.status:!chekiResult.verified?"Cheki did not confirm the receipt.":!receiverMatches?"Cheki receiving account did not match.":!referenceMatches?"Cheki transaction reference did not match.":String(chekiResult.currency||"").toUpperCase()!=="ETB"?"Cheki currency was not ETB.":"Cheki amount did not match the deposit.";
-          }
-        }catch(error){
-          deposit.chekiFailureReason="Cheki request failed: "+String(error).slice(0,180);
         }
       }
       if(checkEtHandled||chekiHandled){
