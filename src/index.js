@@ -2,6 +2,27 @@
 const NUMBER_CALL_INTERVAL_MS = 5000; // Shared 5-second interval for every lobby
 const PASSWORD_ITERATIONS = 100000;
 
+function getBankTransactionTimestamp(value) {
+  const keys = ["transactionDate","transaction_date","date","paidAt","paid_at","createdAt","created_at","timestamp","time","completedAt","completed_at","transactionTime","transaction_time"];
+  const queue = [value]; let checked = 0;
+  while (queue.length && checked++ < 80) {
+    const current = queue.shift();
+    if (!current || typeof current !== "object") continue;
+    for (const key of keys) {
+      const raw = current[key];
+      if (raw == null || raw === "") continue;
+      const numeric = Number(raw);
+      const parsed = Number.isFinite(numeric) && numeric > 0
+        ? new Date(numeric < 100000000000 ? numeric * 1000 : numeric).getTime()
+        : Date.parse(String(raw));
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    for (const child of Object.values(current)) if (child && typeof child === "object") queue.push(child);
+  }
+  return 0;
+}
+const DEPOSIT_VALIDITY_MS = 24 * 60 * 60 * 1000;
+
 function addDailyActivePlayer(roomState, playerId, now = Date.now()) {
   if (!roomState || !playerId) return;
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Addis_Ababa", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(now));
@@ -600,9 +621,13 @@ export class BingoRoom {
     const now=Date.now();
     let nextAt=Number(await this.ctx.storage.get("roomTaskAlarmAt"))||0;
     for(const deposit of Object.values(this.roomState.deposits||{})){
-      if(!deposit||deposit.status!=="pending"||deposit.verificationStatus!=="queued"||!deposit.verifyRequestId)continue;
-      const pollAt=Number(deposit.nextVerifyPollAt)||now+15000;
-      nextAt=nextAt?Math.min(nextAt,pollAt):pollAt;
+      if(!deposit||deposit.status!=="pending")continue;
+      const expiresAt=(Number(deposit.createdAt)||now)+DEPOSIT_VALIDITY_MS;
+      nextAt=nextAt?Math.min(nextAt,expiresAt):expiresAt;
+      if(deposit.verificationStatus==="queued"&&deposit.verifyRequestId){
+        const pollAt=Number(deposit.nextVerifyPollAt)||now+15000;
+        nextAt=Math.min(nextAt,pollAt);
+      }
     }
     for (const game of Object.values(this.gameRooms || {})) {
       // Only automatic lobbies receive game timers. Lobby 8 waits for Admin.
@@ -733,6 +758,7 @@ export class BingoRoom {
   async applyVerifyEtCompleted(requestId,depositId,item,processingStatus) {
     const deposit=this.roomState.deposits?.[depositId];
     if(!deposit||deposit.verifyRequestId!==requestId)return {ok:false,error:"Deposit mapping mismatch"};
+    if(deposit.status==="pending"&&Date.now()>=(Number(deposit.createdAt)||0)+DEPOSIT_VALIDITY_MS){deposit.status="expired";deposit.verificationStatus="expired";deposit.expiredAt=Date.now();deposit.verificationMessage="Deposit request expired after 24 hours. No wallet credit was made.";await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});return {ok:true,expired:true};}
     if(deposit.status==="approved"&&deposit.creditedToWallet)return {ok:true,duplicate:true};
     if(deposit.status!=="pending"||deposit.verificationStatus!=="queued")return {ok:true,skipped:true,status:deposit.status};
     const terminalStatus=String(processingStatus||item?.processingStatus||item?.status||"").toLowerCase();
@@ -746,7 +772,9 @@ export class BingoRoom {
     const returnedReference=String(item?.referenceNumber||item?.receiptNumber||item?.transactionNumber||"").trim();
     const referenceKey=value=>{const raw=String(value||"").trim().toUpperCase();try{const parsed=new URL(raw);return decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop()||raw).toUpperCase();}catch{return raw;}};
     const referenceMatches=!returnedReference||referenceKey(returnedReference)===referenceKey(normalizedReference);
-    const paymentVerified=!!(item&&String(processingStatus||"").toLowerCase()==="completed"&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)>0&&Number.isFinite(Number(item.amount))&&String(item.currency||"").toUpperCase()==="ETB");
+    const transactionDateAt=getBankTransactionTimestamp(item);deposit.transactionDateAt=transactionDateAt;deposit.transactionDateSource="verify.et";
+    const transactionDateRecent=transactionDateAt>0&&Date.now()-transactionDateAt<=DEPOSIT_VALIDITY_MS&&transactionDateAt<=Date.now()+5*60*1000;
+    const paymentVerified=!!(transactionDateRecent&&item&&String(processingStatus||"").toLowerCase()==="completed"&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)>0&&Number.isFinite(Number(item.amount))&&String(item.currency||"").toUpperCase()==="ETB");
     const verified=paymentVerified&&Number(item.amount)===Number(deposit.amount);
     if(!match){
       deposit.verificationMessage="Verify.et completed result is missing settlementAccountMatch. Wallet credit is on hold while polling continues.";
@@ -785,7 +813,7 @@ export class BingoRoom {
   }
 
   async pollQueuedVerifyEtDeposits() {
-    const queued=Object.values(this.roomState.deposits||{}).filter(d=>d&&d.status==="pending"&&d.verificationStatus==="queued"&&d.verifyRequestId);
+    const queued=Object.values(this.roomState.deposits||{}).filter(d=>d&&d.status==="pending"&&d.verificationStatus==="queued"&&d.verifyRequestId&&Date.now()<(Number(d.createdAt)||0)+DEPOSIT_VALIDITY_MS);
     if(!queued.length)return;
     const now=Date.now();
     for(const deposit of queued.slice(0,10)){
@@ -1496,7 +1524,7 @@ export class BingoRoom {
       if (duplicate) { sender.send(JSON.stringify({type:"ERROR",message:"This reference number has already been used. Please enter a different payment reference."})); return; }
       this.roomState.usedDepositReferences[normalizedReference] = true;
       const id = crypto.randomUUID(),createdAt=Date.now();
-      const deposit={id,playerId,playerName:player.name,reference,amount,currency:"ETB",method:receivingAccount.provider,receivingAccountId:receivingAccount.id,receivingAccount:{id:receivingAccount.id,provider:receivingAccount.provider,label:receivingAccount.label,accountNumber:receivingAccount.accountNumber},status:"pending",verificationStatus:"not_checked",createdAt};
+      const deposit={id,playerId,playerName:player.name,reference,amount,currency:"ETB",method:receivingAccount.provider,receivingAccountId:receivingAccount.id,receivingAccount:{id:receivingAccount.id,provider:receivingAccount.provider,label:receivingAccount.label,accountNumber:receivingAccount.accountNumber},status:"pending",verificationStatus:"not_checked",createdAt,expiresAt:createdAt+DEPOSIT_VALIDITY_MS};
       this.roomState.deposits[id]=deposit;
       await this.saveState();
       // Publish the saved request immediately so Admin can see it while Verify.et is processing.
@@ -1523,7 +1551,10 @@ export class BingoRoom {
           const chekiReference=String(chekiResult.reference||"").trim();
           const inputIsUrl=/^https?:\/\//i.test(reference);
           const referenceMatches=!chekiReference||inputIsUrl||chekiReference.replace(/[\s-]/g,"").toUpperCase()===normalizedReference.replace(/[\s-]/g,"").toUpperCase();
-          const chekiVerified=chekiResponse.ok&&chekiResult.success===true&&chekiResult.verified===true&&Number.isFinite(Number(chekiResult.amount))&&Math.abs(Number(chekiResult.amount)-amount)<0.01&&String(chekiResult.currency||"").toUpperCase()==="ETB"&&receiverMatches&&referenceMatches;
+          const transactionDateAt=getBankTransactionTimestamp(chekiResult);
+          deposit.transactionDateAt=transactionDateAt;deposit.transactionDateSource="cheki";
+          const transactionDateRecent=transactionDateAt>0&&Date.now()-transactionDateAt<=DEPOSIT_VALIDITY_MS&&transactionDateAt<=Date.now()+5*60*1000;
+          const chekiVerified=transactionDateRecent&&chekiResponse.ok&&chekiResult.success===true&&chekiResult.verified===true&&Number.isFinite(Number(chekiResult.amount))&&Math.abs(Number(chekiResult.amount)-amount)<0.01&&String(chekiResult.currency||"").toUpperCase()==="ETB"&&receiverMatches&&referenceMatches;
           if(chekiVerified){
             const transactionReference=(chekiReference||reference).trim().toUpperCase();
             const duplicateCheki=!!this.roomState.usedDepositReferences[transactionReference]&&transactionReference!==normalizedReference||Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==id&&d.creditedToWallet===true&&String(d.verifiedTransactionReference||d.reference||"").trim().toUpperCase()===transactionReference);
@@ -1541,7 +1572,7 @@ export class BingoRoom {
             }
           }else{
             deposit.verificationProvider="cheki";
-            deposit.chekiFailureReason=!chekiResponse.ok?"Cheki HTTP "+chekiResponse.status:!chekiResult.verified?"Cheki did not confirm the receipt.":!receiverMatches?"Cheki receiving account did not match.":!referenceMatches?"Cheki transaction reference did not match.":String(chekiResult.currency||"").toUpperCase()!=="ETB"?"Cheki currency was not ETB.":"Cheki amount did not match the deposit.";
+            deposit.chekiFailureReason=!transactionDateAt?"Cheki did not provide a transaction date.":!transactionDateRecent?"Bank transaction is older than 24 hours or has an invalid future date.":!chekiResponse.ok?"Cheki HTTP "+chekiResponse.status:!chekiResult.verified?"Cheki did not confirm the receipt.":!receiverMatches?"Cheki receiving account did not match.":!referenceMatches?"Cheki transaction reference did not match.":String(chekiResult.currency||"").toUpperCase()!=="ETB"?"Cheki currency was not ETB.":"Cheki amount did not match the deposit.";
             const chekiErrorText=String(chekiResult.error||chekiResult.code||"").toLowerCase();
             const chekiUnavailable=chekiResponse.status===408||chekiResponse.status===425||chekiResponse.status===429||chekiResponse.status>=500||(chekiResponse.status===403&&receivingAccount.provider==="Telebirr")||/temporar|unavailable|timeout|timed out|geo.?block/.test(chekiErrorText);
             if(chekiUnavailable)deposit.chekiRetryable=true;
@@ -1572,7 +1603,9 @@ export class BingoRoom {
           }else if(checkEtResponse.ok&&checkEtResult.success===true&&checkEtResult.exists===true&&checkEtResult.code==="verified"){
             const transactionNumber=String(checkData.transaction_number||"").trim();
             const transactionMatches=!transactionNumber||transactionNumber.replace(/[\s-]/g,"").toUpperCase()===reference.replace(/[\s-]/g,"").toUpperCase();
-            const strictVerified=String(checkData.bank||"").toLowerCase()==="telebirr"&&String(receipt.status||"").toLowerCase()==="completed"&&Number.isFinite(Number(receipt.amount))&&Number(receipt.amount)===amount&&String(receipt.currency||"").toUpperCase()==="ETB"&&checks.status==="pass"&&checks.receiver==="match"&&(checks.amount==null||checks.amount==="match")&&transactionMatches;
+            const transactionDateAt=getBankTransactionTimestamp(checkEtResult);deposit.transactionDateAt=transactionDateAt;deposit.transactionDateSource="check.et";
+            const transactionDateRecent=transactionDateAt>0&&Date.now()-transactionDateAt<=DEPOSIT_VALIDITY_MS&&transactionDateAt<=Date.now()+5*60*1000;
+            const strictVerified=transactionDateRecent&&String(checkData.bank||"").toLowerCase()==="telebirr"&&String(receipt.status||"").toLowerCase()==="completed"&&Number.isFinite(Number(receipt.amount))&&Number(receipt.amount)===amount&&String(receipt.currency||"").toUpperCase()==="ETB"&&checks.status==="pass"&&checks.receiver==="match"&&(checks.amount==null||checks.amount==="match")&&transactionMatches;
             if(strictVerified){
               const transactionReference=(transactionNumber||reference).trim().toUpperCase();
               const normalizedTransaction=transactionReference.replace(/[\s-]/g,"");
@@ -1709,6 +1742,8 @@ export class BingoRoom {
       if(identity?.role!=="admin"){sender.send(JSON.stringify({type:"ERROR",message:"Admin authorization required"}));return;}
       const id=String(data.depositId||"").slice(0,100),deposit=this.roomState.deposits?.[id];
       if(!deposit){sender.send(JSON.stringify({type:"ERROR",message:"Deposit request not found"}));return;}
+      if(deposit.status!=="pending"||!Number(deposit.createdAt)||Date.now()>=(Number(deposit.createdAt)+DEPOSIT_VALIDITY_MS)){sender.send(JSON.stringify({type:"ERROR",message:"This deposit request has expired. Deposits must be reviewed within 24 hours."}));return;}
+      if(!Number(deposit.transactionDateAt)||Date.now()-Number(deposit.transactionDateAt)>DEPOSIT_VALIDITY_MS||Number(deposit.transactionDateAt)>Date.now()+5*60*1000){sender.send(JSON.stringify({type:"ERROR",message:"The bank transaction date is missing or older than 24 hours. This payment cannot be approved."}));return;}
       if(deposit.creditedToWallet===true||deposit.verificationStatus==="verified"||deposit.verificationStatus==="manually_approved"){sender.send(JSON.stringify({type:"ERROR",message:"This deposit has already been credited"}));return;}
       if(String(deposit.verificationStatus||"").toLowerCase()!=="manual_review"){sender.send(JSON.stringify({type:"ERROR",message:"Only deposits flagged for manual review can be approved"}));return;}
       const player=this.roomState.players?.[deposit.playerId];
@@ -2344,6 +2379,15 @@ export class BingoRoom {
     await this.ready;
     const alarmNow=Date.now();
     const taskAlarmAt=Number(await this.ctx.storage.get("roomTaskAlarmAt"))||0;
+    let depositsExpired=false;
+    for(const deposit of Object.values(this.roomState.deposits||{})){
+      if(deposit&&deposit.status==="pending"&&Number(deposit.createdAt)>0&&alarmNow>=Number(deposit.createdAt)+DEPOSIT_VALIDITY_MS){
+        deposit.status="expired";deposit.verificationStatus="expired";deposit.expiredAt=alarmNow;
+        deposit.verificationMessage="Deposit request expired after 24 hours. No wallet credit was made.";
+        depositsExpired=true;
+      }
+    }
+    if(depositsExpired){await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});}
     await this.pollQueuedVerifyEtDeposits();
     await this.processIndependentGameRooms(alarmNow);
     if(!taskAlarmAt||taskAlarmAt>alarmNow){
