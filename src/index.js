@@ -1503,12 +1503,12 @@ export class BingoRoom {
             checkEtHandled=true;
           }else if(checkEtResponse.ok&&checkEtResult.success===true&&checkEtResult.exists===true&&checkEtResult.code==="verified"){
             const transactionNumber=String(checkData.transaction_number||"").trim();
-            const transactionMatches=!transactionNumber||transactionNumber.replace(/[\\s-]/g,"").toUpperCase()===reference.replace(/[\\s-]/g,"").toUpperCase();
+            const transactionMatches=!transactionNumber||transactionNumber.replace(/[\s-]/g,"").toUpperCase()===reference.replace(/[\s-]/g,"").toUpperCase();
             const strictVerified=String(checkData.bank||"").toLowerCase()==="telebirr"&&String(receipt.status||"").toLowerCase()==="completed"&&Number.isFinite(Number(receipt.amount))&&Number(receipt.amount)===amount&&String(receipt.currency||"").toUpperCase()==="ETB"&&checks.status==="pass"&&checks.receiver==="match"&&(checks.amount==null||checks.amount==="match")&&transactionMatches;
             if(strictVerified){
               const transactionReference=(transactionNumber||reference).trim().toUpperCase();
-              const normalizedTransaction=transactionReference.replace(/[\\s-]/g,"");
-              const alreadyCredited=Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==id&&d.creditedToWallet===true&&String(d.verifiedTransactionReference||d.reference||"").trim().replace(/[\\s-]/g,"").toUpperCase()===normalizedTransaction);
+              const normalizedTransaction=transactionReference.replace(/[\s-]/g,"");
+              const alreadyCredited=Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==id&&d.creditedToWallet===true&&String(d.verifiedTransactionReference||d.reference||"").trim().replace(/[\s-]/g,"").toUpperCase()===normalizedTransaction);
               if(alreadyCredited){
                 deposit.status="rejected";deposit.verificationStatus="duplicate";deposit.verificationMessage="This Telebirr transaction was already credited. No additional wallet credit was made.";
               }else{
