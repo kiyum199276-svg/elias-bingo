@@ -1493,7 +1493,7 @@ export class BingoRoom {
           const chekiBody={bank:chekiBank,reference};
           if(chekiBank==="cbe"&&!/^https?:\\/\\//i.test(reference))chekiBody.accountNumber=String(receivingAccount.accountNumber||"").replace(/\\D/g,"").slice(-8);
           if(chekiBank==="cbebirr"&&senderPhone)chekiBody.phoneNumber=senderPhone;
-          const chekiResponse=await fetch("https://cheki.et/api/verify",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(chekiBody)});
+          const chekiResponse=await fetch("https://cheki.et/api/verify",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(chekiBody),signal:AbortSignal.timeout(12000)});
           const chekiResult=await chekiResponse.json().catch(()=>({}));
           deposit.chekiResult={httpStatus:chekiResponse.status,success:chekiResult.success===true,verified:chekiResult.verified===true,bank:chekiResult.bank||chekiBank,reference:chekiResult.reference||"",amount:Number(chekiResult.amount)||0,currency:chekiResult.currency||"",receiverAccount:chekiResult.receiverAccount||"",date:chekiResult.date||"",error:String(chekiResult.error||"").slice(0,240)};
           const expectedAccount=String(receivingAccount.accountNumber||"").replace(/\\D/g,"");
