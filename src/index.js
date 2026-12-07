@@ -757,9 +757,9 @@ export class BingoRoom {
     if(verified&&referenceMatches){
       this.roomState.usedDepositReferences=this.roomState.usedDepositReferences||{};
       const usedReference=String(returnedReference||deposit.reference).trim().toUpperCase();
-      const currentReferenceKey=referenceKey(deposit.reference).replace(/[\\s-]/g,"");
-      const usedReferenceKey=referenceKey(usedReference).replace(/[\\s-]/g,"");
-      const used=!!this.roomState.usedDepositReferences[usedReference]&&usedReferenceKey!==currentReferenceKey||Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==depositId&&d.status==="approved"&&referenceKey(d.verifiedTransactionReference||d.reference||"").replace(/[\\s-]/g,"")===usedReferenceKey);
+      const currentReferenceKey=referenceKey(deposit.reference).replace(/[\s-]/g,"");
+      const usedReferenceKey=referenceKey(usedReference).replace(/[\s-]/g,"");
+      const used=!!this.roomState.usedDepositReferences[usedReference]&&usedReferenceKey!==currentReferenceKey||Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==depositId&&d.status==="approved"&&referenceKey(d.verifiedTransactionReference||d.reference||"").replace(/[\s-]/g,"")===usedReferenceKey);
       if(used){deposit.status="rejected";deposit.verificationStatus="duplicate";deposit.verificationMessage="This verified transaction was already credited.";}
       else{
         const player=this.roomState.players?.[deposit.playerId];
