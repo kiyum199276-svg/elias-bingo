@@ -160,7 +160,7 @@ export default {
         if (request.headers.get("X-Webhook-Test") === "true") return new Response(null,{status:204});
         stage="parse_event";
         let event={};try{event=JSON.parse(rawBody)}catch{return new Response("Invalid JSON",{status:400});}
-        if (event.event !== "verification.completed" || !event.requestId) return new Response(null,{status:204});
+        if (!["verification.completed","verification.not_found"].includes(String(event.event||"")) || !event.requestId) return new Response(null,{status:204});
         requestId=String(event.requestId);
         stage="registry_lookup";
         const registryId=env.OWNER_REGISTRY.idFromName("global");
@@ -178,7 +178,7 @@ export default {
         }
         stage="room_process";
         const roomId=env.BINGO_ROOMS.idFromName(String(mapping.gameId));
-        const delivered=await env.BINGO_ROOMS.get(roomId).fetch("https://room/verify-et-completed",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId,eventId:String(event.id||""),depositId:String(mapping.depositId),verificationData:event.data&&typeof event.data==="object"?event.data:null,verification:event.verification&&typeof event.verification==="object"?event.verification:null})});
+        const delivered=await env.BINGO_ROOMS.get(roomId).fetch("https://room/verify-et-completed",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({requestId,eventId:String(event.id||""),eventType:String(event.event||""),depositId:String(mapping.depositId),verificationData:event.data&&typeof event.data==="object"?event.data:null,verification:event.verification&&typeof event.verification==="object"?event.verification:null})});
         if (!delivered.ok) {
           const detail=(await delivered.text().catch(()=>"")).slice(0,300);
           console.error("verify-et webhook room rejected",JSON.stringify({stage,requestId,gameId:String(mapping.gameId),httpStatus:delivered.status,detail,elapsedMs:Date.now()-startedAt}));
@@ -735,6 +735,12 @@ export class BingoRoom {
     if(!deposit||deposit.verifyRequestId!==requestId)return {ok:false,error:"Deposit mapping mismatch"};
     if(deposit.status==="approved"&&deposit.creditedToWallet)return {ok:true,duplicate:true};
     if(deposit.status!=="pending"||deposit.verificationStatus!=="queued")return {ok:true,skipped:true,status:deposit.status};
+    const terminalStatus=String(processingStatus||item?.processingStatus||item?.status||"").toLowerCase();
+    if(terminalStatus==="not_found"||terminalStatus==="not found"){
+      deposit.status="rejected";deposit.verificationStatus="not_found";deposit.verificationMessage="The bank has no payment with this reference. Deposit rejected; no wallet credit was made.";deposit.webhookProcessedAt=Date.now();
+      await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      return {ok:true,status:deposit.status,verificationStatus:deposit.verificationStatus,notFound:true};
+    }
     const match=item?.settlementAccountMatch;
     const normalizedReference=String(deposit.reference||"").trim().toUpperCase();
     const returnedReference=String(item?.referenceNumber||item?.receiptNumber||item?.transactionNumber||"").trim();
@@ -751,7 +757,9 @@ export class BingoRoom {
     if(verified&&referenceMatches){
       this.roomState.usedDepositReferences=this.roomState.usedDepositReferences||{};
       const usedReference=String(returnedReference||deposit.reference).trim().toUpperCase();
-      const used=!!this.roomState.usedDepositReferences[usedReference]&&usedReference!==String(deposit.reference||"").trim().toUpperCase()||Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==depositId&&d.status==="approved"&&String(d.verifiedTransactionReference||d.reference||"").trim().toUpperCase()===usedReference);
+      const currentReferenceKey=referenceKey(deposit.reference).replace(/[\\s-]/g,"");
+      const usedReferenceKey=referenceKey(usedReference).replace(/[\\s-]/g,"");
+      const used=!!this.roomState.usedDepositReferences[usedReference]&&usedReferenceKey!==currentReferenceKey||Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==depositId&&d.status==="approved"&&referenceKey(d.verifiedTransactionReference||d.reference||"").replace(/[\\s-]/g,"")===usedReferenceKey);
       if(used){deposit.status="rejected";deposit.verificationStatus="duplicate";deposit.verificationMessage="This verified transaction was already credited.";}
       else{
         const player=this.roomState.players?.[deposit.playerId];
@@ -789,7 +797,9 @@ export class BingoRoom {
         if(!response.ok)continue;
         const item=payload?.data?.result;
         const status=String(payload?.data?.processingStatus||payload?.processingStatus||item?.processingStatus||"").toLowerCase();
-        if(item&&item.settlementAccountMatch){
+        if(status==="not_found"||status==="not found"||String(item?.status||"").toLowerCase()==="not_found"||String(item?.status||"").toLowerCase()==="not found"){
+          await this.applyVerifyEtCompleted(String(deposit.verifyRequestId),String(deposit.id),item,status||"not_found");
+        }else if(item&&item.settlementAccountMatch){
           if(status&&status!=="completed")continue;
           await this.applyVerifyEtCompleted(String(deposit.verifyRequestId),String(deposit.id),item,status||"completed");
         }else if(item){
@@ -842,6 +852,15 @@ export class BingoRoom {
       const requestId=String(body.requestId||""),depositId=String(body.depositId||"");
       const deposit=this.roomState.deposits?.[depositId];
       if(!requestId||!deposit||deposit.verifyRequestId!==requestId)return new Response("Deposit mapping mismatch",{status:409});
+      const eventType=String(body.eventType||"");
+      const eventStatus=String(body.verificationData?.processingStatus||body.verificationData?.status||body.verification?.processingStatus||body.verification?.status||"").toLowerCase();
+      if(eventType==="verification.not_found"||eventStatus==="not_found"||eventStatus==="not found"){
+        if(deposit.status==="pending"&&(deposit.verificationStatus==="queued"||deposit.verificationStatus==="not_checked")){
+          deposit.status="rejected";deposit.verificationStatus="not_found";deposit.verificationMessage="The bank has no payment with this reference. Deposit rejected; no wallet credit was made.";deposit.webhookProcessedAt=Date.now();
+          await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
+        }
+        return new Response(JSON.stringify({ok:true,status:deposit.status,verificationStatus:deposit.verificationStatus,notFound:true}),{headers:{"Content-Type":"application/json"}});
+      }
       if(deposit.status==="approved"&&deposit.creditedToWallet)return new Response(JSON.stringify({ok:true,duplicate:true}),{headers:{"Content-Type":"application/json"}});
       if(deposit.status!=="pending"||deposit.verificationStatus!=="queued"){
         return new Response(JSON.stringify({ok:true,skipped:true,status:deposit.status,verificationStatus:deposit.verificationStatus}),{headers:{"Content-Type":"application/json"}});
