@@ -2355,15 +2355,10 @@ export class OwnerRegistry {
       // A known Admin Game ID must use only that Admin's assigned deposit account.
       // Never fall back to the Main Owner's shared accounts for an Admin game.
       const accounts=gameId
-        ? (assigned&&assigned.active&&String(assigned.depositNumber||"").trim()
-            ? ["Telebirr","CBE Birr","Coopay E-Birr"].map(provider=>({
-                id:"admin-"+gameId+"-"+provider.toLowerCase().replace(/[^a-z0-9]+/g,"-"),
-                provider,
-                label:String(assigned.depositLabel||"Admin deposit"),
-                accountNumber:String(assigned.depositNumber),
-                active:true,
-                assignedToAdmin:true
-              }))
+        ? (assigned&&assigned.active
+            ? (Array.isArray(assigned.depositAccounts)?assigned.depositAccounts:(assigned.depositNumber?[{id:"legacy-"+assigned.phone,provider:assigned.depositProvider||"Telebirr",label:assigned.depositLabel||"Admin deposit",accountNumber:assigned.depositNumber,active:true}]:[]))
+                .filter(a=>a&&a.active!==false&&String(a.accountNumber||"").trim())
+                .map(a=>({id:"admin-"+gameId+"-"+String(a.id||"").replace(/[^a-zA-Z0-9_-]/g,""),provider:String(a.provider||""),label:String(a.label||"Admin deposit"),accountNumber:String(a.accountNumber),active:true,assignedToAdmin:true}))
             : [])
         : Object.values(this.receivingAccounts||{}).map(a=>({...a,accountNumber:String(a.accountNumber||"")}));
       return new Response(JSON.stringify({accounts}),{headers:{"Content-Type":"application/json"}});
@@ -2429,7 +2424,7 @@ export class OwnerRegistry {
     }
     if(url.pathname==="/admin-list" && request.method==="GET"){
       const subOwnerPhone=String(url.searchParams.get("subOwnerPhone")||"");
-      const admins=Object.values(this.admins).filter(a=>!subOwnerPhone||a.createdBySubOwner===subOwnerPhone).map(a=>({phone:a.phone,gameId:a.gameId,active:!!a.active,createdAt:a.createdAt,updatedAt:a.updatedAt,lastLoginAt:a.lastLoginAt||0,createdBySubOwner:a.createdBySubOwner||"",depositProvider:a.depositProvider||"",depositLabel:a.depositLabel||"",depositNumber:a.depositNumber||""}));
+      const admins=Object.values(this.admins).filter(a=>!subOwnerPhone||a.createdBySubOwner===subOwnerPhone).map(a=>({phone:a.phone,gameId:a.gameId,active:!!a.active,createdAt:a.createdAt,updatedAt:a.updatedAt,lastLoginAt:a.lastLoginAt||0,createdBySubOwner:a.createdBySubOwner||"",depositProvider:a.depositProvider||"",depositLabel:a.depositLabel||"",depositNumber:a.depositNumber||"",depositAccounts:Array.isArray(a.depositAccounts)?a.depositAccounts:(a.depositNumber?[{id:"legacy-"+a.phone,provider:a.depositProvider||"Telebirr",label:a.depositLabel||"Admin deposit",accountNumber:a.depositNumber,active:true}]:[])}));
       return new Response(JSON.stringify({admins}),{headers:{"Content-Type":"application/json"}});
     }
     if(url.pathname==="/record-sale" && request.method==="POST"){
@@ -2468,7 +2463,7 @@ export class OwnerRegistry {
       if(Object.values(this.admins).some(a=>String(a.gameId||"")===gameId))return new Response(JSON.stringify({error:"This Game ID is already assigned to another Admin. Each Admin must have a unique Game ID."}),{status:409});
       const depositNumber=String(body.depositNumber||"").trim();
       if(depositNumber&&Object.values(this.admins).some(a=>String(a.depositNumber||"").trim()===depositNumber))return new Response(JSON.stringify({error:"This deposit account number is already assigned to another Admin. Each Admin must have a different deposit account."}),{status:409});
-      this.admins[phone]={phone,gameId,salt:body.salt,passwordHash:body.passwordHash,iterations:body.iterations||PASSWORD_ITERATIONS,active:true,authVersion:0,createdAt:body.createdAt||Date.now(),createdBySubOwner:String(body.createdBySubOwner||""),depositProvider:String(body.depositProvider||""),depositLabel:String(body.depositLabel||""),depositNumber};
+      this.admins[phone]={phone,gameId,salt:body.salt,passwordHash:body.passwordHash,iterations:body.iterations||PASSWORD_ITERATIONS,active:true,authVersion:0,createdAt:body.createdAt||Date.now(),createdBySubOwner:String(body.createdBySubOwner||""),depositProvider:String(body.depositProvider||""),depositLabel:String(body.depositLabel||""),depositNumber,depositAccounts:depositNumber?[{id:crypto.randomUUID(),provider:String(body.depositProvider||"Telebirr"),label:String(body.depositLabel||"Admin deposit"),accountNumber:depositNumber,active:true,createdAt:Date.now()}]:[]}
       await this.ctx.storage.put("admins",this.admins);
       return new Response(JSON.stringify({ok:true,message:"Admin account created."}),{headers:{"Content-Type":"application/json"}});
     }
@@ -2510,10 +2505,22 @@ export class OwnerRegistry {
       if(body.action==="enable")account.active=true;
       else if(body.action==="disable"){account.active=false;account.authVersion=(Number(account.authVersion)||0)+1;}
       else if(body.action==="reset-password"&&body.salt&&body.passwordHash){account.salt=body.salt;account.passwordHash=body.passwordHash;account.iterations=body.iterations||PASSWORD_ITERATIONS;account.authVersion=(Number(account.authVersion)||0)+1;}
-      else if(body.action==="update-deposit"&&["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"].includes(String(body.depositProvider||""))&&String(body.depositLabel||"").trim()&&String(body.depositNumber||"").trim()){
-        const depositNumber=String(body.depositNumber).trim();
-        if(Object.values(this.admins).some(a=>a.phone!==account.phone&&String(a.depositNumber||"").trim()===depositNumber))return new Response(JSON.stringify({error:"This deposit account number is already assigned to another Admin."}),{status:409});
-        account.depositProvider=String(body.depositProvider);account.depositLabel=String(body.depositLabel).slice(0,60);account.depositNumber=depositNumber;
+      else if(["add-deposit","edit-deposit","remove-deposit","update-deposit"].includes(body.action)){
+        const providers=["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"];
+        if(!Array.isArray(account.depositAccounts))account.depositAccounts=account.depositNumber?[{id:"legacy-"+account.phone,provider:account.depositProvider||"Telebirr",label:account.depositLabel||"Admin deposit",accountNumber:account.depositNumber,active:true}]:[];
+        if(body.action==="remove-deposit"){
+          const id=String(body.depositAccountId||"");
+          if(!id||!account.depositAccounts.some(a=>String(a.id)===id))return new Response(JSON.stringify({error:"Deposit account not found."}),{status:404});
+          account.depositAccounts=account.depositAccounts.filter(a=>String(a.id)!==id);
+        }else{
+          const provider=String(body.depositProvider||"").trim(),label=String(body.depositLabel||"").trim().slice(0,60),accountNumber=String(body.depositNumber||"").trim().slice(0,80);
+          if(!providers.includes(provider)||!label||!accountNumber)return new Response(JSON.stringify({error:"Choose a supported provider and enter the account label and number."}),{status:400});
+          const duplicate=Object.values(this.admins).some(a=>(Array.isArray(a.depositAccounts)?a.depositAccounts:(a.depositNumber?[{accountNumber:a.depositNumber}]:[])).some(x=>String(x.accountNumber||"").trim()===accountNumber&&!(a.phone===account.phone&&String(x.id||"")===String(body.depositAccountId||""))));
+          if(duplicate)return new Response(JSON.stringify({error:"This deposit account number is already assigned to another Admin account."}),{status:409});
+          if(body.action==="edit-deposit"){const target=account.depositAccounts.find(a=>String(a.id)===String(body.depositAccountId||""));if(!target)return new Response(JSON.stringify({error:"Deposit account not found."}),{status:404});Object.assign(target,{provider,label,accountNumber,updatedAt:Date.now()});}
+          else account.depositAccounts.push({id:crypto.randomUUID(),provider,label,accountNumber,active:true,createdAt:Date.now()});
+        }
+        const first=account.depositAccounts[0];account.depositProvider=first?.provider||"";account.depositLabel=first?.label||"";account.depositNumber=first?.accountNumber||"";
       }
       else return new Response(JSON.stringify({error:"Invalid Admin action."}),{status:400});
       account.updatedAt=body.updatedAt||Date.now();await this.ctx.storage.put("admins",this.admins);
