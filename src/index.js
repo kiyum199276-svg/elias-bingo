@@ -104,7 +104,7 @@ async function hashPassword(password, saltHex, iterations = PASSWORD_ITERATIONS)
 
 
 const OWNER_PHONE = "0977320235";
-const OWNER_ORIGIN = "https://elias-bingo.pages.dev";
+const OWNER_ORIGIN = "*";
 function b64url(bytes) {
   let binary = ""; for (const b of bytes) binary += String.fromCharCode(b);
   return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
