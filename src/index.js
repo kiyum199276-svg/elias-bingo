@@ -1599,7 +1599,7 @@ export class BingoRoom {
       }
       if(receivingAccount.provider==="Telebirr"&&deposit.chekiRetryable&&this.env.CHECK_ET_API_KEY){
         try{
-          const checkEtBody={bank:"telebirr",transaction_number:reference,expected_amount:amount,require_receiver_match:true,max_age_minutes:86400};
+          const checkEtBody={bank:"telebirr",transaction_number:reference,expected_amount:amount,require_receiver_match:true};
           const checkEtResponse=await fetch("https://api.check.et/api/v1/verify",{method:"POST",headers:{"Authorization":"Bearer "+this.env.CHECK_ET_API_KEY,"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(checkEtBody),signal:AbortSignal.timeout(15000)});
           const checkEtResult=await checkEtResponse.json().catch(()=>({}));
           const checkData=checkEtResult.data||{};
