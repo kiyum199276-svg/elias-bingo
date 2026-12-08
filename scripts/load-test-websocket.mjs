@@ -32,7 +32,7 @@ const games = Number(args.get("games") || 20);
 const batchSize = Number(args.get("batch") || 100);
 const timeoutMs = Number(args.get("timeout-ms") || 20000);
 
-assert.ok(Number.isInteger(players) && players > 0 && players <= 5000, "--players must be 1–5000");
+assert.ok(Number.isInteger(players) && players > 0 && players <= 10000, "--players must be 1–10000");
 assert.ok(Number.isInteger(games) && games > 0 && games <= 100, "--games must be 1–100");
 assert.ok(Number.isInteger(batchSize) && batchSize > 0 && batchSize <= 200, "--batch must be 1–200");
 assert.ok(players >= games, "players must be at least the number of games");
