@@ -105,6 +105,13 @@ async function hashPassword(password, saltHex, iterations = PASSWORD_ITERATIONS)
 
 const OWNER_PHONE = "0977320235";
 const OWNER_ORIGIN = "https://elias-bingo.pages.dev";
+const OWNER_ALLOWED_ORIGINS = new Set([
+  OWNER_ORIGIN,
+  "https://scale-10k-capacity-readiness-xkvi.elias-bingo.pages.dev"
+]);
+function ownerCorsOrigin(origin) {
+  return OWNER_ALLOWED_ORIGINS.has(origin) ? origin : OWNER_ORIGIN;
+}
 function b64url(bytes) {
   let binary = ""; for (const b of bytes) binary += String.fromCharCode(b);
   return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
@@ -161,13 +168,14 @@ async function verifyEtWebhookRequest(request, rawBody, secret) {
     return diff === 0;
   });
 }
-function ownerJson(data,status=200) {
-  return new Response(status===204?null:JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":OWNER_ORIGIN,"Access-Control-Allow-Headers":"Authorization, Content-Type","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Vary":"Origin"}});
+function ownerJsonResponse(data,status=200,origin=OWNER_ORIGIN) {
+  return new Response(status===204?null:JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":ownerCorsOrigin(origin),"Access-Control-Allow-Headers":"Authorization, Content-Type","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Vary":"Origin"}});
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const ownerJson = (data,status=200) => ownerJsonResponse(data,status,request.headers.get("Origin"));
     if (url.pathname === "/webhooks/verify-et" && request.method === "POST") {
       const startedAt=Date.now();
       let stage="read_body",requestId="";
@@ -461,7 +469,7 @@ export default {
       if (url.pathname === "/owner/games" && request.method === "GET") {
         const id=env.OWNER_REGISTRY.idFromName("global");
         const response=await env.OWNER_REGISTRY.get(id).fetch("https://registry/list");
-        return new Response(response.body,{status:response.status,headers:{"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":OWNER_ORIGIN,"Access-Control-Allow-Headers":"Authorization, Content-Type","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Vary":"Origin"}});
+        return new Response(response.body,{status:response.status,headers:{"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":ownerCorsOrigin(request.headers.get("Origin")),"Access-Control-Allow-Headers":"Authorization, Content-Type","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Vary":"Origin"}});
       }
       if (url.pathname === "/owner/game" && request.method === "GET") {
         const gameId=String(url.searchParams.get("gameId")||"").trim();
