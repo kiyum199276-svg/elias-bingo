@@ -1,4 +1,5 @@
 name: Deploy ELIAS BINGO Staging Worker
+# Redeploy staging Worker with latest staging source.
 
 on:
   workflow_dispatch:
