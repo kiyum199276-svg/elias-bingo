@@ -1575,8 +1575,9 @@ export class BingoRoom {
             if(chekiUnavailable)deposit.chekiRetryable=true;
             else{
               deposit.verificationStatus="manual_review";
-              deposit.verificationMessage="Cheki returned a response but could not confirm this payment. Admin review is required; no wallet credit was made.";
-              chekiHandled=true;
+              deposit.verificationMessage="Cheki returned a response but could not confirm this payment. Trying Verify.ET backup; no wallet credit has been made.";
+              // Kaafi E-Birr can be checked by Verify.ET when Cheki cannot confirm it.
+              chekiHandled=receivingAccount.provider!=="Kaafi E-Birr";
             }
           }
         }catch(error){
@@ -1638,10 +1639,10 @@ export class BingoRoom {
         deposit.verificationMessage="Cheki had a temporary failure, but Check.et is not configured. Verify.ET was not called because the required Check.et step could not run. Manual review is required.";
         checkEtHandled=true;
       }
-      const verifyEtFallbackAllowed=receivingAccount.provider==="Telebirr"&&!!checkEtFallbackReason;
+      const verifyEtFallbackAllowed=(receivingAccount.provider==="Telebirr"&&!!checkEtFallbackReason)||receivingAccount.provider==="Kaafi E-Birr";
       if(checkEtHandled||chekiHandled||deposit.creditedToWallet===true||deposit.verificationStatus==="verified"){
         // Any successful verification or wallet credit is final. Never call another verifier for this deposit.
-      }else if(receivingAccount.provider!=="Telebirr"){
+      }else if(receivingAccount.provider!=="Telebirr"&&receivingAccount.provider!=="Kaafi E-Birr"){
         deposit.verificationStatus="manual_review";
         deposit.verificationProvider="cheki";
         deposit.verificationMessage=deposit.chekiRetryable
