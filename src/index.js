@@ -2628,7 +2628,8 @@ export class OwnerRegistry {
     }
     if(url.pathname==="/admin-get" && request.method==="POST"){
       let body={};try{body=await request.json()}catch{}
-      const account=body.phone?this.admins[String(body.phone||"")]:Object.values(this.admins||{}).find(a=>a.gameId===String(body.gameId||""));
+      const lookupPhone=body.phone?normalizePhone(body.phone):"";
+      const account=body.phone?(this.admins[lookupPhone]||Object.values(this.admins||{}).find(a=>normalizePhone(a.phone)===lookupPhone)):Object.values(this.admins||{}).find(a=>a.gameId===String(body.gameId||""));
       if(!account||(body.gameId&&account.gameId!==String(body.gameId)))return new Response(JSON.stringify({error:"Admin account not found."}),{status:404});
       return new Response(JSON.stringify(account),{headers:{"Content-Type":"application/json"}});
     }
