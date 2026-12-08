@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       players:
-        description: "Concurrent WebSocket clients (1–5000)"
+        description: "Concurrent WebSocket clients (1–10000)"
         required: true
         default: "100"
         type: string
