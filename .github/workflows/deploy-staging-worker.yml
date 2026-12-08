@@ -4,8 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - main
-      - scale-readiness
+      - scale\/10k-capacity-readiness-2026-12-08
 
 permissions:
   contents: read
