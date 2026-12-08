@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "elias-bingo",
+  "main": "src/index.js",
+  "account_id": "130244743804753982f4a8d813bbc2a2",
+  "compatibility_date": "2026-11-25",
+  "durable_objects": {
+    "bindings": [
+      { "name": "BINGO_ROOMS", "class_name": "BingoRoom" },
+      { "name": "OWNER_REGISTRY", "class_name": "OwnerRegistry" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["BingoRoom"] },
+    { "tag": "v2", "new_sqlite_classes": ["OwnerRegistry"] }
+  ]
+}
