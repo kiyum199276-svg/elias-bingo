@@ -1,0 +1,35 @@
+name: Deploy ELIAS BINGO Staging Pages
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - scale/10k-capacity-readiness-2026-12-08
+    paths:
+      - '**'
+      - '!README.md'
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-staging-pages:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out staging branch
+        uses: actions/checkout@v4
+        with:
+          ref: scale/10k-capacity-readiness-2026-12-08
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Deploy preview to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STAGING_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 130244743804753982f4a8d813bbc2a2
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || (echo "Missing GitHub Actions secret: CLOUDFLARE_STAGING_API_TOKEN" && exit 1)
+          npx --yes wrangler@4 pages deploy . --project-name=elias-bingo --branch=scale-10k-capacity-readiness-2026-12-08
