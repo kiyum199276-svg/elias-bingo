@@ -10,7 +10,7 @@ on:
       - '*.css'
       - 'src/**'
       - 'icons/**'
-      - 'wrangler.jsonc'
+      - 'wrangler.worker.jsonc'
       - '.github/workflows/build-android-apks.yml'
 
 permissions:
