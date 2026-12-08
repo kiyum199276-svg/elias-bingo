@@ -19,6 +19,6 @@ jobs:
           node-version: 22
 
       - name: Deploy Worker with Wrangler
-        run: npx --yes wrangler@4 deploy --config wrangler.jsonc
+        run: npx --yes wrangler@4 deploy --config wrangler.worker.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
