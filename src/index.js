@@ -1520,7 +1520,7 @@ export class BingoRoom {
       if (duplicate) { sender.send(JSON.stringify({type:"ERROR",message:"This reference number has already been used. Please enter a different payment reference."})); return; }
       this.roomState.usedDepositReferences[normalizedReference] = true;
       const id = crypto.randomUUID(),createdAt=Date.now();
-      const deposit={id,playerId,playerName:player.name,reference,amount,currency:"ETB",method:receivingAccount.provider,receivingAccountId:receivingAccount.id,receivingAccount:{id:receivingAccount.id,provider:receivingAccount.provider,label:receivingAccount.label,accountNumber:receivingAccount.accountNumber},status:"pending",verificationStatus:"not_checked",createdAt,expiresAt:createdAt+DEPOSIT_VALIDITY_MS};
+      const deposit={id,playerId,playerName:player.name,reference,amount,currency:"ETB",method:receivingAccount.provider,receivingAccountId:receivingAccount.id,receivingAccount:{id:receivingAccount.id,provider:receivingAccount.provider,label:receivingAccount.label,accountNumber:receivingAccount.accountNumber},status:"pending",verificationStatus:"not_checked",createdAt};
       this.roomState.deposits[id]=deposit;
       await this.saveState();
       await this.scheduleCombinedRoomAlarm();
