@@ -4,6 +4,13 @@
   "main": "src/index.js",
   "account_id": "130244743804753982f4a8d813bbc2a2",
   "compatibility_date": "2026-11-25",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.05
+    }
+  },
   "durable_objects": {
     "bindings": [
       { "name": "BINGO_ROOMS", "class_name": "BingoRoom" },
