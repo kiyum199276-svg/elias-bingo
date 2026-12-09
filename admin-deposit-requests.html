@@ -261,7 +261,7 @@ function connect(){
    setStatus("Connected • Game ID: "+session.gameId+" • Live updates every 5 seconds");
    ws.send(JSON.stringify({type:"GET_GAME_OPTIONS"}));
    if(refreshTimer)clearInterval(refreshTimer);
-   refreshTimer=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},5000);
+   refreshTimer=setInterval(()=>{if(document.visibilityState==="visible"&&socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},30000);
   }else if(m.type==="GAME_OPTIONS"){handleGameOptions(m.options);}
   else if(m.type==="ROOM_STATE"&&m.data){handleRoomState(m.data);}
   else if(m.type==="WITHDRAWAL_STATUS_UPDATED"){setStatus("Withdrawal status updated: "+String(m.status||"").toUpperCase());if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:"GET_STATE"}));}
