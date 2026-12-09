@@ -115,10 +115,10 @@ async function connectPlayer(gameId, player) {
   return client;
 }
 
-const ownerPhoneMatchSource = await fetch(new URL("/__health", BASE_URL)).catch(() => null);
-// The configured Owner phone is read from the checked-out source by the workflow and passed explicitly.
-const OWNER_PHONE = process.env.STAGING_OWNER_PHONE;
-assert.ok(OWNER_PHONE && /^0[79]\d{8}$/.test(OWNER_PHONE), "STAGING_OWNER_PHONE secret is required.");
+const source = await readFile("src/index.js", "utf8");
+const ownerPhoneMatch = source.match(/const OWNER_PHONE\\s*=\\s*["'](0[79]\\d{8})["']/);
+assert.ok(ownerPhoneMatch, "Could not locate the configured Owner login phone in src/index.js.");
+const OWNER_PHONE = ownerPhoneMatch[1];
 
 const ownerLogin = await json(await post("/owner/login", null, { phone: OWNER_PHONE, password: OWNER_PASSWORD }));
 assert.ok(ownerLogin.token, "Owner login did not return a session token.");
