@@ -116,7 +116,7 @@ async function connectPlayer(gameId, player) {
 }
 
 const source = await readFile("src/index.js", "utf8");
-const ownerPhoneMatch = source.match(/const OWNER_PHONE\\s*=\\s*["'](0[79]\\d{8})["']/);
+const ownerPhoneMatch = source.match(/const OWNER_PHONE\s*=\s*["'](0[79]\d{8})["']/);
 assert.ok(ownerPhoneMatch, "Could not locate the configured Owner login phone in src/index.js.");
 const OWNER_PHONE = ownerPhoneMatch[1];
 
