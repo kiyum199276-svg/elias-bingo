@@ -1,3 +1,6 @@
+import { PostHog } from "posthog-node/edge";
+import { captureWorkerException, createPosthogClient, createPosthogConfigResponse } from "./posthog-observability.mjs";
+
 
 const NUMBER_CALL_INTERVAL_MS = 5000; // Shared 5-second interval for every lobby
 const PASSWORD_ITERATIONS = 100000;
@@ -172,8 +175,11 @@ function ownerJsonResponse(data,status=200,origin=OWNER_ORIGIN) {
 }
 
 export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
+  async fetch(request, env, ctx) {
+    let url;
+    try {
+      url = new URL(request.url);
+      if (url.pathname === "/observability/posthog-config") return createPosthogConfigResponse(env, request);
     const ownerJson = (data,status=200) => ownerJsonResponse(data,status,request.headers.get("Origin"));
     if (url.pathname === "/webhooks/verify-et" && request.method === "POST") {
       const startedAt=Date.now();
@@ -215,6 +221,8 @@ export default {
         console.log("verify-et webhook completed",JSON.stringify({stage,requestId,gameId:String(mapping.gameId),roomStatus:delivered.status,elapsedMs:Date.now()-startedAt}));
         return new Response(null,{status:204});
       } catch(error) {
+        const posthog = createPosthogClient(PostHog, env, ctx);
+        captureWorkerException(posthog, error, { environment: env.POSTHOG_ENVIRONMENT, method: request.method, path: url.pathname, stage: "verify-et-webhook" });
         console.error("verify-et webhook exception",JSON.stringify({stage,requestId,elapsedMs:Date.now()-startedAt,error:String(error?.stack||error)}));
         return new Response("Webhook processing failed at "+stage,{status:503});
       }
@@ -459,6 +467,8 @@ export default {
         try { responseBody = JSON.parse(responseText); } catch { throw new Error(`OwnerRegistry returned non-JSON HTTP ${response.status}: ${responseText.slice(0,500)}`); }
         return ownerJson(responseBody,response.status);
         } catch (error) {
+          const posthog = createPosthogClient(PostHog, env, ctx);
+          captureWorkerException(posthog, error, { environment: env.POSTHOG_ENVIRONMENT, method: request.method, path: url.pathname, stage: "owner-admin-create" });
           console.error("owner admin-create diagnostic", JSON.stringify({stage:diagnosticStage,error:String(error?.stack||error)}));
           return ownerJson({error:"Admin creation failed.",diagnosticStage},500);
         }
@@ -510,6 +520,11 @@ export default {
       return env.BINGO_ROOMS.get(id).fetch(request);
     }
     return new Response("Not found", { status: 404 });
+    } catch (error) {
+      const posthog = createPosthogClient(PostHog, env, ctx);
+      captureWorkerException(posthog, error, { environment: env.POSTHOG_ENVIRONMENT, method: request.method, path: url?.pathname || "/", stage: "worker-fetch" });
+      throw error;
+    }
   }
 };
 
@@ -2395,8 +2410,19 @@ export class BingoRoom {
     if(Date.now()<deadline){await this.scheduleRoomAlarm(deadline);return;}
     await this.startAutomaticGame("80-second-server-timer");
   }
-  webSocketClose() {}
-  webSocketError() {}
+  webSocketClose(ws, code, reason, wasClean) {
+    if (wasClean || code === 1000 || code === 1001) return;
+    const posthog = createPosthogClient(PostHog, this.env, this.ctx);
+    captureWorkerException(posthog, new Error("Unexpected WebSocket close " + Number(code || 0)), {
+      environment: this.env.POSTHOG_ENVIRONMENT, method: "WEBSOCKET", path: "/room", stage: "websocket-close",
+    });
+  }
+  webSocketError(ws, error) {
+    const posthog = createPosthogClient(PostHog, this.env, this.ctx);
+    captureWorkerException(posthog, error, {
+      environment: this.env.POSTHOG_ENVIRONMENT, method: "WEBSOCKET", path: "/room", stage: "websocket-error",
+    });
+  }
 }
 
 export class OwnerRegistry {
