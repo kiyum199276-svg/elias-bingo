@@ -3,7 +3,7 @@ export function createPosthogClient(PostHog, env, ctx) {
   if (!token || typeof PostHog !== "function") return null;
   const options = { host: String(env.POSTHOG_HOST || "https://us.i.posthog.com"), flushAt: 1, flushInterval: 0 };
   if (typeof ctx?.waitUntil === "function") options.waitUntil = ctx.waitUntil.bind(ctx);
-  return new PostHog(token, options);
+  try { return new PostHog(token, options); } catch { return null; }
 }
 export function createPosthogConfigResponse(env, request) {
   const headers = {

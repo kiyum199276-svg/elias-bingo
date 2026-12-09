@@ -83,7 +83,7 @@
           for (void 0 !== a ? u = e[a] = [] : a = "posthog", u.people = u.people || [],
             Object.defineProperty(u, "toString", { configurable: !0, enumerable: !0, writable: !0, value: function (t) { var e = "posthog"; return "posthog" !== a && (e += "." + a), t || (e += " (stub)"), e; } }),
             Object.defineProperty(u.people, "toString", { configurable: !0, enumerable: !0, writable: !0, value: function () { return u.toString(1) + " (stub)"; } }),
-            o = "init capture captureException register register_once register_for_session unregister register_for_session identify reset get_distinct_id get_session_id".split(" "),
+            o = "init capture captureException register register_once register_for_session unregister unregister_for_session identify reset get_distinct_id get_session_id".split(" "),
             n = 0; n < o.length; n++) g(u, o[n]);
           e._i.push([i, s, a]);
         }, e.__SV = 1

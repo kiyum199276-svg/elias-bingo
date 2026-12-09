@@ -32,3 +32,8 @@ test("error text redacts Ethiopian phone numbers, long identifiers, and credenti
 test("PostHog capture failures never replace the application error", () => {
   assert.equal(captureWorkerException({ captureException() { throw new Error("ingestion unavailable"); } }, new Error("original")), false);
 });
+
+test("PostHog constructor failures do not interrupt Worker requests", () => {
+  class BrokenPostHog { constructor() { throw new Error("SDK unavailable"); } }
+  assert.equal(createPosthogClient(BrokenPostHog, { POSTHOG_PROJECT_TOKEN: "phc_public_project_key" }, {}), null);
+});
