@@ -99,20 +99,41 @@ async function connectAdmin(gameId, token) {
 
 async function connectPlayer(gameId, player) {
   const wsUrl = BASE_URL.replace(/^https:/, "wss:").replace(/^http:/, "ws:") + "/room/" + encodeURIComponent(gameId);
-  const ws = new WebSocket(wsUrl);
-  const client = makeClient(ws);
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Player WebSocket open timeout")), 20000);
-    ws.addEventListener("open", () => { clearTimeout(timer); resolve(); }, { once: true });
-    ws.addEventListener("error", () => { clearTimeout(timer); reject(new Error("Player WebSocket connection failed")); }, { once: true });
-  });
-  await client.sendAndWait({
-    type: "PLAYER_REGISTER", name: player.name, phone: player.phone,
-    password: player.password, playerId: player.playerId, playerToken: player.playerToken
-  }, m => m.type === "PLAYER_AUTH_OK", "PLAYER_AUTH_OK", 60000);
-  await client.sendAndWait({ type: "PLAYER_SELECT_GAME_OPTION", gameOptionId: "manual" },
-    m => m.type === "GAME_SELECTED" && m.gameOptionId === "manual", "Player manual lobby selection");
-  return client;
+  let client;
+  let lastError;
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    const ws = new WebSocket(wsUrl);
+    client = makeClient(ws);
+    try {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("Player WebSocket open timeout")), 20000);
+        ws.addEventListener("open", () => { clearTimeout(timer); resolve(); }, { once: true });
+        ws.addEventListener("error", () => { clearTimeout(timer); reject(new Error("Player WebSocket connection failed before open")); }, { once: true });
+        ws.addEventListener("close", event => {
+          if (ws.readyState !== WebSocket.OPEN) {
+            clearTimeout(timer);
+            reject(new Error(`Player WebSocket closed before open (code=${event.code}, reason=${event.reason || "none"})`));
+          }
+        }, { once: true });
+      });
+      await client.sendAndWait({
+        type: "PLAYER_REGISTER", name: player.name, phone: player.phone,
+        password: player.password, playerId: player.playerId, playerToken: player.playerToken
+      }, m => m.type === "PLAYER_AUTH_OK", "PLAYER_AUTH_OK", 60000);
+      await client.sendAndWait({ type: "PLAYER_SELECT_GAME_OPTION", gameOptionId: "manual" },
+        m => m.type === "GAME_SELECTED" && m.gameOptionId === "manual", "Player manual lobby selection");
+      return client;
+    } catch (error) {
+      lastError = error;
+      try { ws.close(); } catch {}
+      if (attempt < 4) {
+        const delay = 1000 * (2 ** (attempt - 1));
+        console.warn(`Player connection retry ${attempt}/3 for room ${gameId}: ${error.message}; waiting ${delay}ms.`);
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+    }
+  }
+  throw new Error(`Player connection failed after 4 attempts for room ${gameId}: ${lastError?.message || "unknown error"}`);
 }
 
 const source = await readFile("src/index.js", "utf8");
