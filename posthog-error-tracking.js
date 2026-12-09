@@ -93,10 +93,28 @@
       api_host: host, defaults: "2026-08-30", autocapture: false,
       capture_pageview: false, capture_pageleave: false, capture_exceptions: true, disable_session_recording: true,
       before_send: function (event) {
-        const exceptions = event && event.properties && event.properties.$exception_list;
-        if (Array.isArray(exceptions)) exceptions.forEach(function (exception) {
-          if (exception && typeof exception.value === "string") exception.value = sanitizeText(exception.value);
-        });
+        const properties = event && event.properties;
+        if (properties) {
+          ["$current_url", "$referrer"].forEach(function (key) {
+            if (typeof properties[key] !== "string") return;
+            try {
+              const url = new URL(properties[key], location.href);
+              properties[key] = sanitizeText(url.origin + url.pathname);
+            } catch (_) {
+              properties[key] = sanitizeText(properties[key].split(/[?#]/)[0]);
+            }
+          });
+          if (typeof properties.$pathname === "string") properties.$pathname = sanitizeText(properties.$pathname.split(/[?#]/)[0]);
+          const exceptions = properties.$exception_list;
+          if (Array.isArray(exceptions)) exceptions.forEach(function (exception) {
+            if (!exception) return;
+            if (typeof exception.value === "string") exception.value = sanitizeText(exception.value);
+            const frames = exception.stacktrace && exception.stacktrace.frames;
+            if (Array.isArray(frames)) frames.forEach(function (frame) {
+              if (frame && typeof frame.source === "string") frame.source = sanitizeText(frame.source.split(/[?#]/)[0]);
+            });
+          });
+        }
         return event;
       },
     });

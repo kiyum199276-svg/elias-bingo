@@ -37,3 +37,14 @@ test("PostHog constructor failures do not interrupt Worker requests", () => {
   class BrokenPostHog { constructor() { throw new Error("SDK unavailable"); } }
   assert.equal(createPosthogClient(BrokenPostHog, { POSTHOG_PROJECT_TOKEN: "phc_public_project_key" }, {}), null);
 });
+
+test("browser monitor sends exceptions only and strips URL query data", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../posthog-error-tracking.js", import.meta.url), "utf8");
+  assert.match(source, /autocapture: false/);
+  assert.match(source, /capture_pageview: false/);
+  assert.match(source, /capture_exceptions: true/);
+  assert.match(source, /disable_session_recording: true/);
+  assert.match(source, /\$current_url/);
+  assert.match(source, /url\.origin \+ url\.pathname/);
+});
