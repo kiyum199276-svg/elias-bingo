@@ -667,23 +667,36 @@ export class BingoRoom {
     const optionsMessage=JSON.stringify({type:"GAME_OPTIONS",options:this.getGameOptionList()});
     const optionsChanged=optionsMessage!==this.lastGameOptionsJSON;
     if(optionsChanged)this.lastGameOptionsJSON=optionsMessage;
-    if(roomMessage)for(const socket of roomSockets){
-      try{
-        const identity=socket.deserializeAttachment()||{};
-        if(identity.role==="player"){
-          const ownId=String(identity.playerId||"");
-          const playerView={...view,players:{...(view.players||{})}};
-          for(const [pid,p] of Object.entries(playerView.players)){
-            if(pid===ownId)continue;
-            const {walletBalance,phone,depositApproved,lastLoginAt,...publicPlayer}=p||{};
-            playerView.players[pid]=publicPlayer;
-          }
-          playerView.deposits=Object.fromEntries(Object.entries(playerView.deposits||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
-          playerView.withdrawals=Object.fromEntries(Object.entries(playerView.withdrawals||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
-          delete playerView.ownerRevenueEvents;delete playerView.passwordResetRequests;delete playerView.usedDepositReferences;
-          socket.send(JSON.stringify({type:"ROOM_STATE",data:playerView}));
-        }else if(identity.role==="admin")socket.send(roomMessage);
-      }catch(error){console.error("broadcastGameRoom socket delivery failed",error);}
+    if(roomMessage){
+      // Build privacy-filtered shared data once per broadcast, not once per player socket.
+      const publicPlayers={};
+      for(const [pid,p] of Object.entries(view.players||{})){
+        const {walletBalance,phone,depositApproved,lastLoginAt,...publicPlayer}=p||{};
+        publicPlayers[pid]=publicPlayer;
+      }
+      const depositsByPlayer={},withdrawalsByPlayer={};
+      for(const [id,item] of Object.entries(view.deposits||{})){
+        const pid=String(item?.playerId||"");
+        if(pid)(depositsByPlayer[pid]|| (depositsByPlayer[pid]={}))[id]=item;
+      }
+      for(const [id,item] of Object.entries(view.withdrawals||{})){
+        const pid=String(item?.playerId||"");
+        if(pid)(withdrawalsByPlayer[pid]|| (withdrawalsByPlayer[pid]={}))[id]=item;
+      }
+      for(const socket of roomSockets){
+        try{
+          const identity=socket.deserializeAttachment()||{};
+          if(identity.role==="player"){
+            const ownId=String(identity.playerId||"");
+            const playerView={...view,players:{...publicPlayers}};
+            if(ownId&&view.players?.[ownId])playerView.players[ownId]=view.players[ownId];
+            playerView.deposits=depositsByPlayer[ownId]||{};
+            playerView.withdrawals=withdrawalsByPlayer[ownId]||{};
+            delete playerView.ownerRevenueEvents;delete playerView.passwordResetRequests;delete playerView.usedDepositReferences;
+            socket.send(JSON.stringify({type:"ROOM_STATE",data:playerView}));
+          }else if(identity.role==="admin")socket.send(roomMessage);
+        }catch(error){console.error("broadcastGameRoom socket delivery failed",error);}
+      }
     }
     if(optionsChanged)for(const socket of sockets){try{socket.send(optionsMessage);}catch(error){console.error("broadcastGameRoom options delivery failed",error);}}
   }
