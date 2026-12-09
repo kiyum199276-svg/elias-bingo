@@ -772,6 +772,11 @@ export class BingoRoom {
       return {ok:true,status:deposit.status,verificationStatus:deposit.verificationStatus,notFound:true};
     }
     const match=item?.settlementAccountMatch;
+    const expectedReceiverDigits=String(deposit.receivingAccount?.accountNumber||"").replace(/\\D/g,"");
+    const receiverData=match?.receiverAccount;
+    const receiverValue=typeof receiverData==="string"||typeof receiverData==="number"?String(receiverData):String(receiverData?.accountNumber||receiverData?.account_number||receiverData?.number||receiverData?.account||"");
+    const actualReceiverDigits=receiverValue.replace(/\\D/g,"");
+    const receiverAccountMatches=!!(expectedReceiverDigits&&actualReceiverDigits&&actualReceiverDigits===expectedReceiverDigits);
     const normalizedReference=String(deposit.reference||"").trim().toUpperCase();
     const returnedReference=String(item?.referenceNumber||item?.receiptNumber||item?.transactionNumber||"").trim();
     const referenceKey=value=>{const raw=String(value||"").trim().toUpperCase();try{const parsed=new URL(raw);return decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop()||raw).toUpperCase();}catch{return raw;}};
@@ -779,7 +784,7 @@ export class BingoRoom {
     const transactionDateAt=getBankTransactionTimestamp(item);deposit.transactionDateAt=transactionDateAt;deposit.transactionDateSource="verify.et";
     const transactionDateValid=!transactionDateAt||transactionDateAt<=Date.now()+5*60*1000;
     const paymentVerified=!!(transactionDateValid&&item&&String(processingStatus||"").toLowerCase()==="completed"&&item.status==="success"&&item.verified===true&&match?.matched===true&&match?.ambiguous===false&&(!match.matchConfidence||match.matchConfidence==="high")&&Number(item.amount)>0&&Number.isFinite(Number(item.amount))&&String(item.currency||"").toUpperCase()==="ETB");
-    const verified=paymentVerified&&Number(item.amount)===Number(deposit.amount);
+    const verified=paymentVerified&&Number(item.amount)===Number(deposit.amount)&&receiverAccountMatches;
     if(!match){
       deposit.verificationMessage="Verify.et completed result is missing settlementAccountMatch. Wallet credit is on hold while polling continues.";
       deposit.nextVerifyPollAt=Date.now()+15000;
@@ -809,7 +814,7 @@ export class BingoRoom {
         deposit.verifyResult={bank:item.bank||deposit.method,amount:Number(item.amount),currency:item.currency,receiverAccount:item.receiverAccount||"",settlementAccountMatch:match,reference:returnedReference||deposit.reference,verified:true};
         deposit.actualReceivedAmount=Number(item.amount);
       }
-      deposit.verificationMessage=!referenceMatches?"Returned reference does not match the submitted reference.":paymentVerified&&Number(item.amount)!==Number(deposit.amount)?"Verify.et verified "+Number(item.amount).toFixed(2)+" ETB, while the player requested "+Number(deposit.amount).toFixed(2)+" ETB. Admin must choose the amount to credit.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":item.verified!==true?"Verify.et did not mark this transaction verified.":match.matched!==true||match.ambiguous!==false?"Receiving account did not match with certainty.":"Verification did not satisfy all automatic-credit checks.";
+      deposit.verificationMessage=!referenceMatches?"Returned reference does not match the submitted reference.":!receiverAccountMatches?"Verify.et did not return an exact receiver account number match. Wallet credit is held for Admin review.":paymentVerified&&Number(item.amount)!==Number(deposit.amount)?"Verify.et verified "+Number(item.amount).toFixed(2)+" ETB, while the player requested "+Number(deposit.amount).toFixed(2)+" ETB. Admin must choose the amount to credit.":String(item.currency||"").toUpperCase()!=="ETB"?"Verified currency is not ETB.":item.verified!==true?"Verify.et did not mark this transaction verified.":match.matched!==true||match.ambiguous!==false?"Receiving account did not match with certainty.":"Verification did not satisfy all automatic-credit checks.";
     }
     deposit.webhookProcessedAt=Date.now();
     await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
