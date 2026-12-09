@@ -1,0 +1,37 @@
+name: Staging Distributed WebSocket Capacity Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  staging-capacity-shard:
+    name: Shard ${{ matrix.shard }} of 4 (2,500 clients)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: bottleneck/phase-1-reduce-admin-polling
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Open and hold 2,500 staging WebSockets
+        env:
+          STAGING_URL: https://elias-bingo-staging.elum199276kk.workers.dev
+          PLAYERS: "2500"
+          GAMES: "25"
+          BATCH: "100"
+          HOLD_MS: "120000"
+          SHARD_ID: ${{ matrix.shard }}
+        run: |
+          node scripts/load-test-websocket.mjs --confirm-staging --players="$PLAYERS" --games="$GAMES" --batch="$BATCH" --hold-ms="$HOLD_MS"
