@@ -141,7 +141,14 @@ const ownerPhoneMatch = source.match(/const OWNER_PHONE\s*=\s*["'](0[79]\d{8})["
 assert.ok(ownerPhoneMatch, "Could not locate the configured Owner login phone in src/index.js.");
 const OWNER_PHONE = ownerPhoneMatch[1];
 
-const ownerLogin = await json(await post("/owner/login", null, { phone: OWNER_PHONE, password: OWNER_PASSWORD }));
+const ownerLoginResponse = await post("/owner/login", null, { phone: OWNER_PHONE, password: OWNER_PASSWORD });
+if (!ownerLoginResponse.ok) {
+  const diagnosticBody = (await ownerLoginResponse.text().catch(() => "")).slice(0, 1000);
+  const diagnosticHeaders = Object.fromEntries(["server", "cf-ray", "retry-after", "content-type", "cf-cache-status"].map(name => [name, ownerLoginResponse.headers.get(name)]).filter(([, value]) => value));
+  console.error("Owner login HTTP diagnostic", JSON.stringify({ status: ownerLoginResponse.status, headers: diagnosticHeaders, body: diagnosticBody }));
+  throw new Error(`Owner login HTTP ${ownerLoginResponse.status}; response headers/body recorded above.`);
+}
+const ownerLogin = await json(ownerLoginResponse);
 assert.ok(ownerLogin.token, "Owner login did not return a session token.");
 const ownerToken = ownerLogin.token;
 
