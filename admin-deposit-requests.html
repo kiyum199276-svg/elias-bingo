@@ -258,7 +258,7 @@ function connect(){
  ws.addEventListener("message",e=>{
   if(socket!==ws)return;let m;try{m=JSON.parse(e.data)}catch{return;}
   if(m.type==="ADMIN_AUTH_OK"){
-   setStatus("Connected • Game ID: "+session.gameId+" • Live updates every 5 seconds");
+   setStatus("Connected • Game ID: "+session.gameId+" • Auto-refresh every 30 seconds");
    ws.send(JSON.stringify({type:"GET_GAME_OPTIONS"}));
    if(refreshTimer)clearInterval(refreshTimer);
    refreshTimer=setInterval(()=>{if(document.visibilityState==="visible"&&socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},30000);
