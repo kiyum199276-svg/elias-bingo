@@ -153,8 +153,32 @@ console.log(`STAGING ONLY: target=${wsBase.origin}; players=${players}; rooms=${
 console.log("Safety: PING/PONG only; no game, player, card, or wallet state is requested.");
 const healthResponse = await fetch(new URL("/", base), { signal: AbortSignal.timeout(15000) });
 const healthBody = await healthResponse.text();
-console.log(JSON.stringify({ preflight: true, status: healthResponse.status, server: healthResponse.headers.get("server"), cfRay: healthResponse.headers.get("cf-ray"), retryAfter: healthResponse.headers.get("retry-after"), bodyPreview: healthBody.slice(0, 200) }));
-if (!healthResponse.ok || healthBody !== "ELIAS BINGO SERVER ONLINE") throw new Error(`Staging preflight failed (HTTP ${healthResponse.status}); no WebSocket load started.`);
+const pageTitle = healthBody.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1]?.replace(/\\s+/g, " ").trim() || null;
+const responseText = healthBody.replace(/<script[\\s\\S]*?<\\/script>/gi, " ").replace(/<style[\\s\\S]*?<\\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/\\s+/g, " ").trim();
+const cloudflareErrorCode = responseText.match(/(?:error\\s*code\\s*[:#]?\\s*|error\\s+)(10\\d{2})/i)?.[1] || null;
+const preflight = {
+  ok: healthResponse.ok && healthBody === "ELIAS BINGO SERVER ONLINE",
+  status: healthResponse.status,
+  server: healthResponse.headers.get("server"),
+  cfRay: healthResponse.headers.get("cf-ray"),
+  retryAfter: healthResponse.headers.get("retry-after"),
+  pageTitle,
+  cloudflareErrorCode,
+  responseText: responseText.slice(0, 2500)
+};
+console.log("STAGING PREFLIGHT " + JSON.stringify(preflight));
+if (!preflight.ok) {
+  writeResults({
+    runId, target: wsBase.origin, targetPlayers: players, rooms: games,
+    preflight, rampDurationMs: 0, peakOpenSockets: 0, finalOpenSockets: 0,
+    unexpectedDisconnects: 0, heartbeatsSent: 0, heartbeatsReceived: 0,
+    heartbeatLatencyMs: { p50: null, p95: null, p99: null, samples: 0 },
+    holdDurationMs: 0, failures: 1,
+    failureSamples: [`Staging preflight blocked with HTTP ${healthResponse.status}; no WebSockets were opened.`],
+    passed: false
+  });
+  throw new Error(`Staging preflight failed (HTTP ${healthResponse.status}); no WebSocket load started.`);
+}
 
 rampStartedAt = Date.now();
 for (let offset = 0; offset < players; offset += batchSize) {
