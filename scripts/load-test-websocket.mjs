@@ -31,15 +31,18 @@ const players = Number(args.get("players") || 2000);
 const games = Number(args.get("games") || 20);
 const batchSize = Number(args.get("batch") || 100);
 const timeoutMs = Number(args.get("timeout-ms") || 20000);
+const holdMs = Number(args.get("hold-ms") || process.env.HOLD_MS || 10000);
+const shardId = String(process.env.SHARD_ID || "single").replace(/[^a-zA-Z0-9-]/g, "").slice(0, 32);
+const runId = String(process.env.GITHUB_RUN_ID || Date.now().toString(36));
 
 assert.ok(Number.isInteger(players) && players > 0 && players <= 10000, "--players must be 1–10000");
 assert.ok(Number.isInteger(games) && games > 0 && games <= 100, "--games must be 1–100");
 assert.ok(Number.isInteger(batchSize) && batchSize > 0 && batchSize <= 200, "--batch must be 1–200");
 assert.ok(players >= games, "players must be at least the number of games");
+assert.ok(Number.isInteger(holdMs) && holdMs >= 1000 && holdMs <= 180000, "--hold-ms/HOLD_MS must be 1000–180000");
 
 const wsBase = new URL(base);
 wsBase.protocol = wsBase.protocol === "https:" ? "wss:" : "ws:";
-const runId = Date.now().toString(36);
 const sockets = [];
 let failed = 0;
 const failuresByRoom = new Map();
@@ -47,7 +50,7 @@ const failureSamples = [];
 
 function connect(playerIndex) {
   const gameIndex = playerIndex % games;
-  const gameId = `scale-test-${runId}-game-${gameIndex + 1}`;
+  const gameId = `scale-test-${runId}-shard-${shardId}-game-${gameIndex + 1}`;
   const url = new URL(`/room/${gameId}`, wsBase);
   const ws = new WebSocket(url);
   sockets.push(ws);
@@ -96,7 +99,7 @@ function connect(playerIndex) {
   });
 }
 
-console.log(`Staging WebSocket capacity test: ${players} connections across ${games} isolated rooms; batch size ${batchSize}.`);
+console.log(`Staging WebSocket capacity test: ${players} connections across ${games} isolated rooms; batch size ${batchSize}; shard=${shardId}; hold=${holdMs}ms.`);
 console.log("Safety: PING/PONG only; no room, player, or wallet state is requested.");
 console.log(`Target: ${wsBase.origin}`);
 
@@ -123,7 +126,7 @@ if (failed) {
   console.log(`First failure samples: ${JSON.stringify(failureSamples)}`);
 }
 
-await new Promise((resolve) => setTimeout(resolve, 10000));
+await new Promise((resolve) => setTimeout(resolve, holdMs));
 for (const socket of sockets) {
   try { socket.close(1000, "Staging load test complete"); } catch {}
 }
