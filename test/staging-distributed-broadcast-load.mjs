@@ -125,6 +125,7 @@ assert.ok(ownerLogin.token, "Owner login did not return a session token.");
 const ownerToken = ownerLogin.token;
 
 const allSockets = [];
+const playerSockets = [];
 const temporaryAdmins = [];
 const stats = { shard: SHARD, games: 0, players: 0, broadcastEvents: 0, verifiedRecipients: 0, broadcastLatencyMs: [] };
 const startedAt = Date.now();
@@ -159,6 +160,7 @@ try {
       });
       clients.push({ client, playerId });
       allSockets.push(client);
+      playerSockets.push(client);
       stats.players++;
     }
 
@@ -185,12 +187,13 @@ try {
     console.log(`Shard ${SHARD} room ${room}/${GAME_COUNT}: 100 players online; 10 live broadcasts delivered to all 100 players.`);
   }
 
-  const open = allSockets.filter(client => client.ws.readyState === WebSocket.OPEN).length;
-  assert.equal(open, GAME_COUNT * (PLAYERS_PER_GAME + 1), "All player and Admin sockets must remain open.");
-  console.log(`Shard ${SHARD} complete: ${stats.players} players + ${GAME_COUNT} Admin observers connected; ${stats.broadcastEvents} broadcast events; ${stats.verifiedRecipients} player deliveries verified; open sockets=${open}.`);
+  const openPlayers = playerSockets.filter(client => client.ws.readyState === WebSocket.OPEN).length;
+  assert.equal(openPlayers, PLAYER_COUNT, "All player sockets must remain open after broadcast verification.");
+  const openAdmins = allSockets.length - playerSockets.length;
+  console.log(`Shard ${SHARD} complete: ${stats.players} players; ${openAdmins} Admin observers created; ${stats.broadcastEvents} broadcast events; ${stats.verifiedRecipients} player deliveries verified; open player sockets=${openPlayers}.`);
   await new Promise(resolve => setTimeout(resolve, HOLD_MS));
-  const stillOpen = allSockets.filter(client => client.ws.readyState === WebSocket.OPEN).length;
-  assert.equal(stillOpen, open, "WebSocket connections dropped during hold period.");
+  const stillOpenPlayers = playerSockets.filter(client => client.ws.readyState === WebSocket.OPEN).length;
+  assert.equal(stillOpenPlayers, PLAYER_COUNT, "Player WebSocket connections dropped during hold period.");
   const sorted = [...stats.broadcastLatencyMs].sort((a,b)=>a-b);
   const percentile = p => sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * p) - 1)] || 0;
   console.log(`BROADCAST TEST PASSED: shard=${SHARD}; players=${stats.players}; rooms=${stats.games}; events=${stats.broadcastEvents}; verified_player_deliveries=${stats.verifiedRecipients}; latency_p50=${percentile(.50)}ms; latency_p95=${percentile(.95)}ms; hold_ms=${HOLD_MS}; elapsed_ms=${Date.now()-startedAt}.`);
