@@ -153,9 +153,9 @@ console.log(`STAGING ONLY: target=${wsBase.origin}; players=${players}; rooms=${
 console.log("Safety: PING/PONG only; no game, player, card, or wallet state is requested.");
 const healthResponse = await fetch(new URL("/", base), { signal: AbortSignal.timeout(15000) });
 const healthBody = await healthResponse.text();
-const pageTitle = healthBody.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1]?.replace(/\\s+/g, " ").trim() || null;
-const responseText = healthBody.replace(/<script[\\s\\S]*?<\\/script>/gi, " ").replace(/<style[\\s\\S]*?<\\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/\\s+/g, " ").trim();
-const cloudflareErrorCode = responseText.match(/(?:error\\s*code\\s*[:#]?\\s*|error\\s+)(10\\d{2})/i)?.[1] || null;
+const pageTitle = healthBody.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/\s+/g, " ").trim() || null;
+const responseText = healthBody.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&").replace(/\s+/g, " ").trim();
+const cloudflareErrorCode = responseText.match(/(?:error\s*code\s*[:#]?\s*|error\s+)(10\d{2})/i)?.[1] || null;
 const preflight = {
   ok: healthResponse.ok && healthBody === "ELIAS BINGO SERVER ONLINE",
   status: healthResponse.status,
