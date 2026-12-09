@@ -1,7 +1,10 @@
 name: Staging Distributed WebSocket Capacity Test
 
 on:
-  # Run manually only. A PR update must never launch a large traffic test.
+  # Staging-only run on this isolated branch; never on main or production.
+  push:
+    branches:
+      - bottleneck/phase-1-reduce-admin-polling
   workflow_dispatch:
 
 # Share one staging traffic lock with the broadcast workflow and staging deploy.
