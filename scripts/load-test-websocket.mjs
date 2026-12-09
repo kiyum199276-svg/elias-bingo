@@ -42,6 +42,8 @@ wsBase.protocol = wsBase.protocol === "https:" ? "wss:" : "ws:";
 const runId = Date.now().toString(36);
 const sockets = [];
 let failed = 0;
+const failuresByRoom = new Map();
+const failureSamples = [];
 
 function connect(playerIndex) {
   const gameIndex = playerIndex % games;
@@ -58,8 +60,12 @@ function connect(playerIndex) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      if (error) reject(error);
-      else resolve();
+      if (error) {
+        const room = `game-${gameIndex + 1}`;
+        failuresByRoom.set(room, (failuresByRoom.get(room) || 0) + 1);
+        if (failureSamples.length < 30) failureSamples.push(error.message);
+        reject(error);
+      } else resolve();
     };
 
     const timer = setTimeout(() => finish(new Error(`Player ${playerIndex + 1}: timed out waiting for PONG`)), timeoutMs);
@@ -80,9 +86,12 @@ function connect(playerIndex) {
       if (gotPong) finish();
     });
 
-    ws.addEventListener("error", () => finish(new Error(`Player ${playerIndex + 1}: WebSocket error`)), { once: true });
-    ws.addEventListener("close", () => {
-      if (!settled) finish(new Error(`Player ${playerIndex + 1}: socket closed before checks completed`));
+    ws.addEventListener("error", (event) => {
+      const detail = event?.message || event?.error?.message || "browser WebSocket API provided no handshake detail";
+      finish(new Error(`Player ${playerIndex + 1} (${url.pathname}): WebSocket error; state=${ws.readyState}; detail=${detail}`));
+    }, { once: true });
+    ws.addEventListener("close", (event) => {
+      if (!settled) finish(new Error(`Player ${playerIndex + 1} (${url.pathname}): closed before PONG; code=${event.code}; clean=${event.wasClean}; reason=${String(event.reason || "").slice(0,120)}`));
     }, { once: true });
   });
 }
@@ -109,6 +118,10 @@ for (let offset = 0; offset < players; offset += batchSize) {
 const connected = sockets.filter((socket) => socket.readyState === WebSocket.OPEN).length;
 console.log(`Handshake checks complete in ${((Date.now() - startedAt) / 1000).toFixed(1)}s.`);
 console.log(`Open sockets: ${connected}/${players}; failed checks: ${failed}.`);
+if (failed) {
+  console.log(`Failures by room: ${JSON.stringify(Object.fromEntries([...failuresByRoom.entries()].sort((a,b)=>b[1]-a[1])))}`);
+  console.log(`First failure samples: ${JSON.stringify(failureSamples)}`);
+}
 
 await new Promise((resolve) => setTimeout(resolve, 10000));
 for (const socket of sockets) {
