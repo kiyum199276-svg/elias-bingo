@@ -39,3 +39,12 @@ jobs:
           SHARD_ID: gradual-ramp
         run: |
           node scripts/load-test-websocket.mjs --confirm-staging --players="$PLAYERS" --games="$GAMES" --batch="$BATCH" --batch-delay-ms="$BATCH_DELAY_MS" --hold-ms="$HOLD_MS"
+
+      - name: Upload raw capacity test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-websocket-capacity-results
+          path: websocket-capacity-results.json
+          if-no-files-found: warn
+          retention-days: 30
