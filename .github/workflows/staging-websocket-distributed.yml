@@ -1,12 +1,10 @@
 name: Staging Distributed WebSocket Capacity Test
 
 on:
+  # Run manually only. A PR update must never launch a large traffic test.
   workflow_dispatch:
-  pull_request:
-    paths:
-      - ".github/workflows/staging-websocket-distributed.yml"
 
-# Share one staging traffic lock with the broadcast workflow.
+# Share one staging traffic lock with the broadcast workflow and staging deploy.
 concurrency:
   group: elias-bingo-staging-load-tests
   cancel-in-progress: false
@@ -15,31 +13,29 @@ permissions:
   contents: read
 
 jobs:
-  staging-capacity-shard:
-    name: Shard ${{ matrix.shard }} of 4 (2,500 clients)
+  staging-capacity-ramp:
+    name: Gradual ramp to 2,500 staging clients
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix:
-        shard: [1, 2, 3, 4]
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
           ref: bottleneck/phase-1-reduce-admin-polling
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Open and hold 2,500 staging WebSockets
+
+      - name: Gradually open and hold 2,500 staging WebSockets
         env:
           STAGING_URL: https://elias-bingo-staging.elum199276kk.workers.dev
           PLAYERS: "2500"
           GAMES: "25"
-          BATCH: "100"
+          BATCH: "10"
+          BATCH_DELAY_MS: "1000"
           HOLD_MS: "120000"
-          SHARD_ID: ${{ matrix.shard }}
+          SHARD_ID: gradual-ramp
         run: |
-          node scripts/load-test-websocket.mjs --confirm-staging --players="$PLAYERS" --games="$GAMES" --batch="$BATCH" --hold-ms="$HOLD_MS"
+          node scripts/load-test-websocket.mjs --confirm-staging --players="$PLAYERS" --games="$GAMES" --batch="$BATCH" --batch-delay-ms="$BATCH_DELAY_MS" --hold-ms="$HOLD_MS"
