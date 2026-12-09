@@ -32,6 +32,8 @@ jobs:
           node-version: 22
       - name: Check staging load-test script syntax
         run: node --check scripts/load-test-websocket.mjs
+      - name: Install PostHog Worker SDK for module tests
+        run: npm install --no-save --package-lock=false --ignore-scripts posthog-node@6
       - name: Test automatic game timers, claims, and wallet settlement
         run: node --test test/*.test.mjs
       - name: Verify Cloudflare Worker bundle without deploying
