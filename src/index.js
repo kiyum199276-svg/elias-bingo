@@ -1539,12 +1539,10 @@ export class BingoRoom {
       // Publish the saved request immediately so Admin can see it while verification is processing.
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"DEPOSIT_VERIFICATION_STARTED",depositId:id,message:"Payment details received. Verifying transaction…"}));
-      // Verifiers run sequentially: Cheki first for every bank, Check.et only as Telebirr fallback, then Verify.ET.
+      // Provider routing: Telebirr uses Verify.ET only; all other supported banks use Cheki.et only.
       let chekiHandled=false;
-      let checkEtHandled=false;
-      let checkEtFallbackReason="";
       const senderPhone=String(data.senderPhone||"").trim().slice(0,30);
-      const chekiBankMap={"Telebirr":"telebirr","CBE":"cbe","CBE Birr":"cbebirr","Coopay E-Birr":"ebirr","Kaafi E-Birr":"kaafi"};
+      const chekiBankMap={"CBE":"cbe","CBE Birr":"cbebirr","Coopay E-Birr":"ebirr","Kaafi E-Birr":"kaafi"};
       const chekiBank=chekiBankMap[receivingAccount.provider];
       if(chekiBank){
         try{
@@ -1587,9 +1585,8 @@ export class BingoRoom {
             if(chekiUnavailable)deposit.chekiRetryable=true;
             else{
               deposit.verificationStatus="manual_review";
-              deposit.verificationMessage="Cheki returned a response but could not confirm this payment. Trying Verify.ET backup; no wallet credit has been made.";
-              // Kaafi E-Birr can be checked by Verify.ET when Cheki cannot confirm it.
-              chekiHandled=receivingAccount.provider!=="Kaafi E-Birr";
+              deposit.verificationMessage="Cheki.et could not confirm this payment. No wallet credit has been made; Admin review is required.";
+              chekiHandled=true;
             }
           }
         }catch(error){
@@ -1597,64 +1594,10 @@ export class BingoRoom {
           deposit.chekiRetryable=true;
         }
       }
-      if(receivingAccount.provider==="Telebirr"&&deposit.chekiRetryable&&this.env.CHECK_ET_API_KEY){
-        try{
-          const checkEtBody={bank:"telebirr",transaction_number:reference,expected_amount:amount,require_receiver_match:true};
-          const checkEtResponse=await fetch("https://api.check.et/api/v1/verify",{method:"POST",headers:{"Authorization":"Bearer "+this.env.CHECK_ET_API_KEY,"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(checkEtBody),signal:AbortSignal.timeout(15000)});
-          const checkEtResult=await checkEtResponse.json().catch(()=>({}));
-          const checkData=checkEtResult.data||{};
-          const receipt=checkData.receipt||{};
-          const checks=checkEtResult.checks||checkData.checks||{};
-          deposit.checkEtResult={httpStatus:checkEtResponse.status,success:checkEtResult.success===true,exists:checkEtResult.exists===true,duplicate:checkEtResult.duplicate===true,code:String(checkEtResult.code||""),bank:String(checkData.bank||""),transactionNumber:String(checkData.transaction_number||""),amount:Number(receipt.amount)||0,currency:String(receipt.currency||""),receiptStatus:String(receipt.status||""),checksStatus:String(checks.status||""),receiver:String(checks.receiver||""),amountCheck:String(checks.amount||"")};
-          if(checkEtResponse.status===409||checkEtResult.duplicate===true||checkEtResult.code==="duplicate"){
-            deposit.status="rejected";deposit.verificationStatus="duplicate";deposit.verificationProvider="check.et";
-            deposit.verificationMessage="Check.et reports this transaction was already verified. No wallet credit was made.";
-            checkEtHandled=true;
-          }else if(checkEtResponse.ok&&checkEtResult.success===true&&checkEtResult.exists===true&&checkEtResult.code==="verified"){
-            const transactionNumber=String(checkData.transaction_number||"").trim();
-            const transactionMatches=!transactionNumber||transactionNumber.replace(/[\s-]/g,"").toUpperCase()===reference.replace(/[\s-]/g,"").toUpperCase();
-            const transactionDateAt=getBankTransactionTimestamp(checkEtResult);deposit.transactionDateAt=transactionDateAt;deposit.transactionDateSource="check.et";
-            const transactionDateValid=!transactionDateAt||transactionDateAt<=Date.now()+5*60*1000;
-            const strictVerified=transactionDateValid&&String(checkData.bank||"").toLowerCase()==="telebirr"&&String(receipt.status||"").toLowerCase()==="completed"&&Number.isFinite(Number(receipt.amount))&&Number(receipt.amount)===amount&&String(receipt.currency||"").toUpperCase()==="ETB"&&checks.status==="pass"&&checks.receiver==="match"&&(checks.amount==null||checks.amount==="match")&&transactionMatches;
-            if(strictVerified){
-              const transactionReference=(transactionNumber||reference).trim().toUpperCase();
-              const normalizedTransaction=transactionReference.replace(/[\s-]/g,"");
-              const alreadyCredited=Object.values(this.roomState.deposits||{}).some(d=>d&&d.id!==id&&d.creditedToWallet===true&&String(d.verifiedTransactionReference||d.reference||"").trim().replace(/[\s-]/g,"").toUpperCase()===normalizedTransaction);
-              if(alreadyCredited){
-                deposit.status="rejected";deposit.verificationStatus="duplicate";deposit.verificationMessage="This Telebirr transaction was already credited. No additional wallet credit was made.";
-              }else{
-                const creditedAt=Date.now();
-                deposit.status="approved";deposit.verificationStatus="verified";deposit.verifiedAt=creditedAt;deposit.verifiedTransactionReference=transactionReference;
-                deposit.verifyResult={bank:"Telebirr",amount:Number(receipt.amount),currency:"ETB",reference:transactionReference,verified:true,receiverAccount:"",settlementAccountMatch:{matched:true,ambiguous:false,matchConfidence:"high",provider:"check.et"}};
-                this.roomState.usedDepositReferences[transactionReference]=true;
-                player.depositApproved=true;player.walletBalance=(Number(player.walletBalance)||0)+amount;deposit.creditedToWallet=true;deposit.creditedAt=creditedAt;
-                deposit.verificationProvider="check.et";deposit.verificationMessage="Check.et verified the Telebirr transaction, exact amount and registered receiving account. Wallet credited.";
-              }
-            }else{
-              deposit.verificationStatus="manual_review";deposit.verificationProvider="check.et";
-              deposit.verificationMessage="Check.et returned a receipt, but one or more strict checks did not pass (transaction, amount, currency, completion, or receiving account). No wallet credit was made.";
-            }
-            checkEtHandled=true;
-          }else if(checkEtResponse.status===408||checkEtResponse.status===425||checkEtResponse.status===429||checkEtResponse.status>=500){
-            checkEtFallbackReason="Check.et temporarily unavailable (HTTP "+checkEtResponse.status+").";
-          }else{
-            deposit.verificationStatus="manual_review";deposit.verificationProvider="check.et";
-            deposit.verificationMessage="Check.et could not confirm this Telebirr payment ("+String(checkEtResult.code||"HTTP "+checkEtResponse.status)+"). Admin review is required; no wallet credit was made.";
-            checkEtHandled=true;
-          }
-        }catch(error){
-          checkEtFallbackReason="Check.et request failed: "+String(error).slice(0,160);
-        }
-      }
-      if(receivingAccount.provider==="Telebirr"&&deposit.chekiRetryable&&!this.env.CHECK_ET_API_KEY){
-        deposit.verificationStatus="manual_review";deposit.verificationProvider="check.et";
-        deposit.verificationMessage="Cheki had a temporary failure, but Check.et is not configured. Verify.ET was not called because the required Check.et step could not run. Manual review is required.";
-        checkEtHandled=true;
-      }
-      const verifyEtFallbackAllowed=(receivingAccount.provider==="Telebirr"&&!!checkEtFallbackReason)||receivingAccount.provider==="Kaafi E-Birr";
-      if(checkEtHandled||chekiHandled||deposit.creditedToWallet===true||deposit.verificationStatus==="verified"){
+      const verifyEtFallbackAllowed=receivingAccount.provider==="Telebirr";
+      if(chekiHandled||deposit.creditedToWallet===true||deposit.verificationStatus==="verified"){
         // Any successful verification or wallet credit is final. Never call another verifier for this deposit.
-      }else if(receivingAccount.provider!=="Telebirr"&&receivingAccount.provider!=="Kaafi E-Birr"){
+      }else if(receivingAccount.provider!=="Telebirr"){
         deposit.verificationStatus="manual_review";
         deposit.verificationProvider="cheki";
         deposit.verificationMessage=deposit.chekiRetryable
@@ -1662,10 +1605,10 @@ export class BingoRoom {
           :"Cheki.et could not confirm this payment. No other verifier was called. Admin review is required.";
       }else if(!verifyEtFallbackAllowed){
         deposit.verificationStatus="manual_review";
-        deposit.verificationMessage="Cheki.et did not confirm the Telebirr payment and Check.et did not report a temporary service failure. Verify.ET was not called; Admin review is required.";
+        deposit.verificationMessage="Telebirr deposits are verified only by Verify.ET. Cheki.et is not used for Telebirr.";
       }else if(!this.env.VERIFY_ET_API_KEY){
         deposit.verificationStatus="manual_review";
-        deposit.verificationMessage="Cheki.et and Check.et had temporary failures, but Verify.ET backup is not configured. Manual review is required.";
+        deposit.verificationMessage="Verify.ET is not configured. Manual review is required; no wallet credit was made.";
       }else{
         try{
           const bankMap={"Telebirr":"telebirr","CBE":"cbe","CBE Birr":"cbebirr","Coopay E-Birr":"coopayebirr","Kaafi E-Birr":"kaafiebirr"};
@@ -1736,8 +1679,8 @@ export class BingoRoom {
           deposit.verificationStatus="manual_review";deposit.verificationMessage="Verification service could not be reached. Manual review is required.";
         }
       }
-      if(!chekiHandled&&deposit.verificationStatus!=="queued"&&deposit.verificationStatus!=="verified"&&deposit.verificationStatus!=="duplicate"&&deposit.chekiFailureReason){
-        deposit.verificationMessage="Cheki backup attempt: "+deposit.chekiFailureReason+" Verify.ET: "+String(deposit.verificationMessage||deposit.verificationStatus||"no result");
+      if(!chekiHandled&&receivingAccount.provider!=="Telebirr"&&deposit.verificationStatus!=="queued"&&deposit.verificationStatus!=="verified"&&deposit.verificationStatus!=="duplicate"&&deposit.chekiFailureReason){
+        deposit.verificationMessage="Cheki.et attempt: "+deposit.chekiFailureReason+" "+String(deposit.verificationMessage||deposit.verificationStatus||"no result");
         if(deposit.verificationStatus==="failed")deposit.verificationStatus="manual_review";
       }
       if(deposit.verificationStatus==="verified"&&!deposit.verificationProvider)deposit.verificationProvider="verify.et";
