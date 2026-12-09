@@ -2,6 +2,9 @@ name: Staging Distributed WebSocket Capacity Test
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/staging-websocket-distributed.yml"
 
 permissions:
   contents: read
