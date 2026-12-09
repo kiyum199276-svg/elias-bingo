@@ -6,6 +6,11 @@ on:
     paths:
       - ".github/workflows/staging-websocket-distributed.yml"
 
+# Share one staging traffic lock with the broadcast workflow.
+concurrency:
+  group: elias-bingo-staging-load-tests
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
