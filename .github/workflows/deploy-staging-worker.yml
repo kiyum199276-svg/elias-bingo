@@ -30,6 +30,7 @@ jobs:
 
       - name: Identify npm dependency advisories
         run: |
+          npm install --package-lock-only --ignore-scripts --no-audit
           npm audit --json > /tmp/npm-audit.json || true
           node --input-type=module <<'NODE'
           import fs from "node:fs";
