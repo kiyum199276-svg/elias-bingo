@@ -28,5 +28,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install PostHog Worker SDK for module tests
+        run: npm install --no-save --package-lock=false --ignore-scripts posthog-node@6
       - name: Run complete automated game-flow test suite
         run: node --test test/*.test.mjs

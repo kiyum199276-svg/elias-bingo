@@ -32,12 +32,9 @@ jobs:
           node-version: 22
       - name: Check staging load-test script syntax
         run: node --check scripts/load-test-websocket.mjs
+      - name: Install PostHog Worker SDK for module tests
+        run: npm install --no-save --package-lock=false --ignore-scripts posthog-node@6
       - name: Test automatic game timers, claims, and wallet settlement
         run: node --test test/*.test.mjs
-      - name: Smoke-test production Worker HTTP endpoint
-        env:
-          PRODUCTION_URL: https://elias-bingo.elum199276kk.workers.dev
-        run: |
-          response="$(curl --retry 5 --retry-all-errors --retry-delay 2 --fail --silent --show-error "$PRODUCTION_URL/")"
-          test "$response" = "ELIAS BINGO SERVER ONLINE"
-          echo "Production Worker HTTP endpoint responded successfully."
+      - name: Verify Cloudflare Worker bundle without deploying
+        run: npx --yes wrangler@4 deploy --config wrangler.staging.jsonc --dry-run

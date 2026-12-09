@@ -6,6 +6,10 @@ on:
     branches:
       - scale-readiness
 
+concurrency:
+  group: elias-bingo-staging-load-tests
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -21,18 +25,105 @@ jobs:
         with:
           node-version: 22
 
+      - name: Install PostHog SDK for observability tests
+        run: npm install --no-save --package-lock=false --ignore-scripts posthog-node@6
+
+      - name: Identify npm dependency advisories
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit
+          npm audit --json > /tmp/npm-audit.json || true
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const report = JSON.parse(fs.readFileSync("/tmp/npm-audit.json", "utf8"));
+          const advisories = Object.entries(report.vulnerabilities || {});
+          if (!advisories.length) {
+            console.log("npm audit reports no dependency vulnerabilities.");
+          } else {
+            for (const [name, item] of advisories) {
+              console.log(JSON.stringify({
+                package: name,
+                severity: item.severity,
+                direct: item.isDirect,
+                range: item.range,
+                fixAvailable: item.fixAvailable,
+                via: (item.via || []).map(entry =>
+                  typeof entry === "string" ? entry : {
+                    title: entry.title,
+                    url: entry.url,
+                    range: entry.range
+                  }
+                )
+              }));
+            }
+          }
+          NODE
+
+      - name: Run PostHog observability tests
+        run: node --test test/posthog-observability.test.mjs
+
       - name: Deploy isolated staging Worker
         run: npx --yes wrangler@4 deploy --config wrangler.staging.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_STAGING_API_TOKEN }}
 
-      - name: Smoke-test staging Worker HTTP endpoint
+      - name: Diagnose staging HTTP and PostHog endpoints
         env:
           STAGING_URL: https://elias-bingo-staging.elum199276kk.workers.dev
         run: |
-          response="$(curl --retry 5 --retry-all-errors --retry-delay 2 --fail --silent --show-error "$STAGING_URL/")"
-          test "$response" = "ELIAS BINGO SERVER ONLINE"
-          echo "Staging Worker HTTP endpoint responded successfully."
+          node --input-type=module <<'NODE'
+          const base = process.env.STAGING_URL;
+          const checks = [
+            ["/", "ELIAS BINGO SERVER ONLINE"],
+            ["/observability/posthog-config", null]
+          ];
+          let failed = false;
+          for (const [path, expectedText] of checks) {
+            let response;
+            try {
+              response = await fetch(base + path, { signal: AbortSignal.timeout(15000) });
+            } catch (error) {
+              console.error(JSON.stringify({ path, fetchError: String(error) }));
+              failed = true;
+              continue;
+            }
+            const body = await response.text();
+            console.log(JSON.stringify({
+              path,
+              status: response.status,
+              server: response.headers.get("server"),
+              cfRay: response.headers.get("cf-ray"),
+              retryAfter: response.headers.get("retry-after"),
+              contentType: response.headers.get("content-type"),
+              bodyPreview: body.slice(0, 600)
+            }));
+            if (!response.ok) {
+              failed = true;
+              continue;
+            }
+            if (expectedText && body !== expectedText) {
+              console.error("Staging root returned an unexpected response.");
+              failed = true;
+            }
+            if (path === "/observability/posthog-config") {
+              let config;
+              try { config = JSON.parse(body); }
+              catch {
+                console.error("Staging PostHog config response was not valid JSON.");
+                failed = true;
+                continue;
+              }
+              if (!config.enabled || !config.token ||
+                  config.host !== "https://us.i.posthog.com" ||
+                  config.environment !== "staging") {
+                console.error("Staging PostHog configuration is incomplete.");
+                failed = true;
+              } else {
+                console.log("Staging PostHog exception capture configuration is enabled.");
+              }
+            }
+          }
+          if (failed) process.exit(1);
+          NODE
 
       - name: Test staging Durable Object WebSocket game-room flow
         env:

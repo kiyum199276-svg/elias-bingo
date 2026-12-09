@@ -59,6 +59,7 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
 /* Unified golden Star Shine VICTORY BINGO branding */
 h1,.brand,.loginBrand,.dashboard-header h2,header h1,header h2{color:#F5C75E!important;text-shadow:0 0 7px #F5C75E66,0 0 14px #F5C75E44}
 </style>
+<script src="posthog-error-tracking.js" defer></script>
 </head>
 <body>
 <section id="loginScreen"><h2>Admin Login Required</h2><form id="loginForm"><input id="adminPhone" type="tel" inputmode="tel" autocomplete="username" placeholder="Registered Admin phone number" required><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Admin password" required><button id="loginButton" type="submit">Sign in to view transaction history</button></form><span id="loginStatus">Enter your registered Admin phone number and password.</span></section>
@@ -258,10 +259,10 @@ function connect(){
  ws.addEventListener("message",e=>{
   if(socket!==ws)return;let m;try{m=JSON.parse(e.data)}catch{return;}
   if(m.type==="ADMIN_AUTH_OK"){
-   setStatus("Connected • Game ID: "+session.gameId+" • Live updates every 5 seconds");
+   setStatus("Connected • Game ID: "+session.gameId+" • Auto-refresh every 30 seconds");
    ws.send(JSON.stringify({type:"GET_GAME_OPTIONS"}));
    if(refreshTimer)clearInterval(refreshTimer);
-   refreshTimer=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},5000);
+   refreshTimer=setInterval(()=>{if(document.visibilityState==="visible"&&socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},30000);
   }else if(m.type==="GAME_OPTIONS"){handleGameOptions(m.options);}
   else if(m.type==="ROOM_STATE"&&m.data){handleRoomState(m.data);}
   else if(m.type==="WITHDRAWAL_STATUS_UPDATED"){setStatus("Withdrawal status updated: "+String(m.status||"").toUpperCase());if(socket&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:"GET_STATE"}));}

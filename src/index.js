@@ -1,3 +1,6 @@
+import { PostHog } from "posthog-node/edge";
+import { captureWorkerException, createPosthogClient, createPosthogConfigResponse } from "./posthog-observability.mjs";
+
 
 const NUMBER_CALL_INTERVAL_MS = 5000; // Shared 5-second interval for every lobby
 const PASSWORD_ITERATIONS = 100000;
@@ -172,8 +175,11 @@ function ownerJsonResponse(data,status=200,origin=OWNER_ORIGIN) {
 }
 
 export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
+  async fetch(request, env, ctx) {
+    let url;
+    try {
+      url = new URL(request.url);
+      if (url.pathname === "/observability/posthog-config") return createPosthogConfigResponse(env, request);
     const ownerJson = (data,status=200) => ownerJsonResponse(data,status,request.headers.get("Origin"));
     if (url.pathname === "/webhooks/verify-et" && request.method === "POST") {
       const startedAt=Date.now();
@@ -215,6 +221,8 @@ export default {
         console.log("verify-et webhook completed",JSON.stringify({stage,requestId,gameId:String(mapping.gameId),roomStatus:delivered.status,elapsedMs:Date.now()-startedAt}));
         return new Response(null,{status:204});
       } catch(error) {
+        const posthog = createPosthogClient(PostHog, env, ctx);
+        captureWorkerException(posthog, error, { environment: env.POSTHOG_ENVIRONMENT, method: request.method, path: url.pathname, stage: "verify-et-webhook" });
         console.error("verify-et webhook exception",JSON.stringify({stage,requestId,elapsedMs:Date.now()-startedAt,error:String(error?.stack||error)}));
         return new Response("Webhook processing failed at "+stage,{status:503});
       }
@@ -441,14 +449,29 @@ export default {
         return ownerJson(ownerReport,response.status);
       }
       if (url.pathname === "/owner/admins" && request.method === "POST") {
+        let diagnosticStage = "request-validation";
+        try {
         let body={}; try { body=await request.json(); } catch {}
         const phone=normalizePhone(body.phone), password=String(body.password||""), gameId=String(body.gameId||"").trim();
         const depositProvider=String(body.depositProvider||"").trim(),depositLabel=String(body.depositLabel||"").trim().slice(0,60),depositNumber=String(body.depositNumber||"").trim().slice(0,80);
         if (!phone || password.length<8 || password.length>128 || !/^[A-Za-z0-9_-]{3,80}$/.test(gameId) || !["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"].includes(depositProvider) || !depositLabel || !depositNumber) return ownerJson({error:"Enter valid Admin details and a supported deposit provider, label and account number."},400);
+        diagnosticStage = "password-hash";
         const salt=randomHex(16), passwordHash=await hashPassword(password,salt);
+        diagnosticStage = "registry-binding";
         const registryId=env.OWNER_REGISTRY.idFromName("global");
+        diagnosticStage = "registry-admin-create-fetch";
         const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-create",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId,salt,passwordHash,iterations:PASSWORD_ITERATIONS,active:true,createdAt:Date.now(),depositProvider,depositLabel,depositNumber})});
-        return ownerJson(await response.json(),response.status);
+        diagnosticStage = "registry-admin-create-response";
+        const responseText = await response.text();
+        let responseBody;
+        try { responseBody = JSON.parse(responseText); } catch { throw new Error(`OwnerRegistry returned non-JSON HTTP ${response.status}: ${responseText.slice(0,500)}`); }
+        return ownerJson(responseBody,response.status);
+        } catch (error) {
+          const posthog = createPosthogClient(PostHog, env, ctx);
+          captureWorkerException(posthog, error, { environment: env.POSTHOG_ENVIRONMENT, method: request.method, path: url.pathname, stage: "owner-admin-create" });
+          console.error("owner admin-create diagnostic", JSON.stringify({stage:diagnosticStage,error:String(error?.stack||error)}));
+          return ownerJson({error:"Admin creation failed.",diagnosticStage},500);
+        }
       }
       if (url.pathname === "/owner/admins/update" && request.method === "POST") {
         let body={}; try { body=await request.json(); } catch {}
@@ -497,6 +520,11 @@ export default {
       return env.BINGO_ROOMS.get(id).fetch(request);
     }
     return new Response("Not found", { status: 404 });
+    } catch (error) {
+      const posthog = createPosthogClient(PostHog, env, ctx);
+      captureWorkerException(posthog, error, { environment: env.POSTHOG_ENVIRONMENT, method: request.method, path: url?.pathname || "/", stage: "worker-fetch" });
+      throw error;
+    }
   }
 };
 
@@ -667,23 +695,36 @@ export class BingoRoom {
     const optionsMessage=JSON.stringify({type:"GAME_OPTIONS",options:this.getGameOptionList()});
     const optionsChanged=optionsMessage!==this.lastGameOptionsJSON;
     if(optionsChanged)this.lastGameOptionsJSON=optionsMessage;
-    if(roomMessage)for(const socket of roomSockets){
-      try{
-        const identity=socket.deserializeAttachment()||{};
-        if(identity.role==="player"){
-          const ownId=String(identity.playerId||"");
-          const playerView={...view,players:{...(view.players||{})}};
-          for(const [pid,p] of Object.entries(playerView.players)){
-            if(pid===ownId)continue;
-            const {walletBalance,phone,depositApproved,lastLoginAt,...publicPlayer}=p||{};
-            playerView.players[pid]=publicPlayer;
-          }
-          playerView.deposits=Object.fromEntries(Object.entries(playerView.deposits||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
-          playerView.withdrawals=Object.fromEntries(Object.entries(playerView.withdrawals||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
-          delete playerView.ownerRevenueEvents;delete playerView.passwordResetRequests;delete playerView.usedDepositReferences;
-          socket.send(JSON.stringify({type:"ROOM_STATE",data:playerView}));
-        }else if(identity.role==="admin")socket.send(roomMessage);
-      }catch(error){console.error("broadcastGameRoom socket delivery failed",error);}
+    if(roomMessage){
+      // Build privacy-filtered shared data once per broadcast, not once per player socket.
+      const publicPlayers={};
+      for(const [pid,p] of Object.entries(view.players||{})){
+        const {walletBalance,phone,depositApproved,lastLoginAt,...publicPlayer}=p||{};
+        publicPlayers[pid]=publicPlayer;
+      }
+      const depositsByPlayer={},withdrawalsByPlayer={};
+      for(const [id,item] of Object.entries(view.deposits||{})){
+        const pid=String(item?.playerId||"");
+        if(pid)(depositsByPlayer[pid]|| (depositsByPlayer[pid]={}))[id]=item;
+      }
+      for(const [id,item] of Object.entries(view.withdrawals||{})){
+        const pid=String(item?.playerId||"");
+        if(pid)(withdrawalsByPlayer[pid]|| (withdrawalsByPlayer[pid]={}))[id]=item;
+      }
+      for(const socket of roomSockets){
+        try{
+          const identity=socket.deserializeAttachment()||{};
+          if(identity.role==="player"){
+            const ownId=String(identity.playerId||"");
+            const playerView={...view,players:{...publicPlayers}};
+            if(ownId&&view.players?.[ownId])playerView.players[ownId]=view.players[ownId];
+            playerView.deposits=depositsByPlayer[ownId]||{};
+            playerView.withdrawals=withdrawalsByPlayer[ownId]||{};
+            delete playerView.ownerRevenueEvents;delete playerView.passwordResetRequests;delete playerView.usedDepositReferences;
+            socket.send(JSON.stringify({type:"ROOM_STATE",data:playerView}));
+          }else if(identity.role==="admin")socket.send(roomMessage);
+        }catch(error){console.error("broadcastGameRoom socket delivery failed",error);}
+      }
     }
     if(optionsChanged)for(const socket of sockets){try{socket.send(optionsMessage);}catch(error){console.error("broadcastGameRoom options delivery failed",error);}}
   }
@@ -1016,7 +1057,7 @@ export class BingoRoom {
       return;
     }
     let currentAdmin=null;try{currentAdmin=sender.deserializeAttachment();}catch{}
-    if(currentAdmin?.role==="admin" && currentAdmin.authType==="account"){
+    if(data.type!=="PING" && currentAdmin?.role==="admin" && currentAdmin.authType==="account"){
       const registryId=this.env.OWNER_REGISTRY.idFromName("global");
       const check=await this.env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-active?phone="+encodeURIComponent(currentAdmin.adminPhone||"")+"&gameId="+encodeURIComponent(this.roomState.gameId||""));
       const state=await check.json().catch(()=>({active:false}));
@@ -2369,8 +2410,19 @@ export class BingoRoom {
     if(Date.now()<deadline){await this.scheduleRoomAlarm(deadline);return;}
     await this.startAutomaticGame("80-second-server-timer");
   }
-  webSocketClose() {}
-  webSocketError() {}
+  webSocketClose(ws, code, reason, wasClean) {
+    if (wasClean || code === 1000 || code === 1001) return;
+    const posthog = createPosthogClient(PostHog, this.env, this.ctx);
+    captureWorkerException(posthog, new Error("Unexpected WebSocket close " + Number(code || 0)), {
+      environment: this.env.POSTHOG_ENVIRONMENT, method: "WEBSOCKET", path: "/room", stage: "websocket-close",
+    });
+  }
+  webSocketError(ws, error) {
+    const posthog = createPosthogClient(PostHog, this.env, this.ctx);
+    captureWorkerException(posthog, error, {
+      environment: this.env.POSTHOG_ENVIRONMENT, method: "WEBSOCKET", path: "/room", stage: "websocket-error",
+    });
+  }
 }
 
 export class OwnerRegistry {

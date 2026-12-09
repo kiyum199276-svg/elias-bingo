@@ -6,12 +6,36 @@
   "compatibility_date": "2026-11-25",
   "durable_objects": {
     "bindings": [
-      { "name": "BINGO_ROOMS", "class_name": "BingoRoom" },
-      { "name": "OWNER_REGISTRY", "class_name": "OwnerRegistry" }
+      {
+        "name": "BINGO_ROOMS",
+        "class_name": "BingoRoom"
+      },
+      {
+        "name": "OWNER_REGISTRY",
+        "class_name": "OwnerRegistry"
+      }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["BingoRoom"] },
-    { "tag": "v2", "new_sqlite_classes": ["OwnerRegistry"] }
-  ]
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "BingoRoom"
+      ]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": [
+        "OwnerRegistry"
+      ]
+    }
+  ],
+  "build": {
+    "command": "npm install --no-save --package-lock=false --ignore-scripts posthog-node@6"
+  },
+  "vars": {
+    "POSTHOG_PROJECT_TOKEN": "phc_sRsSyxHoxErHHT2BpizxcdDnSwMY2oHa7L4yrqUazfuy",
+    "POSTHOG_HOST": "https://us.i.posthog.com",
+    "POSTHOG_ENVIRONMENT": "staging"
+  }
 }
