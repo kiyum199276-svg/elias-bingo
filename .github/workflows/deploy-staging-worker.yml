@@ -6,6 +6,10 @@ on:
     branches:
       - scale-readiness
 
+concurrency:
+  group: elias-bingo-staging-load-tests
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -20,6 +24,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install PostHog SDK for observability tests
+        run: npm install --no-save --package-lock=false --ignore-scripts posthog-node@6
+
+      - name: Run PostHog observability tests
+        run: node --test test/posthog-observability.test.mjs
 
       - name: Deploy isolated staging Worker
         run: npx --yes wrangler@4 deploy --config wrangler.staging.jsonc
@@ -33,6 +42,21 @@ jobs:
           response="$(curl --retry 5 --retry-all-errors --retry-delay 2 --fail --silent --show-error "$STAGING_URL/")"
           test "$response" = "ELIAS BINGO SERVER ONLINE"
           echo "Staging Worker HTTP endpoint responded successfully."
+
+      - name: Verify staging PostHog configuration
+        env:
+          STAGING_URL: https://elias-bingo-staging.elum199276kk.workers.dev
+        run: |
+          node --input-type=module <<'NODE'
+          const response = await fetch(process.env.STAGING_URL + "/observability/posthog-config");
+          if (!response.ok) throw new Error("PostHog config endpoint returned HTTP " + response.status);
+          const config = await response.json();
+          if (!config.enabled || !config.token || config.host !== "https://us.i.posthog.com" || config.environment !== "staging") {
+            throw new Error("Staging PostHog configuration is incomplete.");
+          }
+          console.log("Staging PostHog exception capture configuration is enabled.");
+          NODE
+
 
       - name: Test staging Durable Object WebSocket game-room flow
         env:
