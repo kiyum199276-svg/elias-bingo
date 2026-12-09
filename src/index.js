@@ -441,14 +441,27 @@ export default {
         return ownerJson(ownerReport,response.status);
       }
       if (url.pathname === "/owner/admins" && request.method === "POST") {
+        let diagnosticStage = "request-validation";
+        try {
         let body={}; try { body=await request.json(); } catch {}
         const phone=normalizePhone(body.phone), password=String(body.password||""), gameId=String(body.gameId||"").trim();
         const depositProvider=String(body.depositProvider||"").trim(),depositLabel=String(body.depositLabel||"").trim().slice(0,60),depositNumber=String(body.depositNumber||"").trim().slice(0,80);
         if (!phone || password.length<8 || password.length>128 || !/^[A-Za-z0-9_-]{3,80}$/.test(gameId) || !["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"].includes(depositProvider) || !depositLabel || !depositNumber) return ownerJson({error:"Enter valid Admin details and a supported deposit provider, label and account number."},400);
+        diagnosticStage = "password-hash";
         const salt=randomHex(16), passwordHash=await hashPassword(password,salt);
+        diagnosticStage = "registry-binding";
         const registryId=env.OWNER_REGISTRY.idFromName("global");
+        diagnosticStage = "registry-admin-create-fetch";
         const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-create",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId,salt,passwordHash,iterations:PASSWORD_ITERATIONS,active:true,createdAt:Date.now(),depositProvider,depositLabel,depositNumber})});
-        return ownerJson(await response.json(),response.status);
+        diagnosticStage = "registry-admin-create-response";
+        const responseText = await response.text();
+        let responseBody;
+        try { responseBody = JSON.parse(responseText); } catch { throw new Error(`OwnerRegistry returned non-JSON HTTP ${response.status}: ${responseText.slice(0,500)}`); }
+        return ownerJson(responseBody,response.status);
+        } catch (error) {
+          console.error("owner admin-create diagnostic", JSON.stringify({stage:diagnosticStage,error:String(error?.stack||error)}));
+          return ownerJson({error:"Admin creation failed.",diagnosticStage},500);
+        }
       }
       if (url.pathname === "/owner/admins/update" && request.method === "POST") {
         let body={}; try { body=await request.json(); } catch {}
