@@ -26,6 +26,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Verify PostHog observability helpers
+        run: node --test test/posthog-observability.test.mjs
       - name: Deploy isolated staging Worker
         run: npx --yes wrangler@4 deploy --config wrangler.staging.jsonc
         env:
