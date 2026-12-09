@@ -1029,7 +1029,7 @@ export class BingoRoom {
       return;
     }
     let currentAdmin=null;try{currentAdmin=sender.deserializeAttachment();}catch{}
-    if(currentAdmin?.role==="admin" && currentAdmin.authType==="account"){
+    if(data.type!=="PING" && currentAdmin?.role==="admin" && currentAdmin.authType==="account"){
       const registryId=this.env.OWNER_REGISTRY.idFromName("global");
       const check=await this.env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-active?phone="+encodeURIComponent(currentAdmin.adminPhone||"")+"&gameId="+encodeURIComponent(this.roomState.gameId||""));
       const state=await check.json().catch(()=>({active:false}));
