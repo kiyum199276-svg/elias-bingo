@@ -48,7 +48,7 @@ jobs:
           grep -Fx "ELIAS BINGO SERVER ONLINE" /tmp/staging-response.txt
 
   broadcast-load:
-    name: Broadcast load (2,500 total players across 25 rooms)
+    name: Broadcast load (5,000 total players across 25 rooms)
     needs: deploy-staging
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -67,7 +67,7 @@ jobs:
           STAGING_OWNER_PASSWORD: ${{ secrets.STAGING_OWNER_PASSWORD }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           SHARD_ID: "1"
-          PLAYERS: "2500"
+          PLAYERS: "5000"
           GAMES: "25"
           HOLD_MS: "900000"
         run: node test/staging-distributed-broadcast-load.mjs
