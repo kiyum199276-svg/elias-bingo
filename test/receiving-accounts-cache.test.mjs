@@ -23,7 +23,7 @@ function makeRoom(responses) {
         assert.equal(id, "global-registry");
         return {
           async fetch(url) {
-            assert.match(url, /receiving-list\\?gameId=CACHE-TEST$/);
+            assert.match(url, /receiving-list\?gameId=CACHE-TEST$/);
             calls += 1;
             const response = responses.shift();
             if (!response) throw new Error("Unexpected registry request");
