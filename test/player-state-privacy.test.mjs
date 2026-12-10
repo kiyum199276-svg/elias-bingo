@@ -113,9 +113,6 @@ test("broadcast sends full state only to admins and redacted state to players", 
   const adminState = admin.messages.find(m => m.type === "ROOM_STATE");
   assert.ok(playerState, JSON.stringify({ player: player.messages, admin: admin.messages, anonymous: anonymous.messages }));
   assertPlayerRedacted(playerState.data);
-  assert.deepEqual(Object.keys(playerState.data.players), ["p1"]);
-  assert.equal(playerState.data.approvedCardCount, 2);
-  assert.equal(playerState.data.walletPurchasedCardCount, 2);
   assert.equal(adminState?.data?.players?.p2?.walletBalance, 700);
   assert.equal(anonymous.messages.some(m => m.type === "ROOM_STATE"), false);
 });
@@ -131,6 +128,9 @@ test("lobby broadcast sends full state only to admins and redacted state to play
   const adminState = admin.messages.find(m => m.type === "ROOM_STATE");
   assert.ok(playerState, JSON.stringify({ player: player.messages, admin: admin.messages, anonymous: anonymous.messages, roomKeys: Object.keys(room.gameRooms) }));
   assertPlayerRedacted(playerState.data);
+  assert.deepEqual(Object.keys(playerState.data.players), ["p1"]);
+  assert.equal(playerState.data.approvedCardCount, 2);
+  assert.equal(playerState.data.walletPurchasedCardCount, 2);
   assert.equal(adminState?.data?.players?.p2?.walletBalance, 700);
   assert.equal(anonymous.messages.some(m => m.type === "ROOM_STATE"), false);
 });
