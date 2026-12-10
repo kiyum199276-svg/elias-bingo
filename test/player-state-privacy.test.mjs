@@ -32,8 +32,8 @@ function makeRoom() {
       gameStarted: false,
       pattern: "all5",
       players: {
-        p1: { approvedCards: [1], cardPurchases: [{ cards: [1], paymentMethod: "wallet" }] },
-        p2: { approvedCards: [2], cardPurchases: [{ cards: [2], paymentMethod: "wallet" }] },
+        p1: { approvedCards: [1], cardPurchases: [{ cards: [1], paymentMethod: "wallet", gameRound: 1 }] },
+        p2: { approvedCards: [2], cardPurchases: [{ cards: [2], paymentMethod: "wallet", gameRound: 1 }] },
       },
     },
   };
