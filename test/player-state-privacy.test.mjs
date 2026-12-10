@@ -132,3 +132,36 @@ test("lobby broadcast sends full state only to admins and redacted state to play
   assert.equal(adminState?.data?.players?.p2?.walletBalance, 700);
   assert.equal(anonymous.messages.some(m => m.type === "ROOM_STATE"), false);
 });
+test("broadcast computes shared player summary once and keeps each player's financial records isolated", () => {
+  const room = makeRoom();
+  const playerOne = socket({ role: "player", playerId: "p1", gameOptionId: "auto-5" });
+  const playerTwo = socket({ role: "player", playerId: "p2", gameOptionId: "auto-5" });
+  room.ctx.getWebSockets = () => [playerOne, playerTwo];
+  let summaryBuilds = 0;
+  const createSummary = room.createPlayerVisibleStateContext.bind(room);
+  room.createPlayerVisibleStateContext = (...args) => {
+    summaryBuilds += 1;
+    return createSummary(...args);
+  };
+
+  room.broadcast({ type: "ROOM_STATE", data: room.roomState });
+
+  assert.equal(summaryBuilds, 1);
+  const stateOne = playerOne.messages.find(message => message.type === "ROOM_STATE")?.data;
+  const stateTwo = playerTwo.messages.find(message => message.type === "ROOM_STATE")?.data;
+  assert.ok(stateOne);
+  assert.ok(stateTwo);
+  assert.deepEqual(Object.keys(stateOne.players), ["p1"]);
+  assert.deepEqual(Object.keys(stateTwo.players), ["p2"]);
+  assert.deepEqual(Object.keys(stateOne.deposits), ["d1"]);
+  assert.deepEqual(Object.keys(stateTwo.deposits), ["d2"]);
+  assert.deepEqual(Object.keys(stateOne.withdrawals), ["w1"]);
+  assert.deepEqual(Object.keys(stateTwo.withdrawals), ["w2"]);
+  assert.equal(stateOne.roomPlayerCount, 2);
+  assert.equal(stateTwo.roomPlayerCount, 2);
+  assert.equal(stateOne.approvedCardCount, 2);
+  assert.equal(stateTwo.approvedCardCount, 2);
+  assert.equal(stateOne.walletCardsPurchasedThisRound, 2);
+  assert.equal(stateTwo.walletCardsPurchasedThisRound, 2);
+});
+
