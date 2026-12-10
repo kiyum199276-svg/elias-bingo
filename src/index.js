@@ -697,11 +697,12 @@ export class BingoRoom {
     const optionsChanged=optionsMessage!==this.lastGameOptionsJSON;
     if(optionsChanged)this.lastGameOptionsJSON=optionsMessage;
     if(roomMessage){
+      const playerSummary=this.createPlayerVisibleStateContext(view,optionId);
       for(const socket of roomSockets){
         try{
           const identity=socket.deserializeAttachment()||{};
           if(identity.role==="player"){
-            const playerView=this.createPlayerVisibleState(view,identity.playerId,optionId);
+            const playerView=this.createPlayerVisibleState(view,identity.playerId,optionId,playerSummary);
             socket.send(JSON.stringify({type:"ROOM_STATE",data:playerView}));
           }else if(identity.role==="admin")socket.send(roomMessage);
         }catch(error){console.error("broadcastGameRoom socket delivery failed",error);}
@@ -2300,37 +2301,68 @@ export class BingoRoom {
     return changed;
   }
   async saveState() { this.pruneFinancialHistory(); this.roomState.updatedAt = Date.now(); await this.ctx.storage.put("roomState", this.roomState); }
-  createPlayerVisibleState(state, playerId, optionId = "") {
-    const ownId=String(playerId||"");
-    const visible={...state,players:{}};
-    if(ownId&&state.players?.[ownId])visible.players[ownId]=state.players[ownId];
+  createPlayerVisibleStateContext(state, optionId = "") {
     const allPlayers=state.players||{};
     const gamePlayers=this.gameRooms?.[optionId]?.players;
     const purchasePlayers=gamePlayers&&typeof gamePlayers==="object"?gamePlayers:allPlayers;
     const round=Number(this.gameRooms?.[optionId]?.gameRound??state.gameRound)||0;
-    visible.roomPlayerCount=Object.keys(allPlayers).length;
-    visible.approvedCardCount=Object.values(allPlayers).reduce((sum,p)=>sum+(Array.isArray(p?.approvedCards)?p.approvedCards.length:0),0);
-    visible.walletCardsPurchasedThisRound=Object.values(purchasePlayers).reduce((sum,p)=>sum+(Array.isArray(p?.cardPurchases)?p.cardPurchases.reduce((count,item)=>count+(item&&item.paymentMethod==="wallet"&&Number(item.gameRound)===round&&Array.isArray(item.cards)?item.cards.length:0),0):0),0);
-    visible.deposits=Object.fromEntries(Object.entries(state.deposits||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
-    visible.withdrawals=Object.fromEntries(Object.entries(state.withdrawals||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
+    const depositsByPlayer=new Map(),withdrawalsByPlayer=new Map();
+    for(const [id,item] of Object.entries(state.deposits||{})){
+      const playerId=String(item?.playerId||"");
+      if(!playerId)continue;
+      if(!depositsByPlayer.has(playerId))depositsByPlayer.set(playerId,[]);
+      depositsByPlayer.get(playerId).push([id,item]);
+    }
+    for(const [id,item] of Object.entries(state.withdrawals||{})){
+      const playerId=String(item?.playerId||"");
+      if(!playerId)continue;
+      if(!withdrawalsByPlayer.has(playerId))withdrawalsByPlayer.set(playerId,[]);
+      withdrawalsByPlayer.get(playerId).push([id,item]);
+    }
+    let approvedCardCount=0,walletCardsPurchasedThisRound=0;
+    for(const player of Object.values(allPlayers))approvedCardCount+=Array.isArray(player?.approvedCards)?player.approvedCards.length:0;
+    for(const player of Object.values(purchasePlayers)){
+      for(const purchase of Array.isArray(player?.cardPurchases)?player.cardPurchases:[]){
+        if(purchase?.paymentMethod==="wallet"&&Number(purchase.gameRound)===round&&Array.isArray(purchase.cards))walletCardsPurchasedThisRound+=purchase.cards.length;
+      }
+    }
+    return {roomPlayerCount:Object.keys(allPlayers).length,approvedCardCount,walletCardsPurchasedThisRound,depositsByPlayer,withdrawalsByPlayer};
+  }
+  createPlayerVisibleState(state, playerId, optionId = "", shared = null) {
+    const ownId=String(playerId||"");
+    const summary=shared||this.createPlayerVisibleStateContext(state,optionId);
+    const visible={...state,players:{}};
+    if(ownId&&state.players?.[ownId])visible.players[ownId]=state.players[ownId];
+    visible.roomPlayerCount=summary.roomPlayerCount;
+    visible.approvedCardCount=summary.approvedCardCount;
+    visible.walletCardsPurchasedThisRound=summary.walletCardsPurchasedThisRound;
+    visible.deposits=Object.fromEntries(summary.depositsByPlayer.get(ownId)||[]);
+    visible.withdrawals=Object.fromEntries(summary.withdrawalsByPlayer.get(ownId)||[]);
     delete visible.ownerRevenueEvents;delete visible.passwordResetRequests;delete visible.usedDepositReferences;
     return visible;
   }
   broadcast(data) {
-    for (const socket of this.ctx.getWebSockets()) {
-      try {
-        const identity=socket.deserializeAttachment()||{},optionId=String(identity.gameOptionId||"");
+    const sockets=this.ctx.getWebSockets(),playerViews=new Map();
+    for(const socket of sockets){
+      try{
+        const identity=socket.deserializeAttachment()||{};
         if(data?.type==="ROOM_STATE"&&identity.role==="player"){
-          let state;
-          if(optionId&&this.gameRooms?.[optionId]){
-            const game=this.gameRooms[optionId];
-            state={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
-            for(const [pid,p] of Object.entries(state.players)){const gp=game.players?.[pid]||{};state.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};}
-          }else state={...this.roomState,players:{...(this.roomState.players||{})}};
-          const playerState=this.createPlayerVisibleState(state,identity.playerId,optionId);
+          const optionId=String(identity.gameOptionId||"");
+          let cached=playerViews.get(optionId);
+          if(!cached){
+            let state;
+            if(optionId&&this.gameRooms?.[optionId]){
+              const game=this.gameRooms[optionId];
+              state={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
+              for(const [pid,p] of Object.entries(state.players)){const gp=game.players?.[pid]||{};state.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};}
+            }else state={...this.roomState,players:{...(this.roomState.players||{})}};
+            cached={state,summary:this.createPlayerVisibleStateContext(state,optionId)};
+            playerViews.set(optionId,cached);
+          }
+          const playerState=this.createPlayerVisibleState(cached.state,identity.playerId,optionId,cached.summary);
           socket.send(JSON.stringify({type:"ROOM_STATE",data:playerState}));
         }else if(identity.role==="admin")socket.send(JSON.stringify(data));
-      } catch {}
+      }catch{}
     }
   }
   async settleAutomaticWinnerCards() {
