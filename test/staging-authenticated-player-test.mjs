@@ -181,11 +181,14 @@ try {
 
     await Promise.all(clients.map(async client => {
       const state = await client.waitFor(
-        m => m.type === "ROOM_STATE" && Object.keys(m.data?.players || {}).length === roomSizes[roomIndex],
-        "ROOM_STATE with every authenticated player",
+        m => m.type === "ROOM_STATE" && Number(m.data?.roomPlayerCount) === roomSizes[roomIndex],
+        "ROOM_STATE with aggregate authenticated-player count",
         20000
       );
-      assert.equal(Object.keys(state.data.players).length, roomSizes[roomIndex]);
+      assert.equal(Number(state.data.roomPlayerCount), roomSizes[roomIndex]);
+      assert.equal(Object.keys(state.data.players || {}).length, 1,
+        "Player state should include only the authenticated player's private record.");
+      assert.ok(state.data.players[client.playerId] || Object.values(state.data.players || {}).length === 1);
     }));
 
     // Release this game's WebSockets before opening the next room. This keeps
@@ -197,7 +200,7 @@ try {
   }
 
   console.log(`PASS: ${createdPlayerCount}/${PLAYER_COUNT} synthetic players authenticated over live staging WebSockets across ${roomSizes.length} games.`);
-  console.log("PASS: every player received the room-state broadcast containing all authenticated players in their isolated game.");
+  console.log("PASS: every player received a compact private state and the aggregate authenticated-player count.");
   console.log("Scope: authentication and room broadcasts only; no card purchases, wallet credits, deposits, withdrawals, or production data were used.");
 } finally {
   for (const ws of sockets) {
