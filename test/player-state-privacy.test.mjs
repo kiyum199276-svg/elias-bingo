@@ -62,10 +62,11 @@ function socket(identity = {}) {
 function assertPlayerRedacted(state) {
   assert.equal(state.players.p1.walletBalance, 90);
   assert.equal(state.players.p1.phone, "251900000001");
-  assert.equal(state.players.p2.walletBalance, undefined);
-  assert.equal(state.players.p2.phone, undefined);
-  assert.equal(state.players.p2.depositApproved, undefined);
-  assert.equal(state.players.p2.lastLoginAt, undefined);
+  assert.deepEqual(Object.keys(state.players), ["p1"]);
+  assert.equal(state.players.p2, undefined);
+  assert.equal(state.roomPlayerCount, 2);
+  assert.equal(state.approvedCardCount, 2);
+  assert.equal(state.walletCardsPurchasedThisRound, 2);
   assert.deepEqual(Object.keys(state.deposits), ["d1"]);
   assert.deepEqual(Object.keys(state.withdrawals), ["w1"]);
   assert.equal(state.ownerRevenueEvents, undefined);
