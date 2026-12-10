@@ -2440,17 +2440,35 @@ export class BingoRoom {
     await this.startAutomaticGame("80-second-server-timer");
   }
   webSocketClose(ws, code, reason, wasClean) {
-    if (wasClean || code === 1000 || code === 1001) return;
-    const posthog = createPosthogClient(PostHog, this.env, this.ctx);
-    captureWorkerException(posthog, new Error("Unexpected WebSocket close " + Number(code || 0)), {
-      environment: this.env.POSTHOG_ENVIRONMENT, method: "WEBSOCKET", path: "/room", stage: "websocket-close",
-    });
+    // A room-wide platform interruption can close hundreds of sockets together.
+    // Keep this handler synchronous and local: one PostHog flush per socket would
+    // amplify the incident and obscure the original Durable Object failure.
+    let attachment = {};
+    try { attachment = ws.deserializeAttachment() || {}; } catch {}
+    let remainingSockets = null;
+    try { remainingSockets = this.ctx.getWebSockets().length; } catch {}
+    console.warn("BINGO_WEBSOCKET_CLOSE " + JSON.stringify({
+      timestamp: new Date().toISOString(),
+      requestedGameId: String(attachment.requestedGameId || "").slice(0, 80),
+      gameOptionId: String(attachment.gameOptionId || "").slice(0, 40),
+      role: String(attachment.role || "unidentified").slice(0, 20),
+      code: Number(code || 0),
+      reason: String(reason || "").slice(0, 160),
+      wasClean: Boolean(wasClean),
+      remainingSockets,
+    }));
   }
   webSocketError(ws, error) {
-    const posthog = createPosthogClient(PostHog, this.env, this.ctx);
-    captureWorkerException(posthog, error, {
-      environment: this.env.POSTHOG_ENVIRONMENT, method: "WEBSOCKET", path: "/room", stage: "websocket-error",
-    });
+    let attachment = {};
+    try { attachment = ws.deserializeAttachment() || {}; } catch {}
+    console.error("BINGO_WEBSOCKET_ERROR " + JSON.stringify({
+      timestamp: new Date().toISOString(),
+      requestedGameId: String(attachment.requestedGameId || "").slice(0, 80),
+      gameOptionId: String(attachment.gameOptionId || "").slice(0, 40),
+      role: String(attachment.role || "unidentified").slice(0, 20),
+      errorName: String(error?.name || "Error").slice(0, 80),
+      errorMessage: String(error?.message || error || "Unknown WebSocket error").slice(0, 200),
+    }));
   }
 }
 
