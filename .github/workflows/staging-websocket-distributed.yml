@@ -1,11 +1,14 @@
 name: Staging Distributed WebSocket Capacity Test
 
 on:
-  # Staging-only run on this isolated branch; never on main or production.
-  push:
-    branches:
-      - bottleneck/phase-1-reduce-admin-polling
+  # Manual staging-only verification of the optimized PR #25 branch.
   workflow_dispatch:
+    inputs:
+      confirm_2500_player_test:
+        description: 'Confirm current Durable Objects quota has been checked and 2,500-player staging test is approved'
+        required: true
+        type: boolean
+        default: false
 
 # Share one staging traffic lock with the broadcast workflow and staging deploy.
 concurrency:
@@ -17,24 +20,31 @@ permissions:
 
 jobs:
   staging-capacity-ramp:
-    name: Gradual ramp to 5,000 staging clients
+    name: Gradual ramp to 2,500 staging clients
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
-          ref: bottleneck/phase-1-reduce-admin-polling
+          ref: bottleneck/cache-player-broadcast-summary
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Gradually open and hold 5,000 staging WebSockets
+      - name: Require explicit quota and test confirmation
+        run: |
+          if [ '${{ inputs.confirm_2500_player_test }}' != 'true' ]; then
+            echo '::error::Confirm Durable Objects quota and staging test approval before opening connections.'
+            exit 1
+          fi
+
+      - name: Gradually open and hold 2,500 staging WebSockets
         env:
           STAGING_URL: https://elias-bingo-staging.elum199276kk.workers.dev
-          PLAYERS: "5000"
+          PLAYERS: "2500"
           GAMES: "25"
           BATCH: "10"
           BATCH_DELAY_MS: "1000"
