@@ -40,6 +40,7 @@ const sockets = [];
 const records = [];
 const failureSamples = [];
 const latencyMs = [];
+const roomDisconnects = {};
 let failed = 0;
 let unexpectedDisconnects = 0;
 let heartbeatSent = 0;
@@ -70,7 +71,7 @@ function connect(playerIndex) {
   const url = new URL(`/room/${gameId}`, wsBase);
   const ws = new WebSocket(url);
   sockets.push(ws);
-  const record = { player: playerIndex + 1, game: gameIndex + 1, socket: ws, openedAt: null, pendingAt: null, nextPingAt: null, initialPong: false, closed: false };
+  const record = { player: playerIndex + 1, game: gameIndex + 1, gameId, socket: ws, openedAt: null, pendingAt: null, nextPingAt: null, initialPong: false, closed: false };
   records.push(record);
 
   return new Promise((resolve, reject) => {
@@ -112,6 +113,15 @@ function connect(playerIndex) {
     });
     ws.addEventListener("close", (event) => {
       record.closed = true;
+      record.closedAt = Date.now();
+      record.closeCode = event.code;
+      record.wasClean = event.wasClean;
+      const roomKey = String(record.game);
+      const room = roomDisconnects[roomKey] || (roomDisconnects[roomKey] = { gameId: record.gameId, disconnects: 0, firstAt: null, lastAt: null, closeCodes: {} });
+      room.disconnects++;
+      room.firstAt = room.firstAt || record.closedAt;
+      room.lastAt = record.closedAt;
+      room.closeCodes[String(event.code)] = (room.closeCodes[String(event.code)] || 0) + 1;
       if (!intentionalClose) {
         unexpectedDisconnects++;
         const message = `Player ${playerIndex + 1} disconnected; code=${event.code}; clean=${event.wasClean}; reason=${String(event.reason || "").slice(0,120)}`;
@@ -234,7 +244,7 @@ const holdDurationMs = holdEndedAt - holdStartedAt;
 const summary = {
   runId, target: wsBase.origin, targetPlayers: players, rooms: games,
   rampDurationMs, peakOpenSockets, finalOpenSockets,
-  unexpectedDisconnects, heartbeatsSent: heartbeatSent, heartbeatsReceived: heartbeatReceived,
+  unexpectedDisconnects, roomDisconnects, heartbeatsSent: heartbeatSent, heartbeatsReceived: heartbeatReceived,
   heartbeatLatencyMs: { p50: percentile(latencyMs, 0.50), p95: percentile(latencyMs, 0.95), p99: percentile(latencyMs, 0.99), samples: latencyMs.length },
   holdDurationMs, failures: failed, failureSamples,
   passed: failed === 0 && peakOpenSockets === players && finalOpenSockets === players && unexpectedDisconnects === 0 && holdDurationMs >= holdMs && heartbeatReceived === heartbeatSent
@@ -244,7 +254,7 @@ console.log("CAPACITY SUMMARY " + JSON.stringify(summary));
 closeSockets();
 if (!summary.passed) {
   process.exitCode = 1;
-  console.error("LOAD TEST FAILED: 5,000 sustained connections were not proven.");
+  console.error(`LOAD TEST FAILED: ${players.toLocaleString()} sustained connections were not proven.`);
 } else {
   console.log("SUSTAINED CONNECTION TEST PASSED. This proves WebSocket connection/heartbeat capacity only, not full gameplay or payment correctness.");
 }
