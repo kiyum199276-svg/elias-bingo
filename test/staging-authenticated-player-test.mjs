@@ -56,7 +56,7 @@ function connectPlayer(gameId, player) {
         waiter.resolve(message);
       } else if (message.type === "ROOM_STATE") {
         // Keep only the newest room snapshot while no waiter is attached.
-        // The server broadcasts a full snapshot after every join; retaining
+        // The server broadcasts room snapshots after joins; retaining
         // all snapshots grows quadratically with players in a busy room.
         const previous = queue.findIndex(item => item.type === "ROOM_STATE");
         if (previous >= 0) queue[previous] = message;
@@ -106,7 +106,7 @@ function connectPlayer(gameId, player) {
         const auth = await waitFor(m => m.type === "PLAYER_AUTH_OK", "PLAYER_AUTH_OK", 60000);
         assert.equal(auth.playerId, player.playerId);
         settled = true;
-        resolve({ ws, waitFor });
+        resolve({ ws, waitFor, playerId: player.playerId });
       } catch (error) {
         settled = true;
         reject(error);
@@ -188,7 +188,7 @@ try {
       assert.equal(Number(state.data.roomPlayerCount), roomSizes[roomIndex]);
       assert.equal(Object.keys(state.data.players || {}).length, 1,
         "Player state should include only the authenticated player's private record.");
-      assert.ok(state.data.players[client.playerId] || Object.values(state.data.players || {}).length === 1);
+      assert.ok(state.data.players[client.playerId], "Player state must include only this authenticated player record.");
     }));
 
     // Release this game's WebSockets before opening the next room. This keeps
