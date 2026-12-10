@@ -697,31 +697,11 @@ export class BingoRoom {
     const optionsChanged=optionsMessage!==this.lastGameOptionsJSON;
     if(optionsChanged)this.lastGameOptionsJSON=optionsMessage;
     if(roomMessage){
-      // Build privacy-filtered shared data once per broadcast, not once per player socket.
-      const publicPlayers={};
-      for(const [pid,p] of Object.entries(view.players||{})){
-        const {walletBalance,phone,depositApproved,lastLoginAt,...publicPlayer}=p||{};
-        publicPlayers[pid]=publicPlayer;
-      }
-      const depositsByPlayer={},withdrawalsByPlayer={};
-      for(const [id,item] of Object.entries(view.deposits||{})){
-        const pid=String(item?.playerId||"");
-        if(pid)(depositsByPlayer[pid]|| (depositsByPlayer[pid]={}))[id]=item;
-      }
-      for(const [id,item] of Object.entries(view.withdrawals||{})){
-        const pid=String(item?.playerId||"");
-        if(pid)(withdrawalsByPlayer[pid]|| (withdrawalsByPlayer[pid]={}))[id]=item;
-      }
       for(const socket of roomSockets){
         try{
           const identity=socket.deserializeAttachment()||{};
           if(identity.role==="player"){
-            const ownId=String(identity.playerId||"");
-            const playerView={...view,players:{...publicPlayers}};
-            if(ownId&&view.players?.[ownId])playerView.players[ownId]=view.players[ownId];
-            playerView.deposits=depositsByPlayer[ownId]||{};
-            playerView.withdrawals=withdrawalsByPlayer[ownId]||{};
-            delete playerView.ownerRevenueEvents;delete playerView.passwordResetRequests;delete playerView.usedDepositReferences;
+            const playerView=this.createPlayerVisibleState(view,identity.playerId,optionId);
             socket.send(JSON.stringify({type:"ROOM_STATE",data:playerView}));
           }else if(identity.role==="admin")socket.send(roomMessage);
         }catch(error){console.error("broadcastGameRoom socket delivery failed",error);}
@@ -1098,20 +1078,9 @@ export class BingoRoom {
       }
       let visibleState=state;
       if(identity.role==="player"){
-        // The initial lobby-selection response must follow the same privacy
-        // rules as GET_STATE and live broadcasts.
-        visibleState={...state,players:{...(state.players||{})}};
-        const ownId=String(identity.playerId||"");
-        for(const [pid,p] of Object.entries(visibleState.players)){
-          if(pid===ownId)continue;
-          const {walletBalance,phone,depositApproved,lastLoginAt,...publicPlayer}=p||{};
-          visibleState.players[pid]=publicPlayer;
-        }
-        visibleState.deposits=Object.fromEntries(Object.entries(visibleState.deposits||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
-        visibleState.withdrawals=Object.fromEntries(Object.entries(visibleState.withdrawals||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
-        delete visibleState.ownerRevenueEvents;
-        delete visibleState.passwordResetRequests;
-        delete visibleState.usedDepositReferences;
+        // Player clients need their own account plus aggregate game counts,
+        // not every other player's account and purchase history.
+        visibleState=this.createPlayerVisibleState(state,identity.playerId,optionId);
       }
       sender.send(JSON.stringify({type:"GAME_SELECTED",gameOptionId:optionId,gameState:visibleState,options:this.getGameOptionList()}));
       sender.send(JSON.stringify({type:"ROOM_STATE",data:visibleState}));
@@ -1215,17 +1184,7 @@ export class BingoRoom {
         }
       }else state={...this.roomState,players:{...(this.roomState.players||{})}};
       if(identity.role==="player"){
-        const ownId=String(identity.playerId);
-        for(const [pid,p] of Object.entries(state.players)){
-          if(pid===ownId)continue;
-          const {walletBalance,phone,depositApproved,lastLoginAt,...publicPlayer}=p||{};
-          state.players[pid]=publicPlayer;
-        }
-        state.deposits=Object.fromEntries(Object.entries(state.deposits||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
-        state.withdrawals=Object.fromEntries(Object.entries(state.withdrawals||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
-        delete state.ownerRevenueEvents;
-        delete state.passwordResetRequests;
-        delete state.usedDepositReferences;
+        state=this.createPlayerVisibleState(state,identity.playerId,optionId);
       }
       sender.send(JSON.stringify({type:"ROOM_STATE",data:state}));
       return;
@@ -2341,6 +2300,22 @@ export class BingoRoom {
     return changed;
   }
   async saveState() { this.pruneFinancialHistory(); this.roomState.updatedAt = Date.now(); await this.ctx.storage.put("roomState", this.roomState); }
+  createPlayerVisibleState(state, playerId, optionId = "") {
+    const ownId=String(playerId||"");
+    const visible={...state,players:{}};
+    if(ownId&&state.players?.[ownId])visible.players[ownId]=state.players[ownId];
+    const allPlayers=state.players||{};
+    const gamePlayers=this.gameRooms?.[optionId]?.players;
+    const purchasePlayers=gamePlayers&&typeof gamePlayers==="object"?gamePlayers:allPlayers;
+    const round=Number(this.gameRooms?.[optionId]?.gameRound??state.gameRound)||0;
+    visible.roomPlayerCount=Object.keys(allPlayers).length;
+    visible.approvedCardCount=Object.values(allPlayers).reduce((sum,p)=>sum+(Array.isArray(p?.approvedCards)?p.approvedCards.length:0),0);
+    visible.walletCardsPurchasedThisRound=Object.values(purchasePlayers).reduce((sum,p)=>sum+(Array.isArray(p?.cardPurchases)?p.cardPurchases.reduce((count,item)=>count+(item&&item.paymentMethod==="wallet"&&Number(item.gameRound)===round&&Array.isArray(item.cards)?item.cards.length:0),0):0),0);
+    visible.deposits=Object.fromEntries(Object.entries(state.deposits||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
+    visible.withdrawals=Object.fromEntries(Object.entries(state.withdrawals||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
+    delete visible.ownerRevenueEvents;delete visible.passwordResetRequests;delete visible.usedDepositReferences;
+    return visible;
+  }
   broadcast(data) {
     for (const socket of this.ctx.getWebSockets()) {
       try {
@@ -2352,16 +2327,8 @@ export class BingoRoom {
             state={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
             for(const [pid,p] of Object.entries(state.players)){const gp=game.players?.[pid]||{};state.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};}
           }else state={...this.roomState,players:{...(this.roomState.players||{})}};
-          const ownId=String(identity.playerId||"");
-          for(const [pid,p] of Object.entries(state.players)){
-            if(pid===ownId)continue;
-            const {walletBalance,phone,depositApproved,lastLoginAt,...publicPlayer}=p||{};
-            state.players[pid]=publicPlayer;
-          }
-          state.deposits=Object.fromEntries(Object.entries(state.deposits||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
-          state.withdrawals=Object.fromEntries(Object.entries(state.withdrawals||{}).filter(([,item])=>String(item?.playerId||"")===ownId));
-          delete state.ownerRevenueEvents;delete state.passwordResetRequests;delete state.usedDepositReferences;
-          socket.send(JSON.stringify({type:"ROOM_STATE",data:state}));
+          const playerState=this.createPlayerVisibleState(state,identity.playerId,optionId);
+          socket.send(JSON.stringify({type:"ROOM_STATE",data:playerState}));
         }else if(identity.role==="admin")socket.send(JSON.stringify(data));
       } catch {}
     }
