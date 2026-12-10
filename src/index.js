@@ -4,6 +4,7 @@ import { captureWorkerException, createPosthogClient, createPosthogConfigRespons
 
 const NUMBER_CALL_INTERVAL_MS = 5000; // Shared 5-second interval for every lobby
 const PASSWORD_ITERATIONS = 100000;
+const RECEIVING_ACCOUNTS_CACHE_TTL_MS = 10000;
 
 function getBankTransactionTimestamp(value) {
   const keys = ["transactionDate","transaction_date","date","paidAt","paid_at","createdAt","created_at","timestamp","time","completedAt","completed_at","transactionTime","transaction_time"];
@@ -1565,7 +1566,7 @@ export class BingoRoom {
       if (!player) { sender.send(JSON.stringify({type:"ERROR",message:"Player is not connected"})); return; }
       if (!Number.isFinite(amount) || amount < 50 || amount > 5000) { sender.send(JSON.stringify({type:"ERROR",message:"Deposit amount must be between 50 and 5,000 ETB."})); return; }
       if (reference.length < 3) { sender.send(JSON.stringify({type:"ERROR",message:"Enter a valid payment reference"})); return; }
-      await this.refreshReceivingAccounts();
+      await this.refreshReceivingAccounts(true);
       const receivingAccount=(this.roomState.availableReceivingAccounts||[]).find(x=>x.id===accountId);
       if(!receivingAccount){sender.send(JSON.stringify({type:"ERROR",message:"Choose an active receiving account registered by the Owner."}));return;}
       const normalizedReference = reference.toUpperCase();
@@ -2275,13 +2276,42 @@ export class BingoRoom {
     await this.scheduleRoomAlarm(Number(this.roomState.autoStartStartedAt)+80000);
     await this.saveState();
   }
-  async refreshReceivingAccounts() {
+  async refreshReceivingAccounts(force = false) {
+    const now=Date.now();
+    if(!force){
+      const cached=this.receivingAccountsCache;
+      if(cached&&now>=cached.refreshedAt&&now-cached.refreshedAt<RECEIVING_ACCOUNTS_CACHE_TTL_MS){
+        this.roomState.availableReceivingAccounts=cached.accounts;
+        return cached.accounts;
+      }
+      if(this.receivingAccountsRefreshPromise)return this.receivingAccountsRefreshPromise;
+    }else if(this.receivingAccountsRefreshPromise){
+      // A deposit must validate against a lookup that starts after any older
+      // in-flight GET_STATE refresh has completed.
+      await this.receivingAccountsRefreshPromise;
+    }
+    const refreshPromise=(async()=>{
+      try{
+        const id=this.env.OWNER_REGISTRY.idFromName("global");
+        const response=await this.env.OWNER_REGISTRY.get(id).fetch("https://registry/receiving-list?gameId="+encodeURIComponent(this.roomState.gameId||""));
+        if(!response.ok)throw new Error("Receiving-account registry returned HTTP "+response.status);
+        const data=await response.json();
+        const accounts=Array.isArray(data.accounts)?data.accounts.filter(a=>a&&a.active).map(a=>({id:String(a.id),provider:String(a.provider)==="CBE"?"CBE Birr":String(a.provider),label:String(a.label),accountNumber:String(a.accountNumber)})):[];
+        this.roomState.availableReceivingAccounts=accounts;
+        this.receivingAccountsCache={accounts,refreshedAt:Date.now()};
+        return accounts;
+      }catch{
+        this.roomState.availableReceivingAccounts=[];
+        this.receivingAccountsCache=null;
+        return [];
+      }
+    })();
+    this.receivingAccountsRefreshPromise=refreshPromise;
     try{
-      const id=this.env.OWNER_REGISTRY.idFromName("global");
-      const response=await this.env.OWNER_REGISTRY.get(id).fetch("https://registry/receiving-list?gameId="+encodeURIComponent(this.roomState.gameId||""));
-      const data=await response.json();
-      this.roomState.availableReceivingAccounts=Array.isArray(data.accounts)?data.accounts.filter(a=>a&&a.active).map(a=>({id:String(a.id),provider:String(a.provider)==="CBE"?"CBE Birr":String(a.provider),label:String(a.label),accountNumber:String(a.accountNumber)})):[];
-    }catch{this.roomState.availableReceivingAccounts=[];}
+      return await refreshPromise;
+    }finally{
+      if(this.receivingAccountsRefreshPromise===refreshPromise)this.receivingAccountsRefreshPromise=null;
+    }
   }
   pruneFinancialHistory(now = Date.now()) {
     const cutoff = now - 24 * 60 * 60 * 1000;
