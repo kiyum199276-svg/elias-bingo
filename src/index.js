@@ -689,20 +689,25 @@ export class BingoRoom {
     let view=null;
     if(roomSockets.length){
       view={...this.roomState,...game,gameOptionId:optionId,players:{...(this.roomState.players||{})}};
-      for(const [pid,p] of Object.entries(view.players)){const gp=game.players?.[pid]||{};view.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};}
-      // Serialize once and reuse the same payload for every subscriber.
+      let approvedCardCount=0,walletPurchasedCardCount=0;
+      for(const [pid,p] of Object.entries(view.players)){
+        const gp=game.players?.[pid]||{};
+        view.players[pid]={...p,approvedCards:gp.approvedCards||[],pendingCards:gp.pendingCards||[],selectedCards:gp.selectedCards||[],selectedCard:gp.selectedCard??null,cardPurchases:Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]};
+        approvedCardCount+=(Array.isArray(gp.approvedCards)?gp.approvedCards.length:0);
+        walletPurchasedCardCount+=(Array.isArray(gp.cardPurchases)?gp.cardPurchases:[]).filter(purchase=>purchase&&purchase.paymentMethod==="wallet"&&Number(purchase.gameRound)===Number(game.gameRound)).reduce((sum,purchase)=>sum+(Array.isArray(purchase.cards)?purchase.cards.length:0),0);
+      }
+      // Player clients need only their own account record. Aggregates replace
+      // the two lobby counters that previously scanned every player's record.
+      view.approvedCardCount=approvedCardCount;
+      view.walletPurchasedCardCount=walletPurchasedCardCount;
+      // Serialize the full state once for Admin subscribers.
       roomMessage=JSON.stringify({type:"ROOM_STATE",data:view});
     }
     const optionsMessage=JSON.stringify({type:"GAME_OPTIONS",options:this.getGameOptionList()});
     const optionsChanged=optionsMessage!==this.lastGameOptionsJSON;
     if(optionsChanged)this.lastGameOptionsJSON=optionsMessage;
     if(roomMessage){
-      // Build privacy-filtered shared data once per broadcast, not once per player socket.
-      const publicPlayers={};
-      for(const [pid,p] of Object.entries(view.players||{})){
-        const {walletBalance,phone,depositApproved,lastLoginAt,...publicPlayer}=p||{};
-        publicPlayers[pid]=publicPlayer;
-      }
+      // Group private financial records once; each player receives only their own account record.
       const depositsByPlayer={},withdrawalsByPlayer={};
       for(const [id,item] of Object.entries(view.deposits||{})){
         const pid=String(item?.playerId||"");
@@ -717,8 +722,8 @@ export class BingoRoom {
           const identity=socket.deserializeAttachment()||{};
           if(identity.role==="player"){
             const ownId=String(identity.playerId||"");
-            const playerView={...view,players:{...publicPlayers}};
-            if(ownId&&view.players?.[ownId])playerView.players[ownId]=view.players[ownId];
+            const ownPlayer=ownId?view.players?.[ownId]:null;
+            const playerView={...view,players:ownPlayer?{[ownId]:ownPlayer}:{}};
             playerView.deposits=depositsByPlayer[ownId]||{};
             playerView.withdrawals=withdrawalsByPlayer[ownId]||{};
             delete playerView.ownerRevenueEvents;delete playerView.passwordResetRequests;delete playerView.usedDepositReferences;
