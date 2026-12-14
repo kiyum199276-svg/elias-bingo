@@ -880,7 +880,10 @@ export class BingoRoom {
               (response.ok ? (data.active ? "assigned_active" : "not_assigned_or_disabled") :
                 (data.error === "Live production Owner lookup is not configured." ? "secret_missing" :
                   data.error === "Production Owner lookup is unavailable." ? "production_lookup_unavailable" :
-                    "lookup_error"))
+                    "lookup_error")),
+            ...(typeof data.errorName === "string" ? { errorName: data.errorName.slice(0, 40) } : {}),
+            ...(typeof data.errorMessage === "string" ? { errorMessage: data.errorMessage.slice(0, 180) } : {}),
+            ...(Number.isInteger(data.upstreamStatus) ? { upstreamStatus: data.upstreamStatus } : {})
           });
         } catch {
           results.push({ gameId, status: 0, configured: null, foundAndActive: false, active: null, source: null, reason: "lookup_exception" });
