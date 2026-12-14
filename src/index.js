@@ -472,6 +472,11 @@ export default {
       }
       return ownerJson({error:"Owner endpoint not found."},404);
     }
+    if (url.pathname === "/internal/staging-admin-assignment-diagnostic" && request.method === "GET") {
+      // Staging-only, fixed allowlist: expose no credentials or Admin personal data.
+      const id = env.BINGO_ROOMS.idFromName("staging-admin-assignment-diagnostic");
+      return env.BINGO_ROOMS.get(id).fetch("https://room/staging-admin-assignment-diagnostic");
+    }
     if (url.pathname === "/") return new Response("ELIAS BINGO SERVER ONLINE");
     if (url.pathname.startsWith("/room/")) {
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
@@ -854,6 +859,37 @@ export class BingoRoom {
       return new Response(null, { status: 101, webSocket: client });
     }
     await this.ready;
+    if (requestUrl.pathname === "/staging-admin-assignment-diagnostic" && request.method === "GET") {
+      const allowedGameIds = ["ELIAS-EL", "ELIAS-GRILTG"];
+      const results = [];
+      for (const gameId of allowedGameIds) {
+        try {
+          const registryId = this.env.OWNER_REGISTRY.idFromName("global");
+          const response = await this.env.OWNER_REGISTRY.get(registryId).fetch(
+            "https://registry/admin-assignment-get?gameId=" + encodeURIComponent(gameId)
+          );
+          const data = await response.json().catch(() => ({}));
+          results.push({
+            gameId,
+            status: response.status,
+            configured: !(data.error === "Live production Owner lookup is not configured."),
+            foundAndActive: response.ok && data.active === true,
+            active: typeof data.active === "boolean" ? data.active : null,
+            source: typeof data.source === "string" ? data.source : null,
+            reason: typeof data.reason === "string" ? data.reason :
+              (response.ok ? (data.active ? "assigned_active" : "not_assigned_or_disabled") :
+                (data.error === "Live production Owner lookup is not configured." ? "secret_missing" :
+                  data.error === "Production Owner lookup is unavailable." ? "production_lookup_unavailable" :
+                    "lookup_error"))
+          });
+        } catch {
+          results.push({ gameId, status: 0, configured: null, foundAndActive: false, active: null, source: null, reason: "lookup_exception" });
+        }
+      }
+      return new Response(JSON.stringify({ diagnostic: "staging-admin-assignment", results, checkedAt: Date.now() }), {
+        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+      });
+    }
     if (requestUrl.pathname === "/owner-reset-player-password" && request.method === "POST") {
       let body={};try{body=await request.json()}catch{}
       const phone=normalizePhone(body.phone),temporaryPassword=String(body.temporaryPassword||"");
@@ -2637,14 +2673,14 @@ export class OwnerRegistry {
       const local=Object.values(this.admins||{}).find(a=>String(a.gameId||"")===gameId);
       if(local)return new Response(JSON.stringify({gameId,active:local.active===true,source:"local-owner"}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
       const secret=this.env.STAGING_ADMIN_LOOKUP_SECRET;
-      if(typeof secret!=="string"||secret.length<32)return new Response(JSON.stringify({error:"Live production Owner lookup is not configured."}),{status:503,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+      if(typeof secret!=="string"||secret.length<32)return new Response(JSON.stringify({error:"Live production Owner lookup is not configured.",reason:"secret_missing"}),{status:503,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
       try{
         const upstream=await fetch("https://elias-bingo.elum199276kk.workers.dev/internal/admin-assignment-check?gameId="+encodeURIComponent(gameId),{method:"GET",headers:{Authorization:"Bearer "+secret,Accept:"application/json"},redirect:"error"});
-        if(!upstream.ok)return new Response(JSON.stringify({error:"Production Owner lookup is unavailable."}),{status:503,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+        if(!upstream.ok)return new Response(JSON.stringify({error:"Production Owner lookup is unavailable.",reason:upstream.status===401||upstream.status===403?"secret_rejected":upstream.status>=500?"production_unavailable":"upstream_http_error",upstreamStatus:upstream.status}),{status:503,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
         const result=await upstream.json();
-        if(result.gameId!==gameId||typeof result.found!=="boolean"||typeof result.active!=="boolean")return new Response(JSON.stringify({error:"Production Owner lookup returned an invalid response."}),{status:502,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+        if(result.gameId!==gameId||typeof result.found!=="boolean"||typeof result.active!=="boolean")return new Response(JSON.stringify({error:"Production Owner lookup returned an invalid response.",reason:"invalid_upstream_response"}),{status:502,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
         return new Response(JSON.stringify({gameId,active:result.found&&result.active,source:"production-owner"}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
-      }catch{return new Response(JSON.stringify({error:"Production Owner lookup is unavailable."}),{status:503,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});}
+      }catch{return new Response(JSON.stringify({error:"Production Owner lookup is unavailable.",reason:"network_or_fetch_failure"}),{status:503,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});}
     }
     if(url.pathname==="/admin-get" && request.method==="POST"){
       let body={};try{body=await request.json()}catch{}
