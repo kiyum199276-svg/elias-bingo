@@ -237,9 +237,10 @@ export default {
               return ownerJson({error:"Production Admin authentication upstream failed (HTTP "+upstream.status+"). Route diagnostic: "+target.host+target.pathname+"; server="+server+"; content-type="+contentType+"; cf-ray="+ray+"; response="+(bodyText||"empty")},503);
             }
             const result=await upstream.json().catch(()=>null);
-            if(!result?.ok||result.gameId==null||!/^[A-Za-z0-9_-]{3,80}$/.test(String(result.gameId)))return ownerJson({error:"Production Admin authentication returned an invalid response."},503);
-            const token=await ownerToken({role:"admin",phone,gameId:String(result.gameId),ver:Number(result.authVersion)||0,exp:Date.now()+8*60*60*1000},env.OWNER_SESSION_SECRET);
-            return ownerJson({token,gameId:String(result.gameId),expiresIn:28800});
+            if(!result?.ok||typeof result.token!=="string"||result.token.length<24||result.gameId==null||!/^[A-Za-z0-9_-]{3,80}$/.test(String(result.gameId)))return ownerJson({error:"Production Admin authentication returned an invalid session."},503);
+            // Pass through the production-signed token unchanged. The production
+            // Durable Object verifies it with the production OWNER_SESSION_SECRET.
+            return ownerJson({token:result.token,gameId:String(result.gameId),expiresIn:Number(result.expiresIn)||28800});
           }catch(error){const reason=error&&typeof error.name==="string"?error.name:"NetworkError";return ownerJson({error:"Production Admin authentication request failed ("+reason+")."},503);}
         }
         const registryId=env.OWNER_REGISTRY.idFromName("global");
