@@ -226,12 +226,12 @@ export default {
             if(upstream.status===403)return ownerJson({error:"Staging-to-production authentication was rejected. Check that STAGING_ADMIN_LOOKUP_SECRET matches in both Workers."},503);
             if(upstream.status===401)return ownerJson({error:"Phone number or password is incorrect."},401);
             if(upstream.status===429)return ownerJson({error:"Too many sign-in attempts. Try again in 15 minutes."},429);
-            if(!upstream.ok)return ownerJson({error:"Production Admin authentication is temporarily unavailable."},503);
+            if(!upstream.ok)return ownerJson({error:"Production Admin authentication upstream failed (HTTP "+upstream.status+")."},503);
             const result=await upstream.json().catch(()=>null);
             if(!result?.ok||result.gameId==null||!/^[A-Za-z0-9_-]{3,80}$/.test(String(result.gameId)))return ownerJson({error:"Production Admin authentication returned an invalid response."},503);
             const token=await ownerToken({role:"admin",phone,gameId:String(result.gameId),ver:Number(result.authVersion)||0,exp:Date.now()+8*60*60*1000},env.OWNER_SESSION_SECRET);
             return ownerJson({token,gameId:String(result.gameId),expiresIn:28800});
-          }catch{return ownerJson({error:"Production Admin authentication is temporarily unavailable."},503);}
+          }catch(error){const reason=error&&typeof error.name==="string"?error.name:"NetworkError";return ownerJson({error:"Production Admin authentication request failed ("+reason+")."},503);}
         }
         const registryId=env.OWNER_REGISTRY.idFromName("global");
         const rateResponse=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-rate?phone="+encodeURIComponent(phone));
