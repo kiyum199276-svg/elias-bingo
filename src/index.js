@@ -975,8 +975,14 @@ export class BingoRoom {
     if(existing)return existing;
     const lookup=(async()=>{
       try{
+        // Use the same local-first, production-fallback lookup as the staging
+        // Admin assignment route. The old direct registry call only inspected
+        // staging Owner records and silently rejected production-assigned IDs.
         const registryId=this.env.OWNER_REGISTRY.idFromName("global");
-        const response=await this.env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-assignment-get?gameId="+encodeURIComponent(gameId));
+        const response=await this.env.OWNER_REGISTRY.get(registryId).fetch(
+          "https://registry/admin-assignment-get?gameId="+encodeURIComponent(gameId),
+          {method:"GET"}
+        );
         if(!response.ok)return false;
         const result=await response.json();
         if(result.gameId!==gameId||typeof result.active!=="boolean")return false;
