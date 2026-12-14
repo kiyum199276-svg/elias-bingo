@@ -201,7 +201,7 @@ export default {
     if (url.pathname === "/internal/admin-authenticate") {
       if (request.method !== "POST") return new Response("Method not allowed", {status:405,headers:{"Allow":"POST"}});
       const supplied=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
-      if (!constantTimeSecretEqual(supplied,env.STAGING_ADMIN_LOOKUP_SECRET)) return new Response("Unauthorized",{status:401});
+      if (!constantTimeSecretEqual(supplied,env.STAGING_ADMIN_LOOKUP_SECRET)) return new Response("Staging bridge authorization rejected.",{status:403,headers:{"Cache-Control":"no-store"}});
       let body={};try{body=await request.json()}catch{return new Response("Invalid request",{status:400});}
       const phone=normalizePhone(body.phone),password=String(body.password||"");
       if(!phone||password.length<8||password.length>128)return new Response("Invalid credentials",{status:401,headers:{"Cache-Control":"no-store"}});
