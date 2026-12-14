@@ -535,7 +535,7 @@ function renderWinnerResult(){
   ?(count>1?"Congratulations! You are one of "+count+" verified winners.":"Congratulations! You are the verified winner.")
   :(count>1?count+" verified winners this round. See their winning cards below.":"See the winning card below.");
  const share=Number(display.sharePerWinner);
- prize.textContent=Number.isFinite(share)&&share>=0?"Your prize share: "+share.toFixed(2)+" "+String(display.currency||"ETB"):"";
+ prize.textContent=isWinner&&Number.isFinite(share)&&share>=0?"Your prize share: "+share.toFixed(2)+" "+String(display.currency||"ETB"):"";
 }
 function renderWinnerCards(){
  const panel=document.getElementById("winnerCardsPanel"),container=document.getElementById("winnerCards");if(!panel||!container)return;
