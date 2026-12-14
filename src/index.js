@@ -223,6 +223,7 @@ export default {
           if(typeof secret!=="string"||secret.length<32)return ownerJson({error:"Production Admin authentication is not configured."},503);
           try{
             const upstream=await fetch(env.ADMIN_AUTH_UPSTREAM_URL.replace(/\/$/,"")+"/internal/admin-authenticate",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({phone,password}),redirect:"manual"});
+            if(upstream.status===403)return ownerJson({error:"Staging-to-production authentication was rejected. Check that STAGING_ADMIN_LOOKUP_SECRET matches in both Workers."},503);
             if(upstream.status===401)return ownerJson({error:"Phone number or password is incorrect."},401);
             if(upstream.status===429)return ownerJson({error:"Too many sign-in attempts. Try again in 15 minutes."},429);
             if(!upstream.ok)return ownerJson({error:"Production Admin authentication is temporarily unavailable."},503);
