@@ -200,7 +200,7 @@ export default {
     }
     if (url.pathname === "/internal/admin-authenticate") {
       if (request.method !== "POST") return new Response("Method not allowed", {status:405,headers:{"Allow":"POST"}});
-      const supplied=(request.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");
+      const supplied=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
       if (!constantTimeSecretEqual(supplied,env.STAGING_ADMIN_LOOKUP_SECRET)) return new Response("Unauthorized",{status:401});
       let body={};try{body=await request.json()}catch{return new Response("Invalid request",{status:400});}
       const phone=normalizePhone(body.phone),password=String(body.password||"");
@@ -226,7 +226,7 @@ export default {
     }
     if (url.pathname === "/internal/admin-session-check") {
       if (request.method !== "GET") return new Response("Method not allowed", {status:405,headers:{"Allow":"GET"}});
-      const supplied=(request.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");
+      const supplied=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
       if (!constantTimeSecretEqual(supplied,env.STAGING_ADMIN_LOOKUP_SECRET)) return new Response("Unauthorized",{status:401});
       const phone=normalizePhone(url.searchParams.get("phone")),gameId=String(url.searchParams.get("gameId")||"").trim();
       if(!phone||!/^[A-Za-z0-9_-]{3,80}$/.test(gameId))return new Response("Invalid account reference",{status:400});
