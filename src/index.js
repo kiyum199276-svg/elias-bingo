@@ -198,6 +198,46 @@ export default {
         return new Response(JSON.stringify({gameId,found:result.found,active:result.active,checkedAt:Date.now()}), {headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
       } catch { return new Response("Owner registry lookup unavailable", { status: 503 }); }
     }
+    if (url.pathname === "/internal/admin-authenticate") {
+      if (request.method !== "POST") return new Response("Method not allowed", {status:405,headers:{"Allow":"POST"}});
+      const supplied=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
+      if (!constantTimeSecretEqual(supplied,env.STAGING_ADMIN_LOOKUP_SECRET)) return new Response("Unauthorized",{status:401});
+      let body={};try{body=await request.json()}catch{return new Response("Invalid request",{status:400});}
+      const phone=normalizePhone(body.phone),password=String(body.password||"");
+      if(!phone||password.length<8||password.length>128)return new Response("Invalid credentials",{status:401,headers:{"Cache-Control":"no-store"}});
+      try{
+        const registryId=env.OWNER_REGISTRY.idFromName("global"),registry=env.OWNER_REGISTRY.get(registryId);
+        const rateResponse=await registry.fetch("https://registry/admin-rate?phone="+encodeURIComponent(phone));
+        const rateState=await rateResponse.json().catch(()=>({locked:false}));
+        if(rateState.locked)return new Response("Too many sign-in attempts. Try again in 15 minutes.",{status:429,headers:{"Cache-Control":"no-store"}});
+        const accountResponse=await registry.fetch("https://registry/admin-get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone})});
+        const account=await accountResponse.json().catch(()=>null);
+        const gameId=String(account?.gameId||"");
+        if(!accountResponse.ok||!account||!account.active||!/^[A-Za-z0-9_-]{3,80}$/.test(gameId))return new Response("Phone number or password is incorrect.",{status:401,headers:{"Cache-Control":"no-store"}});
+        let attempt="";
+        try{attempt=await hashPassword(password,String(account.salt||""),account.iterations);}catch{}
+        if(!attempt||attempt!==account.passwordHash){
+          await registry.fetch("https://registry/admin-failed",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,failedAt:Date.now()})});
+          return new Response("Phone number or password is incorrect.",{status:401,headers:{"Cache-Control":"no-store"}});
+        }
+        await registry.fetch("https://registry/admin-touch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId,lastLoginAt:Date.now()})});
+        return new Response(JSON.stringify({ok:true,gameId,authVersion:Number(account.authVersion)||0}),{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
+      }catch{return new Response("Admin authentication service unavailable.",{status:503,headers:{"Cache-Control":"no-store"}});}
+    }
+    if (url.pathname === "/internal/admin-session-check") {
+      if (request.method !== "GET") return new Response("Method not allowed", {status:405,headers:{"Allow":"GET"}});
+      const supplied=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
+      if (!constantTimeSecretEqual(supplied,env.STAGING_ADMIN_LOOKUP_SECRET)) return new Response("Unauthorized",{status:401});
+      const phone=normalizePhone(url.searchParams.get("phone")),gameId=String(url.searchParams.get("gameId")||"").trim();
+      if(!phone||!/^[A-Za-z0-9_-]{3,80}$/.test(gameId))return new Response("Invalid account reference",{status:400});
+      try{
+        const registryId=env.OWNER_REGISTRY.idFromName("global");
+        const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-active?phone="+encodeURIComponent(phone)+"&gameId="+encodeURIComponent(gameId));
+        if(!response.ok)return new Response("Owner registry unavailable",{status:503});
+        const state=await response.json();
+        return new Response(JSON.stringify({active:state.active===true,authVersion:Number(state.authVersion)||0}),{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
+      }catch{return new Response("Owner registry unavailable",{status:503});}
+    }
     if (url.pathname === "/webhooks/verify-et" && request.method === "POST") {
       const startedAt=Date.now();
       let stage="read_body",requestId="";
