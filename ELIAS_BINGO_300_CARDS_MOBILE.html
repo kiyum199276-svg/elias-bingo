@@ -660,7 +660,7 @@ document.getElementById("fullBtn").addEventListener("click",async()=>{
   try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();}catch(e){}
 });
 // Live room connection: the server stores the player's presence and streams called numbers.
-const SERVER_URL="wss://elias-bingo.elum199276kk.workers.dev/room/";
+const SERVER_URL="wss://elias-bingo-staging.elum199276kk.workers.dev/room/";
 const gameInput=document.getElementById("gameIdInput");
 const nameInput=document.getElementById("playerNameInput");
 const loginBtn=document.getElementById("loginPlayerBtn");
