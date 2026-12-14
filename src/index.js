@@ -430,7 +430,7 @@ export default {
         if(session?.phone!==OWNER_PHONE||session?.role)return ownerJson({error:"Main Owner login required."},403);
         let body={};try{body=await request.json()}catch{}
         const assignments=Array.isArray(body.assignments)?body.assignments:[];
-        if(!assignments.length||assignments.length>5000)return ownerJson({error:"Provide a valid production assignment export."},400);
+        if(assignments.length>5000)return ownerJson({error:"Production assignment export exceeds 5000 records."},400);
         if(!url.hostname.toLowerCase().includes("elias-bingo-staging"))return ownerJson({error:"Assignment import is restricted to the staging Worker hostname."},403);
         const registryId=env.OWNER_REGISTRY.idFromName("global");
         const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-assignment-sync",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({assignments})});
@@ -2436,7 +2436,7 @@ export class BingoRoom {
 }
 
 export class OwnerRegistry {
-  constructor(ctx,env) { this.ctx=ctx; this.env=env; this.ready=this.ctx.blockConcurrencyWhile(async()=>{this.games=await this.ctx.storage.get("games")||{};this.admins=await this.ctx.storage.get("admins")||{};this.externalAssignments=await this.ctx.storage.get("externalAssignments")||{};this.adminFailures=await this.ctx.storage.get("adminFailures")||{};this.subowners=await this.ctx.storage.get("subowners")||{};this.receivingAccounts=await this.ctx.storage.get("receivingAccounts")||{};this.verifyRequests=await this.ctx.storage.get("verifyRequests")||{};this.voiceClips=await this.ctx.storage.get("voiceClips")||{};this.voiceConfig=await this.ctx.storage.get("voiceConfig")||null;}); }
+  constructor(ctx,env) { this.ctx=ctx; this.env=env; this.ready=this.ctx.blockConcurrencyWhile(async()=>{this.games=await this.ctx.storage.get("games")||{};this.admins=await this.ctx.storage.get("admins")||{};this.externalAssignments=await this.ctx.storage.get("externalAssignments")||{};this.externalAssignmentsSyncedAt=Number(await this.ctx.storage.get("externalAssignmentsSyncedAt"))||0;this.adminFailures=await this.ctx.storage.get("adminFailures")||{};this.subowners=await this.ctx.storage.get("subowners")||{};this.receivingAccounts=await this.ctx.storage.get("receivingAccounts")||{};this.verifyRequests=await this.ctx.storage.get("verifyRequests")||{};this.voiceClips=await this.ctx.storage.get("voiceClips")||{};this.voiceConfig=await this.ctx.storage.get("voiceConfig")||null;}); }
   async fetch(request) {
     await this.ready;
     const url=new URL(request.url);
@@ -2635,7 +2635,7 @@ export class OwnerRegistry {
     if(url.pathname==="/admin-assignment-sync" && request.method==="POST"){
       let body={};try{body=await request.json()}catch{}
       const incoming=Array.isArray(body.assignments)?body.assignments:[];
-      if(!incoming.length||incoming.length>5000)return new Response(JSON.stringify({error:"Provide between 1 and 5000 Owner assignments."}),{status:400,headers:{"Content-Type":"application/json"}});
+      if(incoming.length>5000)return new Response(JSON.stringify({error:"Provide no more than 5000 Owner assignments."}),{status:400,headers:{"Content-Type":"application/json"}});
       const next={};
       for(const item of incoming){
         const gameId=String(item?.gameId||"").trim();
@@ -2643,14 +2643,16 @@ export class OwnerRegistry {
         next[gameId]={gameId,active:item.active===true,source:"production-owner",syncedAt:Date.now()};
       }
       this.externalAssignments=next;
+      this.externalAssignmentsSyncedAt=Date.now();
       await this.ctx.storage.put("externalAssignments",this.externalAssignments);
+      await this.ctx.storage.put("externalAssignmentsSyncedAt",this.externalAssignmentsSyncedAt);
       return new Response(JSON.stringify({ok:true,imported:Object.keys(next).length,active:Object.values(next).filter(x=>x.active).length}),{headers:{"Content-Type":"application/json"}});
     }
     if(url.pathname==="/admin-assignment-get" && request.method==="GET"){
       const gameId=String(url.searchParams.get("gameId")||"");
       const local=Object.values(this.admins||{}).find(a=>String(a.gameId||"")===gameId);
       const external=this.externalAssignments?.[gameId];
-      const active=!!((local&&local.active===true)||(external&&external.active===true));
+      const active=this.externalAssignmentsSyncedAt?!!(external&&external.active===true):!!(local&&local.active===true);
       return new Response(JSON.stringify({gameId,active,source:local?"local-owner":external?"production-owner":"none"}),{headers:{"Content-Type":"application/json"}});
     }
     if(url.pathname==="/admin-get" && request.method==="POST"){
