@@ -222,7 +222,7 @@ export default {
           const secret=env.STAGING_ADMIN_LOOKUP_SECRET;
           if(typeof secret!=="string"||secret.length<32)return ownerJson({error:"Production Admin authentication is not configured."},503);
           try{
-            const upstream=await fetch(env.ADMIN_AUTH_UPSTREAM_URL.replace(/\\/$/,"")+"/internal/admin-authenticate",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({phone,password}),redirect:"manual"});
+            const upstream=await fetch(env.ADMIN_AUTH_UPSTREAM_URL.replace(/\/$/,"")+"/internal/admin-authenticate",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({phone,password}),redirect:"manual"});
             if(upstream.status===401)return ownerJson({error:"Phone number or password is incorrect."},401);
             if(upstream.status===429)return ownerJson({error:"Too many sign-in attempts. Try again in 15 minutes."},429);
             if(!upstream.ok)return ownerJson({error:"Production Admin authentication is temporarily unavailable."},503);
@@ -2679,7 +2679,7 @@ export class OwnerRegistry {
       const secret=this.env.STAGING_ADMIN_LOOKUP_SECRET,base=this.env.ADMIN_AUTH_UPSTREAM_URL;
       if(typeof base!=="string"||!base||typeof secret!=="string"||secret.length<32)return new Response(JSON.stringify({active:false,authVersion:0}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
       try{
-        const upstream=await fetch(base.replace(/\\/$/,"")+"/internal/admin-session-check?phone="+encodeURIComponent(phone)+"&gameId="+encodeURIComponent(gameId),{method:"GET",headers:{Authorization:"Bearer "+secret,Accept:"application/json"},redirect:"manual"});
+        const upstream=await fetch(base.replace(/\/$/,"")+"/internal/admin-session-check?phone="+encodeURIComponent(phone)+"&gameId="+encodeURIComponent(gameId),{method:"GET",headers:{Authorization:"Bearer "+secret,Accept:"application/json"},redirect:"manual"});
         if(!upstream.ok)return new Response(JSON.stringify({active:false,authVersion:0}),{status:503,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
         const state=await upstream.json();
         return new Response(JSON.stringify({active:state.active===true,authVersion:Number(state.authVersion)||0}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
