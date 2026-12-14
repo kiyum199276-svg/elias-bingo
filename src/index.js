@@ -2680,7 +2680,7 @@ export class OwnerRegistry {
         const result=await upstream.json();
         if(result.gameId!==gameId||typeof result.found!=="boolean"||typeof result.active!=="boolean")return new Response(JSON.stringify({error:"Production Owner lookup returned an invalid response.",reason:"invalid_upstream_response"}),{status:502,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
         return new Response(JSON.stringify({gameId,active:result.found&&result.active,source:"production-owner"}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
-      }catch{return new Response(JSON.stringify({error:"Production Owner lookup is unavailable."}),{status:503,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});}
+      }catch{return new Response(JSON.stringify({error:"Production Owner lookup is unavailable.",reason:"network_or_fetch_failure"}),{status:503,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});}
     }
     if(url.pathname==="/admin-get" && request.method==="POST"){
       let body={};try{body=await request.json()}catch{}
