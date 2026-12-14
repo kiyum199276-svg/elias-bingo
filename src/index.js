@@ -222,11 +222,20 @@ export default {
           const secret=env.STAGING_ADMIN_LOOKUP_SECRET;
           if(typeof secret!=="string"||secret.length<32)return ownerJson({error:"Production Admin authentication is not configured."},503);
           try{
-            const upstream=await fetch(env.ADMIN_AUTH_UPSTREAM_URL.replace(/\/$/,"")+"/internal/admin-authenticate",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({phone,password}),redirect:"manual"});
+            const upstreamUrl=env.ADMIN_AUTH_UPSTREAM_URL.replace(/\/$/,"")+"/internal/admin-authenticate";
+            const upstream=await fetch(upstreamUrl,{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({phone,password}),redirect:"manual"});
             if(upstream.status===403)return ownerJson({error:"Staging-to-production authentication was rejected. Check that STAGING_ADMIN_LOOKUP_SECRET matches in both Workers."},503);
             if(upstream.status===401)return ownerJson({error:"Phone number or password is incorrect."},401);
             if(upstream.status===429)return ownerJson({error:"Too many sign-in attempts. Try again in 15 minutes."},429);
-            if(!upstream.ok)return ownerJson({error:"Production Admin authentication upstream failed (HTTP "+upstream.status+")."},503);
+            if(!upstream.ok){
+              const target=new URL(upstreamUrl);
+              const contentType=upstream.headers.get("content-type")||"unknown";
+              const server=upstream.headers.get("server")||"unknown";
+              const ray=upstream.headers.get("cf-ray")||"none";
+              const bodyText=(await upstream.text().catch(()=>"")).replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,160);
+              console.error("staging admin auth upstream response",JSON.stringify({status:upstream.status,host:target.host,path:target.pathname,contentType,server,ray,body:bodyText}));
+              return ownerJson({error:"Production Admin authentication upstream failed (HTTP "+upstream.status+"). Route diagnostic: "+target.host+target.pathname+"; server="+server+"; content-type="+contentType+"; cf-ray="+ray+"; response="+(bodyText||"empty")},503);
+            }
             const result=await upstream.json().catch(()=>null);
             if(!result?.ok||result.gameId==null||!/^[A-Za-z0-9_-]{3,80}$/.test(String(result.gameId)))return ownerJson({error:"Production Admin authentication returned an invalid response."},503);
             const token=await ownerToken({role:"admin",phone,gameId:String(result.gameId),ver:Number(result.authVersion)||0,exp:Date.now()+8*60*60*1000},env.OWNER_SESSION_SECRET);
