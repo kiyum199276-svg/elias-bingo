@@ -167,6 +167,14 @@ async function verifyEtWebhookRequest(request, rawBody, secret) {
     return diff === 0;
   });
 }
+function constantTimeSecretEqual(supplied, expected) {
+  if (typeof expected !== "string" || expected.length < 32 || typeof supplied !== "string" || supplied.length > 256) return false;
+  const left=new TextEncoder().encode(supplied),right=new TextEncoder().encode(expected);
+  let diff=left.length^right.length;
+  const length=Math.max(left.length,right.length);
+  for(let i=0;i<length;i++)diff|=(left[i]||0)^(right[i]||0);
+  return diff===0;
+}
 function ownerJsonResponse(data,status=200,origin=OWNER_ORIGIN) {
   return new Response(status===204?null:JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":ownerCorsOrigin(origin),"Access-Control-Allow-Headers":"Authorization, Content-Type","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Vary":"Origin"}});
 }
@@ -175,6 +183,21 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const ownerJson = (data,status=200) => ownerJsonResponse(data,status,request.headers.get("Origin"));
+    if (url.pathname === "/internal/admin-assignment-check") {
+      if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { "Allow": "GET" } });
+      const supplied=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
+      if (!constantTimeSecretEqual(supplied,env.STAGING_ADMIN_LOOKUP_SECRET)) return new Response("Unauthorized", { status: 401 });
+      const gameId=String(url.searchParams.get("gameId")||"").trim();
+      if (!/^[A-Za-z0-9_-]{3,80}$/.test(gameId)) return new Response("Invalid Game ID", { status: 400 });
+      try {
+        const registryId=env.OWNER_REGISTRY.idFromName("global");
+        const lookup=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-assignment-check?gameId="+encodeURIComponent(gameId));
+        if (!lookup.ok) return new Response("Owner registry lookup unavailable", { status: 503 });
+        const result=await lookup.json();
+        if (result.gameId!==gameId || typeof result.found!=="boolean" || typeof result.active!=="boolean") return new Response("Invalid Owner registry response", { status: 503 });
+        return new Response(JSON.stringify({gameId,found:result.found,active:result.active,checkedAt:Date.now()}), {headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
+      } catch { return new Response("Owner registry lookup unavailable", { status: 503 }); }
+    }
     if (url.pathname === "/webhooks/verify-et" && request.method === "POST") {
       const startedAt=Date.now();
       let stage="read_body",requestId="";
@@ -2501,6 +2524,11 @@ export class OwnerRegistry {
       const account=this.subowners[String(body.phone||"")];
       if(account){account.lastLoginAt=Date.now();await this.ctx.storage.put("subowners",this.subowners);}
       return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json"}});
+    }
+    if(url.pathname==="/admin-assignment-check" && request.method==="GET"){
+      const gameId=String(url.searchParams.get("gameId")||"");
+      const admin=Object.values(this.admins||{}).find(a=>String(a.gameId||"")===gameId);
+      return new Response(JSON.stringify({gameId,found:!!admin,active:!!(admin&&admin.active===true)}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
     }
     if(url.pathname==="/admin-list" && request.method==="GET"){
       const subOwnerPhone=String(url.searchParams.get("subOwnerPhone")||"");
