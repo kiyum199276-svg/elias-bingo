@@ -221,7 +221,11 @@ export default {
           return new Response("Phone number or password is incorrect.",{status:401,headers:{"Cache-Control":"no-store"}});
         }
         await registry.fetch("https://registry/admin-touch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId,lastLoginAt:Date.now()})});
-        return new Response(JSON.stringify({ok:true,gameId,authVersion:Number(account.authVersion)||0}),{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
+        // Sign with the production secret: the production Durable Object validates
+        // this session token when the Admin WebSocket connects.
+        if(!env.OWNER_SESSION_SECRET)return new Response("Admin session signing is not configured.",{status:503,headers:{"Cache-Control":"no-store"}});
+        const token=await ownerToken({role:"admin",phone,gameId,ver:Number(account.authVersion)||0,exp:Date.now()+8*60*60*1000},env.OWNER_SESSION_SECRET);
+        return new Response(JSON.stringify({ok:true,token,gameId,authVersion:Number(account.authVersion)||0,expiresIn:28800}),{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
       }catch{return new Response("Admin authentication service unavailable.",{status:503,headers:{"Cache-Control":"no-store"}});}
     }
     if (url.pathname === "/internal/admin-session-check") {
