@@ -418,24 +418,6 @@ export default {
         const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/subowner-update",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
         return ownerJson(await response.json(),response.status);
       }
-      if (url.pathname === "/owner/admin-assignments/export" && request.method === "GET") {
-        if(session?.phone!==OWNER_PHONE||session?.role)return ownerJson({error:"Main Owner login required."},403);
-        const registryId=env.OWNER_REGISTRY.idFromName("global");
-        const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-list");
-        const data=await response.json().catch(()=>({admins:[]}));
-        const assignments=(data.admins||[]).filter(a=>/^[A-Za-z0-9_-]{3,80}$/.test(String(a.gameId||""))).map(a=>({gameId:String(a.gameId),active:a.active===true}));
-        return ownerJson({version:1,assignments});
-      }
-      if (url.pathname === "/owner/admin-assignments/import" && request.method === "POST") {
-        if(session?.phone!==OWNER_PHONE||session?.role)return ownerJson({error:"Main Owner login required."},403);
-        let body={};try{body=await request.json()}catch{}
-        const assignments=Array.isArray(body.assignments)?body.assignments:[];
-        if(assignments.length>5000)return ownerJson({error:"Production assignment export exceeds 5000 records."},400);
-        if(!url.hostname.toLowerCase().includes("elias-bingo-staging"))return ownerJson({error:"Assignment import is restricted to the staging Worker hostname."},403);
-        const registryId=env.OWNER_REGISTRY.idFromName("global");
-        const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-assignment-sync",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({assignments})});
-        return ownerJson(await response.json().catch(()=>({error:"Staging registry import failed."})),response.status);
-      }
       if (url.pathname === "/owner/admins" && request.method === "GET") {
         const registryId=env.OWNER_REGISTRY.idFromName("global");
         const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-list");
@@ -2436,7 +2418,7 @@ export class BingoRoom {
 }
 
 export class OwnerRegistry {
-  constructor(ctx,env) { this.ctx=ctx; this.env=env; this.ready=this.ctx.blockConcurrencyWhile(async()=>{this.games=await this.ctx.storage.get("games")||{};this.admins=await this.ctx.storage.get("admins")||{};this.externalAssignments=await this.ctx.storage.get("externalAssignments")||{};this.externalAssignmentsSyncedAt=Number(await this.ctx.storage.get("externalAssignmentsSyncedAt"))||0;this.adminFailures=await this.ctx.storage.get("adminFailures")||{};this.subowners=await this.ctx.storage.get("subowners")||{};this.receivingAccounts=await this.ctx.storage.get("receivingAccounts")||{};this.verifyRequests=await this.ctx.storage.get("verifyRequests")||{};this.voiceClips=await this.ctx.storage.get("voiceClips")||{};this.voiceConfig=await this.ctx.storage.get("voiceConfig")||null;}); }
+  constructor(ctx,env) { this.ctx=ctx; this.env=env; this.ready=this.ctx.blockConcurrencyWhile(async()=>{this.games=await this.ctx.storage.get("games")||{};this.admins=await this.ctx.storage.get("admins")||{};this.adminFailures=await this.ctx.storage.get("adminFailures")||{};this.subowners=await this.ctx.storage.get("subowners")||{};this.receivingAccounts=await this.ctx.storage.get("receivingAccounts")||{};this.verifyRequests=await this.ctx.storage.get("verifyRequests")||{};this.voiceClips=await this.ctx.storage.get("voiceClips")||{};this.voiceConfig=await this.ctx.storage.get("voiceConfig")||null;}); }
   async fetch(request) {
     await this.ready;
     const url=new URL(request.url);
@@ -2632,28 +2614,20 @@ export class OwnerRegistry {
       delete this.adminFailures[String(body.phone||"")];await this.ctx.storage.put("adminFailures",this.adminFailures);
       return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json"}});
     }
-    if(url.pathname==="/admin-assignment-sync" && request.method==="POST"){
-      let body={};try{body=await request.json()}catch{}
-      const incoming=Array.isArray(body.assignments)?body.assignments:[];
-      if(incoming.length>5000)return new Response(JSON.stringify({error:"Provide no more than 5000 Owner assignments."}),{status:400,headers:{"Content-Type":"application/json"}});
-      const next={};
-      for(const item of incoming){
-        const gameId=String(item?.gameId||"").trim();
-        if(!/^[A-Za-z0-9_-]{3,80}$/.test(gameId)||typeof item.active!=="boolean")return new Response(JSON.stringify({error:"Each assignment must contain a valid Game ID and active status."}),{status:400,headers:{"Content-Type":"application/json"}});
-        next[gameId]={gameId,active:item.active===true,source:"production-owner",syncedAt:Date.now()};
-      }
-      this.externalAssignments=next;
-      this.externalAssignmentsSyncedAt=Date.now();
-      await this.ctx.storage.put("externalAssignments",this.externalAssignments);
-      await this.ctx.storage.put("externalAssignmentsSyncedAt",this.externalAssignmentsSyncedAt);
-      return new Response(JSON.stringify({ok:true,imported:Object.keys(next).length,active:Object.values(next).filter(x=>x.active).length}),{headers:{"Content-Type":"application/json"}});
-    }
     if(url.pathname==="/admin-assignment-get" && request.method==="GET"){
-      const gameId=String(url.searchParams.get("gameId")||"");
+      const gameId=String(url.searchParams.get("gameId")||"").trim();
+      if(!/^[A-Za-z0-9_-]{3,80}$/.test(gameId))return new Response(JSON.stringify({error:"Invalid Game ID."}),{status:400,headers:{"Content-Type":"application/json"}});
       const local=Object.values(this.admins||{}).find(a=>String(a.gameId||"")===gameId);
-      const external=this.externalAssignments?.[gameId];
-      const active=this.externalAssignmentsSyncedAt?!!(external&&external.active===true):!!(local&&local.active===true);
-      return new Response(JSON.stringify({gameId,active,source:local?"local-owner":external?"production-owner":"none"}),{headers:{"Content-Type":"application/json"}});
+      if(local)return new Response(JSON.stringify({gameId,active:local.active===true,source:"local-owner"}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+      const secret=this.env.STAGING_ADMIN_LOOKUP_SECRET;
+      if(typeof secret!=="string"||secret.length<32)return new Response(JSON.stringify({error:"Live production Owner lookup is not configured."}),{status:503,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+      try{
+        const upstream=await fetch("https://elias-bingo.elum199276kk.workers.dev/internal/admin-assignment-check?gameId="+encodeURIComponent(gameId),{method:"GET",headers:{Authorization:"Bearer "+secret,Accept:"application/json"},redirect:"error"});
+        if(!upstream.ok)return new Response(JSON.stringify({error:"Production Owner lookup is unavailable."}),{status:503,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+        const result=await upstream.json();
+        if(result.gameId!==gameId||typeof result.found!=="boolean"||typeof result.active!=="boolean")return new Response(JSON.stringify({error:"Production Owner lookup returned an invalid response."}),{status:502,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+        return new Response(JSON.stringify({gameId,active:result.found&&result.active,source:"production-owner"}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+      }catch{return new Response(JSON.stringify({error:"Production Owner lookup is unavailable."}),{status:503,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});}
     }
     if(url.pathname==="/admin-get" && request.method==="POST"){
       let body={};try{body=await request.json()}catch{}
