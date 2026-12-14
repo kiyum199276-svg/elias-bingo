@@ -101,6 +101,13 @@ h1,.brand,.loginBrand,.dashboard-header h2,header h1,header h2{color:#F5C75E!imp
  <h3>Existing Admin accounts</h3>
  <button id="refreshAdmins" class="view" type="button">Refresh Admin list</button>
  <div id="adminList" class="muted">Loading Admin accounts…</div>
+ <div class="game" style="display:block;margin-top:14px">
+  <strong>Sync real Owner assignments into staging</strong>
+  <p class="muted">Import the sanitized JSON exported from the production Owner dashboard. Only Game IDs and active/disabled status are imported. This replaces the staging assignment snapshot; disabled or removed production Admins will no longer pass player login checks.</p>
+  <textarea id="productionAssignmentsJson" rows="6" style="width:100%;box-sizing:border-box" placeholder='Paste {"version":1,"assignments":[{"gameId":"...","active":true}]} here'></textarea>
+  <button id="importProductionAssignments" type="button">Import production assignments to staging</button>
+  <div id="assignmentSyncMessage" class="muted">No production assignment snapshot imported yet.</div>
+ </div>
 </section>
 <section id="details"><h2 id="detailTitle">Game details</h2><div id="summary"></div><h3>Players</h3><div id="playerTable"></div><h3>Deposit requests</h3><div id="depositTable"></div><h3>Withdrawals</h3><div id="withdrawalTable"></div><button id="exportTransactions" class="view" type="button">Download deposits & withdrawals (CSV)</button></section>
 </div>
@@ -314,6 +321,16 @@ $("createAdmin").addEventListener("click",async()=>{
  finally{$("createAdmin").disabled=false}
 });
 $("refreshAdmins").addEventListener("click",loadAdmins);
+$("importProductionAssignments").addEventListener("click",async()=>{
+ try{
+  const parsed=JSON.parse($("productionAssignmentsJson").value||"{}");
+  const assignments=Array.isArray(parsed)?parsed:parsed.assignments;
+  if(!Array.isArray(assignments))throw new Error("JSON must contain an assignments array.");
+  if(!confirm("Import "+assignments.length+" production Game ID assignments? This replaces the staging assignment snapshot only. Production will not be changed."))return;
+  const data=await request("/owner/admin-assignments/import",{method:"POST",body:JSON.stringify({assignments})});
+  $("assignmentSyncMessage").textContent="Staging sync complete: "+data.imported+" assignments imported; "+data.active+" active.";
+ }catch(error){$("assignmentSyncMessage").textContent=error.message;}
+});
 $("addReceivingAccount").addEventListener("click",async()=>{
  const provider=$("receivingProvider").value,label=$("receivingLabel").value.trim(),accountNumber=$("receivingNumber").value.trim();
  if(!label||!accountNumber){$("receivingAccountMessage").textContent="Enter an account label and receiving account number.";return;}
