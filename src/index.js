@@ -963,6 +963,32 @@ export class BingoRoom {
     return new Response("WebSocket connection required", { status: 426 });
   }
 
+  async isAssignedGameIdActive() {
+    const gameId=String(this.roomState?.gameId||"");
+    if(!/^[A-Za-z0-9_-]{3,80}$/.test(gameId))return false;
+    const now=Date.now();
+    this.assignmentLookupCache ||= new Map();
+    this.assignmentLookupInFlight ||= new Map();
+    const cached=this.assignmentLookupCache.get(gameId);
+    if(cached&&now-cached.checkedAt<5000)return cached.active;
+    const existing=this.assignmentLookupInFlight.get(gameId);
+    if(existing)return existing;
+    const lookup=(async()=>{
+      try{
+        const registryId=this.env.OWNER_REGISTRY.idFromName("global");
+        const response=await this.env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-assignment-get?gameId="+encodeURIComponent(gameId));
+        if(!response.ok)return false;
+        const result=await response.json();
+        if(result.gameId!==gameId||typeof result.active!=="boolean")return false;
+        this.assignmentLookupCache.set(gameId,{active:result.active,checkedAt:Date.now()});
+        return result.active;
+      }catch{return false;}
+    })();
+    this.assignmentLookupInFlight.set(gameId,lookup);
+    try{return await lookup;}
+    finally{if(this.assignmentLookupInFlight.get(gameId)===lookup)this.assignmentLookupInFlight.delete(gameId);}
+  }
+
   async webSocketMessage(sender, message) {
     await this.ready;
     let data;
@@ -2025,10 +2051,7 @@ export class BingoRoom {
     }
 
     if (data.type === "PLAYER_REGISTER") {
-      const registryId=this.env.OWNER_REGISTRY.idFromName("global");
-      const assignedResponse=await this.env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-assignment-get?gameId="+encodeURIComponent(String(this.roomState.gameId||"")));
-      const assignedAdmin=await assignedResponse.json().catch(()=>null);
-      if(!assignedResponse.ok||!assignedAdmin||!assignedAdmin.active||String(assignedAdmin.gameId||"")!==String(this.roomState.gameId||"")){
+      if(!await this.isAssignedGameIdActive()){
         sender.send(JSON.stringify({type:"ERROR",message:"This Game ID is not assigned by the Owner or its Admin account is disabled. Please use an assigned Game ID."}));return;
       }
       let currentIdentity = null; try { currentIdentity = sender.deserializeAttachment(); } catch {}
@@ -2057,10 +2080,7 @@ export class BingoRoom {
       this.broadcast({type:"ROOM_STATE",data:this.roomState}); return;
     }
     if (data.type === "PLAYER_RESUME") {
-      const registryId=this.env.OWNER_REGISTRY.idFromName("global");
-      const assignedResponse=await this.env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-assignment-get?gameId="+encodeURIComponent(String(this.roomState.gameId||"")));
-      const assignedAdmin=await assignedResponse.json().catch(()=>null);
-      if(!assignedResponse.ok||!assignedAdmin||!assignedAdmin.active||String(assignedAdmin.gameId||"")!==String(this.roomState.gameId||"")){
+      if(!await this.isAssignedGameIdActive()){
         sender.send(JSON.stringify({type:"ERROR",message:"This Game ID is not assigned by the Owner or its Admin account is disabled. Please use an assigned Game ID."}));return;
       }
       const phone=normalizePhone(data.phone),playerId=String(data.playerId||"").slice(0,100),playerToken=String(data.playerToken||"");
@@ -2075,10 +2095,7 @@ export class BingoRoom {
       this.broadcast({type:"ROOM_STATE",data:this.roomState});return;
     }
     if (data.type === "PLAYER_LOGIN") {
-      const registryId=this.env.OWNER_REGISTRY.idFromName("global");
-      const assignedResponse=await this.env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-assignment-get?gameId="+encodeURIComponent(String(this.roomState.gameId||"")));
-      const assignedAdmin=await assignedResponse.json().catch(()=>null);
-      if(!assignedResponse.ok||!assignedAdmin||!assignedAdmin.active||String(assignedAdmin.gameId||"")!==String(this.roomState.gameId||"")){
+      if(!await this.isAssignedGameIdActive()){
         sender.send(JSON.stringify({type:"ERROR",message:"This Game ID is not assigned by the Owner or its Admin account is disabled. Please use an assigned Game ID."}));return;
       }
       const phone = normalizePhone(data.phone), password = String(data.password || "");

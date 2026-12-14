@@ -23,3 +23,27 @@ test("staging fails closed on malformed production responses",async()=>{
  const old=globalThis.fetch;globalThis.fetch=async()=>new Response(JSON.stringify({gameId:"WRONG",found:true,active:true}));
  try{assert.equal((await lookup(registry(),"REAL-ID")).status,502);}finally{globalThis.fetch=old;}
 });
+
+test("a room coalesces concurrent assignment checks and caches the result for five seconds",async()=>{
+ const old=globalThis.fetch;let calls=0;
+ const room=Object.create((await import("../src/index.js")).BingoRoom.prototype);
+ room.roomState={gameId:"REAL-ACTIVE"};
+ room.env={OWNER_REGISTRY:{idFromName:()=>"global",get:()=>({fetch:async()=>{calls++;await new Promise(resolve=>setTimeout(resolve,5));return new Response(JSON.stringify({gameId:"REAL-ACTIVE",active:true}));}})}};
+ try{
+  const results=await Promise.all([room.isAssignedGameIdActive(),room.isAssignedGameIdActive(),room.isAssignedGameIdActive()]);
+  assert.deepEqual(results,[true,true,true]);assert.equal(calls,1);
+  assert.equal(await room.isAssignedGameIdActive(),true);assert.equal(calls,1);
+  room.assignmentLookupCache.set("REAL-ACTIVE",{active:false,checkedAt:Date.now()-5001});
+  assert.equal(await room.isAssignedGameIdActive(),true);assert.equal(calls,2);
+ }finally{globalThis.fetch=old;}
+});
+
+test("a room does not cache failed assignment lookups",async()=>{
+ let calls=0;
+ const room=Object.create((await import("../src/index.js")).BingoRoom.prototype);
+ room.roomState={gameId:"REAL-ACTIVE"};
+ room.env={OWNER_REGISTRY:{idFromName:()=>"global",get:()=>({fetch:async()=>{calls++;return new Response("unavailable",{status:503});}})}};
+ assert.equal(await room.isAssignedGameIdActive(),false);
+ assert.equal(await room.isAssignedGameIdActive(),false);
+ assert.equal(calls,2);
+});

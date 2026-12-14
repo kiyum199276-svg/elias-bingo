@@ -2,7 +2,7 @@
 
 Staging no longer imports or caches production Admin assignments. When a Game ID is not a staging-local Admin, the staging OwnerRegistry calls the fixed production endpoint `GET https://elias-bingo.elum199276kk.workers.dev/internal/admin-assignment-check?gameId=...`.
 
-Production authenticates with a dedicated shared secret and queries its own OwnerRegistry. The response contains only `gameId`, `found`, `active`, and `checkedAt`; it never returns phone numbers, password hashes, salts, deposit accounts, or other Admin fields. Disabled and removed production IDs are rejected. Network errors, malformed responses, missing secrets, and non-2xx responses fail closed.
+Production authenticates with a dedicated shared secret and queries its own OwnerRegistry. The response contains only `gameId`, `found`, `active`, and `checkedAt`; it never returns phone numbers, password hashes, salts, deposit accounts, or other Admin fields. Disabled and removed production IDs are rejected. Staging caches each room's result for at most five seconds and coalesces concurrent lookups, avoiding a central registry request for every player login. A production disable/removal is therefore reflected within five seconds. Network errors, malformed responses, missing secrets, and non-2xx responses fail closed.
 
 ## Cloudflare secret setup
 
