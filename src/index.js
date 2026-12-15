@@ -148,6 +148,16 @@ async function readSignedPayload(token, secret) {
     return JSON.parse(new TextDecoder().decode(fromB64url(body)));
   } catch { return null; }
 }
+async function checkProductionAdminSession(env, phone, gameId) {
+  if (!env.STAGING_ADMIN_LOOKUP_SECRET) return {active:false,authVersion:0,unavailable:true};
+  try {
+    const url="https://elias-bingo.elum199276kk.workers.dev/internal/admin-session-check?phone="+encodeURIComponent(String(phone||""))+"&gameId="+encodeURIComponent(String(gameId||""));
+    const response=await fetch(url,{headers:{"Authorization":"Bearer "+env.STAGING_ADMIN_LOOKUP_SECRET,"Cache-Control":"no-store"}});
+    if(!response.ok)return {active:false,authVersion:0,unavailable:response.status>=500};
+    const state=await response.json().catch(()=>({}));
+    return {active:state.active===true,authVersion:Number(state.authVersion)||0,unavailable:false};
+  } catch { return {active:false,authVersion:0,unavailable:true}; }
+}
 async function verifyAdminSession(token, secret, gameId) {
   const payload=await readSignedPayload(token,secret);
   return payload && payload.role==="admin" && payload.gameId===gameId && payload.phone && payload.exp>Date.now() ? payload : null;
@@ -338,9 +348,11 @@ export default {
       if(url.pathname.endsWith("/register")&&(pushToken.length<40||pushToken.length>4096))return ownerJson({error:"Invalid push token."},400);
       try{
         const registryId=env.OWNER_REGISTRY.idFromName("global"),registry=env.OWNER_REGISTRY.get(registryId);
-        const active=await registry.fetch("https://registry/admin-active?phone="+encodeURIComponent(session.phone)+"&gameId="+encodeURIComponent(session.gameId));
-        const state=await active.json().catch(()=>({active:false}));
-        if(!active.ok||!state.active||Number(state.authVersion)!==Number(session.ver))return ownerJson({error:"Admin account is disabled or session expired."},401);
+        const state=await checkProductionAdminSession(env,session.phone,session.gameId);
+        if(state.unavailable)return ownerJson({error:"Real Owner Admin verification service is unavailable."},503);
+        if(!state.active||Number(state.authVersion)!==Number(session.ver))return ownerJson({error:"Admin account is disabled or session expired."},401);
+        const linked=await registry.fetch("https://registry/admin-link",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone:session.phone,gameId:session.gameId,authVersion:session.ver,linkedAt:Date.now()})});
+        if(!linked.ok)return ownerJson({error:"Could not prepare the staging Admin notification session."},503);
         const endpoint=url.pathname.endsWith("/register")?"/admin-push-register":"/admin-push-unregister";
         const result=await registry.fetch("https://registry"+endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone:session.phone,gameId:session.gameId,authVersion:session.ver,deviceId,token:pushToken})});
         const data=await result.json().catch(()=>({}));
@@ -351,25 +363,27 @@ export default {
       if (request.method === "OPTIONS") return ownerJson({},204);
       if (url.pathname === "/admin/login" && request.method === "POST") {
         if (!env.OWNER_SESSION_SECRET) return ownerJson({error:"Admin login is not configured. Owner session secret is missing."},503);
-        let body={}; try { body=await request.json(); } catch {}
-        const phone=normalizePhone(body.phone), password=String(body.password||"");
-        if (!phone || password.length<8) return ownerJson({error:"Enter a valid phone number and password."},400);
-        const registryId=env.OWNER_REGISTRY.idFromName("global");
-        const rateResponse=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-rate?phone="+encodeURIComponent(phone));
-        const rateState=await rateResponse.json().catch(()=>({locked:false}));
-        if(rateState.locked)return ownerJson({error:"Too many sign-in attempts. Try again in 15 minutes."},429);
-        const accountResponse=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone})});
-        const account=await accountResponse.json().catch(()=>null);
-        const gameId=String(account?.gameId||"");
-        if (!accountResponse.ok || !account || !account.active || !/^[A-Za-z0-9_-]{3,80}$/.test(gameId)) return ownerJson({error:"Admin account is not active or has not been assigned a valid Game ID."},401);
-        const attempt=await hashPassword(password,account.salt,account.iterations);
-        if (attempt!==account.passwordHash) {
-          await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-failed",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,failedAt:Date.now()})});
-          return ownerJson({error:"Phone number or password is incorrect."},401);
-        }
-        await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-touch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId,lastLoginAt:Date.now()})});
-        const token=await ownerToken({role:"admin",phone,gameId,ver:Number(account.authVersion)||0,exp:Date.now()+8*60*60*1000},env.OWNER_SESSION_SECRET);
-        return ownerJson({token,gameId,expiresIn:28800});
+        if (!env.STAGING_ADMIN_LOOKUP_SECRET) return ownerJson({error:"Staging Admin verification is not configured."},503);
+        let body={};try{body=await request.json()}catch{}
+        const phone=normalizePhone(body.phone),password=String(body.password||"");
+        if(!phone||password.length<8||password.length>128)return ownerJson({error:"Enter a valid phone number and password."},400);
+        try{
+          const verified=await fetch("https://elias-bingo.elum199276kk.workers.dev/internal/admin-authenticate",{
+            method:"POST",
+            headers:{"Authorization":"Bearer "+env.STAGING_ADMIN_LOOKUP_SECRET,"Content-Type":"application/json","Cache-Control":"no-store"},
+            body:JSON.stringify({phone,password})
+          });
+          const account=await verified.json().catch(()=>({}));
+          if(!verified.ok)return ownerJson({error:typeof account.error==="string"?account.error:"Phone number or password is incorrect."},verified.status===429?429:verified.status===503?503:401);
+          const gameId=String(account.gameId||"");
+          const authVersion=Number(account.authVersion)||0;
+          if(account.ok!==true||!/^[A-Za-z0-9_-]{3,80}$/.test(gameId))return ownerJson({error:"The real Owner account did not return a valid Admin assignment."},401);
+          const registryId=env.OWNER_REGISTRY.idFromName("global"),registry=env.OWNER_REGISTRY.get(registryId);
+          const linked=await registry.fetch("https://registry/admin-link",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId,authVersion,linkedAt:Date.now()})});
+          if(!linked.ok)return ownerJson({error:"Admin was verified, but staging could not prepare its isolated session. Please try again."},503);
+          const token=await ownerToken({role:"admin",phone,gameId,ver:authVersion,exp:Date.now()+8*60*60*1000},env.OWNER_SESSION_SECRET);
+          return ownerJson({token,gameId,expiresIn:28800});
+        }catch{return ownerJson({error:"The real Owner Admin verification service is unavailable."},503);}
       }
       if (url.pathname === "/subowner/login" && request.method === "POST") {
         if (!env.OWNER_SESSION_SECRET) return ownerJson({error:"Sub-Owner login is not configured. Session secret is missing."},503);
@@ -1145,10 +1159,8 @@ export class BingoRoom {
     }
     let currentAdmin=null;try{currentAdmin=sender.deserializeAttachment();}catch{}
     if(currentAdmin?.role==="admin" && currentAdmin.authType==="account"){
-      const registryId=this.env.OWNER_REGISTRY.idFromName("global");
-      const check=await this.env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-active?phone="+encodeURIComponent(currentAdmin.adminPhone||"")+"&gameId="+encodeURIComponent(this.roomState.gameId||""));
-      const state=await check.json().catch(()=>({active:false}));
-      if(!check.ok||!state.active||Number(state.authVersion)!==Number(currentAdmin.authVersion)){sender.send(JSON.stringify({type:"ERROR",message:"This Admin account is disabled or its password was reset. Sign in again."}));return;}
+      const state=await checkProductionAdminSession(this.env,currentAdmin.adminPhone||"",this.roomState.gameId||"");
+      if(state.unavailable||!state.active||Number(state.authVersion)!==Number(currentAdmin.authVersion)){sender.send(JSON.stringify({type:"ERROR",message:state.unavailable?"Admin verification service is temporarily unavailable.":"This Admin account is disabled or its password was reset. Sign in again."}));return;}
     }
     if (data.type === "GET_GAME_OPTIONS") { sender.send(JSON.stringify({type:"GAME_OPTIONS",options:this.getGameOptionList()})); return; }
     if (data.type === "SELECT_GAME_OPTION" || data.type === "PLAYER_SELECT_GAME_OPTION" || data.type === "ADMIN_SELECT_GAME_OPTION") {
@@ -2718,6 +2730,16 @@ export class OwnerRegistry {
       const phone=String(body.phone||""),deviceId=String(body.deviceId||""),token=String(body.token||"");
       const devices=this.adminPushTokens[phone];
       if(devices&&devices[deviceId]&&(!token||devices[deviceId].token===token)){delete devices[deviceId];if(!Object.keys(devices).length)delete this.adminPushTokens[phone];await this.ctx.storage.put("adminPushTokens",this.adminPushTokens);}
+      return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+    }
+    if(url.pathname==="/admin-link" && request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const phone=String(body.phone||""),gameId=String(body.gameId||""),authVersion=Number(body.authVersion)||0;
+      if(!/^\\+?[0-9]{7,15}$/.test(phone)||!/^[A-Za-z0-9_-]{3,80}$/.test(gameId))return new Response(JSON.stringify({error:"Invalid linked Admin identity."}),{status:400,headers:{"Content-Type":"application/json"}});
+      const existing=this.admins[phone];
+      if(existing&&!existing.linkedFromProduction)return new Response(JSON.stringify({error:"A local Admin account already exists for this phone number."}),{status:409,headers:{"Content-Type":"application/json"}});
+      this.admins[phone]={...(existing||{}),phone,gameId,active:true,authVersion,linkedFromProduction:true,linkedAt:Number(body.linkedAt)||Date.now()};
+      await this.ctx.storage.put("admins",this.admins);
       return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
     }
     if(url.pathname==="/admin-active" && request.method==="GET"){
