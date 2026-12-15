@@ -31,7 +31,7 @@ android {
             applicationIdSuffix '.admin'
             resValue 'string', 'app_name', 'VICTORY BINGO ADMIN'
             buildConfigField 'String', 'START_PAGE', '"admin-live.html"'
-            buildConfigField 'String', 'START_URL', '"https://feature-admin-fcm-push-2026-12-15.elias-bingo.pages.dev/admin-live.html"'
+            buildConfigField 'String', 'START_URL', '"https://feature-admin-fcm-push-2026-xgmk.elias-bingo.pages.dev/admin-live.html"'
         }
         player {
             dimension 'role'
