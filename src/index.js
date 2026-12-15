@@ -282,7 +282,7 @@ export default {
         return new Response("Webhook processing failed at "+stage,{status:503});
       }
     }
-    if (url.pathname.startsWith("/owner/") || url.pathname.startsWith("/subowner/") || url.pathname === "/admin/login" || request.method === "OPTIONS") {
+    if (url.pathname.startsWith("/owner/") || url.pathname.startsWith("/subowner/") || url.pathname === "/admin/login" || url.pathname === "/admin/notifications" || request.method === "OPTIONS") {
       if (request.method === "OPTIONS") return ownerJson({},204);
       if (url.pathname === "/admin/login" && request.method === "POST") {
         if (!env.OWNER_SESSION_SECRET) return ownerJson({error:"Admin login is not configured. Owner session secret is missing."},503);
@@ -332,6 +332,16 @@ export default {
       const auth=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
       if (!env.OWNER_SESSION_SECRET) return ownerJson({error:"Login required."},401);
       const session=await readSignedPayload(auth,env.OWNER_SESSION_SECRET);
+      if(url.pathname==="/admin/notifications"&&request.method==="GET"){
+        if(!await verifyAdminSession(auth,env.OWNER_SESSION_SECRET,session?.gameId))return ownerJson({error:"Registered Admin login required."},401);
+        const registryId=env.OWNER_REGISTRY.idFromName("global");
+        const activeResponse=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-active?phone="+encodeURIComponent(session.phone)+"&gameId="+encodeURIComponent(session.gameId));
+        const active=await activeResponse.json().catch(()=>null);
+        if(!activeResponse.ok||!active?.active||Number(active.authVersion||0)!==Number(session.ver||0))return ownerJson({error:"Admin account is disabled or session expired."},401);
+        const roomId=env.BINGO_ROOMS.idFromName(String(session.gameId));
+        const response=await env.BINGO_ROOMS.get(roomId).fetch("https://room/admin-notifications");
+        return ownerJson(await response.json().catch(()=>({items:[]})),response.status);
+      }
       if(url.pathname.startsWith("/subowner/")){
         if(!session||session.role!=="subowner"||!session.phone||session.exp<=Date.now())return ownerJson({error:"Sub-Owner login required."},401);
         const registryId=env.OWNER_REGISTRY.idFromName("global");
@@ -682,6 +692,16 @@ export class BingoRoom {
   async saveGameRooms() {
     await this.ctx.storage.put("gameRooms", this.gameRooms || {});
   }
+  async recordAdminNotification(kind,title,detail,sourceId,createdAt=Date.now()) {
+    const id=String(kind)+":"+String(sourceId||createdAt);
+    const items=await this.ctx.storage.get("adminNotifications")||[];
+    if(items.some(item=>item.id===id))return;
+    const item={id,kind:String(kind),title:String(title).slice(0,100),detail:String(detail).slice(0,240),createdAt:Number(createdAt)||Date.now(),unread:true};
+    items.unshift(item);await this.ctx.storage.put("adminNotifications",items.slice(0,100));
+    for(const ws of this.ctx.getWebSockets()){
+      try{const identity=ws.deserializeAttachment()||{};if(identity.role==="admin"&&identity.requestedGameId===String(this.roomState.gameId||""))ws.send(JSON.stringify({type:"ADMIN_NOTIFICATION",item}));}catch{}
+    }
+  }
   async scheduleRoomAlarm(requestedAt) {
     await this.ctx.storage.put("roomTaskAlarmAt",Number(requestedAt)||Date.now()+60000);
     await this.scheduleCombinedRoomAlarm();
@@ -930,6 +950,10 @@ export class BingoRoom {
       return new Response(null, { status: 101, webSocket: client });
     }
     await this.ready;
+    if (requestUrl.pathname === "/admin-notifications" && request.method === "GET") {
+      const items=await this.ctx.storage.get("adminNotifications")||[];
+      return new Response(JSON.stringify({items}),{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
+    }
     if (requestUrl.pathname === "/owner-reset-player-password" && request.method === "POST") {
       let body={};try{body=await request.json()}catch{}
       const phone=normalizePhone(body.phone),temporaryPassword=String(body.temporaryPassword||"");
@@ -1599,6 +1623,7 @@ export class BingoRoom {
       const deposit={id,playerId,playerName:player.name,reference,amount,currency:"ETB",method:receivingAccount.provider,receivingAccountId:receivingAccount.id,receivingAccount:{id:receivingAccount.id,provider:receivingAccount.provider,label:receivingAccount.label,accountNumber:receivingAccount.accountNumber},status:"pending",verificationStatus:"not_checked",createdAt};
       this.roomState.deposits[id]=deposit;
       await this.saveState();
+      await this.recordAdminNotification("deposit","New deposit request",(player.name||"Player")+" • "+amount+" ETB • "+receivingAccount.provider,id,createdAt);
       await this.scheduleCombinedRoomAlarm();
       // Publish the saved request immediately so Admin can see it while verification is processing.
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
@@ -2018,7 +2043,9 @@ export class BingoRoom {
       if (!this.roomState.withdrawals) this.roomState.withdrawals = {};
       const id = crypto.randomUUID(); player.walletBalance = balance - amount;
       this.roomState.withdrawals[id] = {id,playerId,playerName:player.name,amount,currency:String(data.currency||"ETB").slice(0,8),method,account,status:"pending",createdAt:Date.now()};
-      await this.saveState(); this.broadcast({type:"ROOM_STATE",data:this.roomState}); sender.send(JSON.stringify({type:"WITHDRAWAL_REQUEST_RECEIVED",withdrawalId:id})); return;
+      await this.saveState();
+      await this.recordAdminNotification("withdrawal","New withdrawal request",(player.name||"Player")+" • "+amount+" ETB • "+method,id,this.roomState.withdrawals[id].createdAt);
+      this.broadcast({type:"ROOM_STATE",data:this.roomState}); sender.send(JSON.stringify({type:"WITHDRAWAL_REQUEST_RECEIVED",withdrawalId:id})); return;
     }
     if (data.type === "ADMIN_APPROVE_WITHDRAWAL" || data.type === "ADMIN_MARK_WITHDRAWAL_PAID") {
       let identity=null; try { identity=sender.deserializeAttachment(); } catch {}
@@ -2071,6 +2098,7 @@ export class BingoRoom {
       await this.ctx.storage.put(accountKey,{phone,playerId,salt,passwordHash,iterations:PASSWORD_ITERATIONS,mustChangePassword:false,createdAt:Date.now()});
 
       await this.saveState();
+      await this.recordAdminNotification("player","New player registered",name+" • "+phone,playerId,this.roomState.players[playerId].joinedAt);
       try { sender.serializeAttachment({...connection,role:"player",playerId,phone}); } catch {}
       sender.send(JSON.stringify({type:"PLAYER_AUTH_OK",playerId,phone,mustChangePassword:false,approvedCards:this.roomState.players[playerId].approvedCards}));
       this.broadcast({type:"ROOM_STATE",data:this.roomState}); return;
