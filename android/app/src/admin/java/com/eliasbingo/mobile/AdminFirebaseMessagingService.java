@@ -23,8 +23,10 @@ public class AdminFirebaseMessagingService extends FirebaseMessagingService {
     @Override
     public void onMessageReceived(RemoteMessage message) {
         super.onMessageReceived(message);
-        String title = message.getData().getOrDefault("title", "VICTORY BINGO Admin");
-        String body = message.getData().getOrDefault("body", "You have a new Admin notification.");
+        String title = message.getData().get("title");
+        String body = message.getData().get("body");
+        if (title == null || title.isEmpty()) title = "VICTORY BINGO Admin";
+        if (body == null || body.isEmpty()) body = "You have a new Admin notification.";
         showNotification(title, body);
     }
 
