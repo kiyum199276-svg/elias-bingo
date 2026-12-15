@@ -85,8 +85,10 @@ h1,.brand,.loginBrand,.dashboard-header h2,header h1,header h2{color:#F5C75E!imp
 <iframe id="adminFrame" src="ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html" title="VICTORY BINGO Admin" loading="eager" fetchpriority="high"></iframe>
 <script>
 "use strict";
-const SERVER="wss://elias-bingo.elum199276kk.workers.dev/room/";
-const API="https://elias-bingo.elum199276kk.workers.dev";
+const ADMIN_PRODUCTION_HOST=location.hostname==="elias-bingo.pages.dev";
+const ADMIN_WORKER_ORIGIN=ADMIN_PRODUCTION_HOST?"https://elias-bingo.elum199276kk.workers.dev":"https://elias-bingo-staging.elum199276kk.workers.dev";
+const SERVER=ADMIN_WORKER_ORIGIN.replace(/^https:/,"wss:")+"/room/";
+const API=ADMIN_WORKER_ORIGIN;
 const input=document.getElementById("gameId"),status=document.getElementById("status");
 
 const dailyStatsBar=document.createElement("section");
@@ -122,6 +124,21 @@ function readNotificationState(){
  return null;
 }
 function saveNotificationState(){if(!notificationState)return;try{localStorage.setItem(notificationStorageKey(),JSON.stringify(notificationState));}catch{}}
+async function syncServerAdminNotifications(){
+ if(!token||!input.value)return;
+ try{
+  const response=await fetch(API+"/admin/notifications",{headers:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store"});
+  if(!response.ok)return;
+  const data=await response.json();
+  if(!notificationState)notificationState={known:{players:{},deposits:{},withdrawals:{},claims:{}},items:[]};
+  let changed=false;
+  (Array.isArray(data.items)?data.items:[]).forEach(item=>{
+   if(!item||!item.id||notificationState.items.some(existing=>existing.id===item.id))return;
+   notificationState.items.unshift({id:item.id,kind:String(item.kind||"alert"),title:String(item.title||"Activity"),detail:String(item.detail||""),createdAt:Number(item.createdAt)||Date.now(),unread:true,action:null});changed=true;
+  });
+  if(changed){notificationState.items=notificationState.items.slice(0,100);saveNotificationState();renderAdminNotifications();}
+ }catch(error){console.warn("Admin notification sync unavailable",error);}
+}
 function notificationBeep(){
  if(!notificationSoundEnabled)return;
  try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const ctx=new C(),osc=ctx.createOscillator(),gain=ctx.createGain();osc.frequency.value=880;gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.12,ctx.currentTime+.02);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.18);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.2);osc.onended=()=>ctx.close();}catch{}
@@ -306,7 +323,8 @@ function connect(){
  let authAccepted=false,authRejected=false,lastServerError="";
  ws.addEventListener("open",()=>{if(socket!==ws)return;reconnectAttempts=0;status.textContent="Connection opened. Verifying Admin login…";try{ws.send(JSON.stringify({type:"ADMIN_AUTH",token}));}catch(error){lastServerError="Could not send Admin authentication: "+(error.message||"connection send failed");status.textContent=lastServerError;return;}heartbeat=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)try{ws.send(JSON.stringify({type:"PING"}));}catch{}},15000);});
  ws.addEventListener("message",e=>{if(socket!==ws)return;let m;try{m=JSON.parse(e.data)}catch{return}
-  if(m.type==="ADMIN_AUTH_OK"){authAccepted=true;authRejected=false;lastServerError="";document.getElementById("loginScreen").hidden=true;document.getElementById("bar").hidden=false;dailyStatsBar.hidden=false;document.getElementById("bar").appendChild(status);status.textContent="Admin connected • Game ID: "+input.value;document.getElementById("adminFrame").style.display="block";ws.send(JSON.stringify({type:"GET_STATE"}));ws.send(JSON.stringify({type:"ADMIN_SELECT_GAME_OPTION",gameOptionId:"manual"}));if(depositRefreshTimer)clearInterval(depositRefreshTimer);depositRefreshTimer=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},5000);sync();}
+  if(m.type==="ADMIN_NOTIFICATION"&&m.item){const item=m.item;if(!notificationState)notificationState={known:{players:{},deposits:{},withdrawals:{},claims:{}},items:[]};if(!notificationState.items.some(existing=>existing.id===item.id)){notificationState.items.unshift({id:item.id,kind:String(item.kind||"alert"),title:String(item.title||"Activity"),detail:String(item.detail||""),createdAt:Number(item.createdAt)||Date.now(),unread:true,action:null});notificationState.items=notificationState.items.slice(0,100);saveNotificationState();renderAdminNotifications();notificationBeep();}}
+  if(m.type==="ADMIN_AUTH_OK"){authAccepted=true;authRejected=false;lastServerError="";document.getElementById("loginScreen").hidden=true;document.getElementById("bar").hidden=false;dailyStatsBar.hidden=false;document.getElementById("bar").appendChild(status);status.textContent="Admin connected • Game ID: "+input.value;document.getElementById("adminFrame").style.display="block";ws.send(JSON.stringify({type:"GET_STATE"}));ws.send(JSON.stringify({type:"ADMIN_SELECT_GAME_OPTION",gameOptionId:"manual"}));if(depositRefreshTimer)clearInterval(depositRefreshTimer);depositRefreshTimer=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},5000);sync();syncServerAdminNotifications();if(window.adminNotificationSyncTimer)clearInterval(window.adminNotificationSyncTimer);window.adminNotificationSyncTimer=setInterval(syncServerAdminNotifications,15000);}
   if(m.type==="ROOM_STATE"&&m.data){
     latestRoomState=m.data;
     processAdminNotificationState(m.data);
