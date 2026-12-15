@@ -33,7 +33,7 @@ test("FCM config and Android messaging are Admin-flavor only", () => {
 });
 
 test("push event hooks exist for registration, deposits, withdrawals, and Bingo outcomes", () => {
-  assert.doesNotMatch(worker, /await sendAdminPush\\(/, "push delivery must not delay game actions");
+  assert.equal(worker.includes("await sendAdminPush("), false, "push delivery must not delay game actions");
   for (const title of ["New player registered", "New deposit request", "New withdrawal request", "Bingo claim needs review", "Bingo winner confirmed"]) {
     assert.ok(worker.includes(title), "Missing push event: " + title);
   }
