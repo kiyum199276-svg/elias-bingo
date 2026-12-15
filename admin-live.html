@@ -54,6 +54,24 @@ button,#bar button,#bar a,.loginCard button{background:#D92E45!important;color:#
 
 /* Unified golden Star Shine VICTORY BINGO branding */
 h1,.brand,.loginBrand,.dashboard-header h2,header h1,header h2{color:#F5C75E!important;text-shadow:0 0 7px #F5C75E66,0 0 14px #F5C75E44}
+
+/* Admin notification center */
+#notificationBell{position:relative;display:inline-flex;align-items:center;gap:7px;padding:9px 12px;border-radius:9px;font-weight:800}
+#notificationCount{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:#F5C75E;color:#281638;font-size:11px}
+#notificationPanel{position:fixed;z-index:10000;top:66px;right:12px;width:min(440px,calc(100vw - 24px));max-height:min(72vh,680px);overflow:hidden;border:1px solid #754B91;border-radius:16px;background:#1B1025;color:#F5B4B8;box-shadow:0 18px 55px #000b}
+#notificationPanel[hidden]{display:none}
+#notificationPanel header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:13px;background:#281638;border-bottom:1px solid #59344F}
+#notificationPanel h2{margin:0;color:#F5C75E;font-size:17px}
+#notificationTools,#notificationFilters{display:flex;gap:6px;flex-wrap:wrap;padding:9px 11px;border-bottom:1px solid #59344F}
+#notificationTools button,#notificationFilters button{padding:7px 9px;font-size:11px;border-radius:7px}
+#notificationFilters button.active{outline:2px solid #F5C75E}
+#notificationList{overflow:auto;max-height:calc(min(72vh,680px) - 150px);padding:8px}
+.notification-item{display:block;width:100%;text-align:left;padding:11px;margin:0 0 7px;border:1px solid #59344F;border-radius:10px;background:#281638;color:#F5B4B8;cursor:pointer}
+.notification-item.unread{border-left:4px solid #F5C75E;background:#352044}
+.notification-item strong{display:block;color:#F5C75E;margin-bottom:4px}
+.notification-item small{display:block;color:#D8C4E8;margin-top:5px}
+.notification-empty{padding:22px 10px;text-align:center;color:#D8C4E8;font-size:13px}
+@media(max-width:520px){#notificationPanel{top:112px;right:8px;width:calc(100vw - 16px)}#notificationList{max-height:55vh}}
 </style><meta name="theme-color" content="#120D19">
 <link rel="preconnect" href="https://elias-bingo-staging.elum199276kk.workers.dev" crossorigin>
 <link rel="preconnect" href="wss://elias-bingo.elum199276kk.workers.dev" crossorigin>
@@ -61,7 +79,8 @@ h1,.brand,.loginBrand,.dashboard-header h2,header h1,header h2{color:#F5C75E!imp
 <link rel="icon" href="/icons/elias-bingo.svg" type="image/svg+xml">
 </head><body>
 <section id="loginScreen"><div class="loginCard"><div class="loginBrand"><div style="color:#F5C75E;text-shadow:0 0 8px #F5C75E88">⋆｡°✩ ቪክቶሪ ቢንጎ ✩°｡⋆</div><div style="font-size:20px;color:#F5C75E;margin-top:5px">VICTORY BINGO</div><small style="display:block;color:#F5B4B8;letter-spacing:2px;margin-top:5px">SHINE • PLAY • WIN</small></div><div class="loginSubtitle">LIVE ROOM • ADMIN ACCESS</div><h2>Admin Login</h2><input id="adminPhone" inputmode="tel" placeholder="Admin phone number" autocomplete="username"><input id="adminPassword" type="password" placeholder="Admin password" autocomplete="current-password"><button id="adminLogin" type="button">LOGIN TO BINGO</button><span id="status">Sign in with your registered Admin phone number and password.</span></div></section>
-<div id="bar" hidden><strong style="color:#F5C75E">⋆｡°✩ VICTORY BINGO ✩°｡⋆ · LIVE ROOM</strong><input id="gameId" readonly aria-label="Game ID"><button id="newRoom">Create permanent Game ID</button><button id="copy">Copy ID</button><select id="adminGameOption" aria-label="Admin game option" style="font-size:14px;padding:9px;border-radius:8px;border:0"><option value="manual">Manual Game</option></select><input id="manualCardPrice" type="number" min="1" step="1" placeholder="ETB / card" aria-label="Manual game card price" style="width:95px;padding:9px"><button id="saveManualCardPrice" type="button">Save Price</button><button id="startManualGame" type="button">Start Manual Game</button><a href="admin-deposit-requests.html" target="_blank" rel="noopener" style="display:inline-block;padding:10px;border-radius:8px;background:#f4c542;color:#17243a;font-size:15px;font-weight:bold;text-decoration:none">Deposit History</a><button id="resetRound" type="button">Reset Game &amp; Release Cards</button></div>
+<div id="bar" hidden><strong style="color:#F5C75E">⋆｡°✩ VICTORY BINGO ✩°｡⋆ · LIVE ROOM</strong><input id="gameId" readonly aria-label="Game ID"><button id="newRoom">Create permanent Game ID</button><button id="copy">Copy ID</button><select id="adminGameOption" aria-label="Admin game option" style="font-size:14px;padding:9px;border-radius:8px;border:0"><option value="manual">Manual Game</option></select><input id="manualCardPrice" type="number" min="1" step="1" placeholder="ETB / card" aria-label="Manual game card price" style="width:95px;padding:9px"><button id="saveManualCardPrice" type="button">Save Price</button><button id="startManualGame" type="button">Start Manual Game</button><a href="admin-deposit-requests.html" target="_blank" rel="noopener" style="display:inline-block;padding:10px;border-radius:8px;background:#f4c542;color:#17243a;font-size:15px;font-weight:bold;text-decoration:none">Deposit History</a><button id="notificationBell" type="button" aria-expanded="false" aria-controls="notificationPanel">🔔 Notifications <span id="notificationCount">0</span></button><button id="resetRound" type="button">Reset Game &amp; Release Cards</button></div>
+<section id="notificationPanel" hidden aria-label="Admin notifications"><header><h2>🔔 Notification Center</h2><button id="closeNotifications" type="button" aria-label="Close notifications">Close</button></header><div id="notificationTools"><button id="markNotificationsRead" type="button">Mark all read</button><button id="clearNotifications" type="button">Clear history</button><button id="toggleNotificationSound" type="button" aria-pressed="false">Sound: Off</button></div><nav id="notificationFilters" aria-label="Filter notifications"><button type="button" class="active" data-notification-filter="all">All</button><button type="button" data-notification-filter="deposit">Deposits</button><button type="button" data-notification-filter="withdrawal">Withdrawals</button><button type="button" data-notification-filter="player">Players</button><button type="button" data-notification-filter="alert">Alerts</button></nav><div id="notificationList" aria-live="polite"><div class="notification-empty">Notifications will appear here when activity is detected.</div></div></section>
 <section id="passwordResetQueue" hidden aria-live="polite"></section>
 <iframe id="adminFrame" src="ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html" title="VICTORY BINGO Admin" loading="eager" fetchpriority="high"></iframe>
 <script>
@@ -96,6 +115,108 @@ function renderDailyPlayerStats(room){
 let socket=null,token="",lastSent="",timer=null,heartbeat=null,reconnectTimer=null,reconnectAttempts=0,adminFrameReady=false,latestRoomState=null;
 let autoStartCountdownTimer=null,autoStartDeadline=0,autoStartRoundKey="",autoStartStartAtSeen=0,autoStartTriggered=false,autoStartLaunching=false;
 let depositRefreshTimer=null;
+let notificationFilter="all",notificationState=null,notificationSoundEnabled=localStorage.getItem("eliasBingoNotificationSound")==="1";
+function notificationStorageKey(){return "eliasBingoAdminNotifications:"+String(input.value||"");}
+function readNotificationState(){
+ try{const value=JSON.parse(localStorage.getItem(notificationStorageKey())||"null");if(value&&value.known&&Array.isArray(value.items))return value;}catch{}
+ return null;
+}
+function saveNotificationState(){if(!notificationState)return;try{localStorage.setItem(notificationStorageKey(),JSON.stringify(notificationState));}catch{}}
+function notificationBeep(){
+ if(!notificationSoundEnabled)return;
+ try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const ctx=new C(),osc=ctx.createOscillator(),gain=ctx.createGain();osc.frequency.value=880;gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.12,ctx.currentTime+.02);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.18);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.2);osc.onended=()=>ctx.close();}catch{}
+}
+function addAdminNotification(kind,title,detail,createdAt,action){
+ if(!notificationState)notificationState={known:{players:{},deposits:{},withdrawals:{},claims:{}},items:[]};
+ const id=kind+":"+String(action&&action.id||createdAt||Date.now());
+ if(notificationState.items.some(item=>item.id===id))return;
+ notificationState.items.unshift({id,kind,title:String(title||"Activity"),detail:String(detail||""),createdAt:Number(createdAt)||Date.now(),unread:true,action:action||null});
+ notificationState.items=notificationState.items.slice(0,100);
+ saveNotificationState();renderAdminNotifications();notificationBeep();
+}
+function seedNotificationBaseline(room){
+ const known={players:{},deposits:{},withdrawals:{},claims:{}};
+ Object.entries(room.players||{}).forEach(([id,p])=>known.players[id]=String(p&&p.status||"joined"));
+ Object.entries(room.deposits||{}).forEach(([id,p])=>known.deposits[id]=String(p&&p.status||"pending")+"|"+String(p&&p.verificationStatus||""));
+ Object.entries(room.withdrawals||{}).forEach(([id,p])=>known.withdrawals[id]=String(p&&p.status||"pending"));
+ Object.entries(room.claims||{}).forEach(([id,p])=>known.claims[id]=String(p&&p.status||"pending"));
+ return known;
+}
+function processAdminNotificationState(room){
+ if(!room)return;
+ if(!notificationState){
+  notificationState={known:seedNotificationBaseline(room),items:[]};saveNotificationState();renderAdminNotifications();return;
+ }
+ const known=notificationState.known||(notificationState.known={players:{},deposits:{},withdrawals:{},claims:{}});
+ const players=room.players||{},deposits=room.deposits||{},withdrawals=room.withdrawals||{},claims=room.claims||{};
+ Object.entries(players).forEach(([id,p])=>{
+  if(!Object.prototype.hasOwnProperty.call(known.players,id)){
+   addAdminNotification("player","New player registered",(p&&p.name||"Player")+" • "+(p&&p.phone||"Phone not provided"),p&&p.joinedAt,{type:"player",id});
+  }
+  known.players[id]=String(p&&p.status||"joined");
+ });
+ Object.entries(deposits).forEach(([id,d])=>{
+  const status=String(d&&d.status||"pending"),verification=String(d&&d.verificationStatus||"");
+  const next=status+"|"+verification,previous=known.deposits[id];
+  const detail=(d&&d.playerName||"Player")+" • "+(Number(d&&d.amount)||0)+" "+(d&&d.currency||"ETB")+" • "+(d&&d.method||"Payment");
+  if(previous===undefined)addAdminNotification("deposit","New deposit request",detail+" • "+status,p&&p.createdAt||d&&d.createdAt,{type:"deposit",id});
+  else if(previous!==next)addAdminNotification(verification==="failed"||verification==="manual_review"?"alert":"deposit","Deposit status updated",detail+" • "+(verification||status),d&&d.reviewedAt||d&&d.updatedAt,{type:"deposit",id});
+  known.deposits[id]=next;
+ });
+ Object.entries(withdrawals).forEach(([id,w])=>{
+  const status=String(w&&w.status||"pending"),previous=known.withdrawals[id];
+  const detail=(w&&w.playerName||"Player")+" • "+(Number(w&&w.amount)||0)+" "+(w&&w.currency||"ETB")+" • "+(w&&w.method||"Withdrawal");
+  if(previous===undefined)addAdminNotification("withdrawal","New withdrawal request",detail+" • "+status,w&&w.createdAt,{type:"withdrawal",id});
+  else if(previous!==status)addAdminNotification("withdrawal","Withdrawal status updated",detail+" • "+status,w&&w.updatedAt||w&&w.reviewedAt,{type:"withdrawal",id});
+  known.withdrawals[id]=status;
+ });
+ Object.entries(claims).forEach(([id,claim])=>{
+  const status=String(claim&&claim.status||"pending"),previous=known.claims[id];
+  if(previous!==undefined&&previous!==status&&["winner","verified","approved"].includes(status)){
+   addAdminNotification("winner","Bingo winner confirmed",(claim&&claim.playerName||"Player")+" • Card "+(claim&&claim.cardNumber||"—"),claim&&claim.reviewedAt||claim&&claim.claimedAt,{type:"winner",id});
+  }
+  known.claims[id]=status;
+ });
+ saveNotificationState();renderAdminNotifications();
+}
+function renderAdminNotifications(){
+ const list=document.getElementById("notificationList"),count=document.getElementById("notificationCount");
+ if(!list||!count)return;
+ const items=notificationState&&Array.isArray(notificationState.items)?notificationState.items:[];
+ const unread=items.filter(item=>item.unread).length;count.textContent=unread>99?"99+":String(unread);count.hidden=unread===0;
+ list.replaceChildren();
+ const shown=items.filter(item=>notificationFilter==="all"||(notificationFilter==="alert"?item.kind==="alert":item.kind===notificationFilter));
+ if(!shown.length){const empty=document.createElement("div");empty.className="notification-empty";empty.textContent=items.length?"No notifications in this filter.":"No notifications yet. New activity will appear here.";list.appendChild(empty);return;}
+ shown.forEach(item=>{
+  const button=document.createElement("button");button.type="button";button.className="notification-item"+(item.unread?" unread":"");
+  const title=document.createElement("strong");title.textContent=item.title;
+  const detail=document.createElement("span");detail.textContent=item.detail;
+  const time=document.createElement("small");time.textContent=new Date(item.createdAt).toLocaleString();
+  button.append(title,detail,time);
+  button.addEventListener("click",()=>{
+   item.unread=false;saveNotificationState();renderAdminNotifications();
+   if(item.action&&(item.action.type==="deposit"||item.action.type==="withdrawal"))window.open("admin-deposit-requests.html","_blank","noopener");
+  });
+  list.appendChild(button);
+ });
+}
+function initAdminNotificationPanel(){
+ notificationState=readNotificationState();
+ const bell=document.getElementById("notificationBell"),panel=document.getElementById("notificationPanel");
+ const close=document.getElementById("closeNotifications");
+ if(!bell||!panel)return;
+ bell.addEventListener("click",()=>{panel.hidden=!panel.hidden;bell.setAttribute("aria-expanded",String(!panel.hidden));if(!panel.hidden)renderAdminNotifications();});
+ close.addEventListener("click",()=>{panel.hidden=true;bell.setAttribute("aria-expanded","false");});
+ document.getElementById("markNotificationsRead").addEventListener("click",()=>{if(notificationState)notificationState.items.forEach(item=>item.unread=false);saveNotificationState();renderAdminNotifications();});
+ document.getElementById("clearNotifications").addEventListener("click",()=>{if(!window.confirm("Clear this browser's notification history for this Game ID?"))return;if(notificationState)notificationState.items=[];saveNotificationState();renderAdminNotifications();});
+ const sound=document.getElementById("toggleNotificationSound");
+ const updateSound=()=>{sound.textContent="Sound: "+(notificationSoundEnabled?"On":"Off");sound.setAttribute("aria-pressed",String(notificationSoundEnabled));};
+ sound.addEventListener("click",()=>{notificationSoundEnabled=!notificationSoundEnabled;localStorage.setItem("eliasBingoNotificationSound",notificationSoundEnabled?"1":"0");updateSound();});
+ document.querySelectorAll("[data-notification-filter]").forEach(button=>button.addEventListener("click",()=>{notificationFilter=button.dataset.notificationFilter;document.querySelectorAll("[data-notification-filter]").forEach(item=>item.classList.toggle("active",item===button));renderAdminNotifications();}));
+ updateSound();renderAdminNotifications();
+}
+initAdminNotificationPanel();
+
 // Restore the registered Admin login after refresh while its server token remains valid.
 const savedId=localStorage.getItem("eliasBingoAdminRoomId");
 const savedToken=localStorage.getItem("eliasBingoAdminRoomToken");
@@ -189,6 +310,7 @@ function connect(){
   if(m.type==="ADMIN_AUTH_OK"){authAccepted=true;authRejected=false;lastServerError="";document.getElementById("loginScreen").hidden=true;document.getElementById("bar").hidden=false;dailyStatsBar.hidden=false;document.getElementById("bar").appendChild(status);status.textContent="Admin connected • Game ID: "+input.value;document.getElementById("adminFrame").style.display="block";ws.send(JSON.stringify({type:"GET_STATE"}));ws.send(JSON.stringify({type:"ADMIN_SELECT_GAME_OPTION",gameOptionId:"manual"}));if(depositRefreshTimer)clearInterval(depositRefreshTimer);depositRefreshTimer=setInterval(()=>{if(socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:"GET_STATE"}));},5000);sync();}
   if(m.type==="ROOM_STATE"&&m.data){
     latestRoomState=m.data;
+    processAdminNotificationState(m.data);
     renderDailyPlayerStats(m.data);
     const manualPriceInput=document.getElementById("manualCardPrice");if(manualPriceInput&&Number(m.data.cardPrice)>0&&document.activeElement!==manualPriceInput)manualPriceInput.value=String(m.data.cardPrice);
      renderPasswordResetRequests(m.data);
@@ -216,7 +338,7 @@ function connect(){
     status.textContent="🏆 BINGO CLAIM • "+m.playerName+" • Card "+m.cardNumber+" • Check all winners for this call.";
     if(latestRoomState){if(!latestRoomState.claims)latestRoomState.claims={};latestRoomState.claims[m.claimId]={claimId:m.claimId,playerId:m.playerId,playerName:m.playerName,cardNumber:m.cardNumber,cardValues:m.cardValues,calledNumbers:m.calledNumbers||[],pattern:m.pattern||"",patternName:m.patternName||"",gameRound:Number(m.gameRound)||0,status:"pending",claimedAt:m.claimedAt||Date.now()};renderWinnerClaims(latestRoomState);}
    }
-  if(m.type==="ROUND_WINNERS_SETTLED")status.textContent="🏆 "+m.winnerCount+" winner(s) confirmed • "+Number(m.prizePool).toFixed(2)+" ETB total; each "+Number(m.sharePerWinner).toFixed(2)+" ETB. Winner card shown to all players for 7 seconds.";
+  if(m.type==="ROUND_WINNERS_SETTLED"){addAdminNotification("winner","Winners confirmed",Number(m.winnerCount||0)+" winner(s) • "+Number(m.prizePool||0).toFixed(2)+" ETB prize pool",Date.now(),{type:"winner",id:"round:"+String(latestRoomState&&latestRoomState.gameRound||Date.now())});status.textContent="🏆 "+m.winnerCount+" winner(s) confirmed • "+Number(m.prizePool).toFixed(2)+" ETB total; each "+Number(m.sharePerWinner).toFixed(2)+" ETB. Winner card shown to all players for 7 seconds.";}
   if(m.type==="MANUAL_PAPER_PLAYER_REGISTERED"){status.textContent=m.playerName+" registered on paper card "+m.cardNumber+" • "+Number(m.total).toFixed(2)+" ETB cash sale.";}
  if(m.type==="MANUAL_PAPER_WINNER_ADDED"){const d=getAdminDoc(),button=d&&d.getElementById("addManualPaperWinner"),card=d&&d.getElementById("manualPaperWinnerCard"),note=d&&d.getElementById("manualPaperWinnerStatus");if(button)button.disabled=false;if(card)card.value="";if(note)note.textContent=m.playerName+" • Card "+m.cardNumber+" submitted as a paper winner for Admin verification.";}
    if(m.type==="ERROR"){
