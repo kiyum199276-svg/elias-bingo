@@ -154,13 +154,13 @@ let fcmOAuthCache = null;
 function fcmB64url(value) {
   const bytes=typeof value==="string"?new TextEncoder().encode(value):new Uint8Array(value);
   let binary="";for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
-  return btoa(binary).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");
+  return btoa(binary).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
 }
 async function getFcmAccessToken(serviceAccount) {
   if(fcmOAuthCache&&fcmOAuthCache.expiresAt>Date.now()+60000)return fcmOAuthCache.token;
   const now=Math.floor(Date.now()/1000);
   const unsigned=fcmB64url(JSON.stringify({alg:"RS256",typ:"JWT"}))+"."+fcmB64url(JSON.stringify({iss:serviceAccount.client_email,scope:"https://www.googleapis.com/auth/firebase.messaging",aud:"https://oauth2.googleapis.com/token",iat:now,exp:now+3600}));
-  const pem=String(serviceAccount.private_key||"").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g,"");
+  const pem=String(serviceAccount.private_key||"").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");
   const binary=atob(pem),keyBytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
   const key=await crypto.subtle.importKey("pkcs8",keyBytes,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
   const signature=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(unsigned));
@@ -185,7 +185,7 @@ async function sendAdminPush(env,gameId,title,body) {
     const accessToken=await getFcmAccessToken(serviceAccount);
     await Promise.all(tokens.map(async token=>{
       try{
-        const response=await fetch("https://fcm.googleapis.com/v1/projects/"+encodeURIComponent(serviceAccount.project_id)+"/messages:send",{method:"POST",headers:{"Authorization":"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({message:{token,data:{title:String(title||"VICTORY BINGO Admin").slice(0,80),body:String(body||"You have a new Admin notification.").slice(0,160)}}})});
+        const response=await fetch("https://fcm.googleapis.com/v1/projects/"+encodeURIComponent(serviceAccount.project_id)+"/messages:send",{method:"POST",headers:{"Authorization":"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({message:{token,android:{priority:"HIGH"},data:{title:String(title||"VICTORY BINGO Admin").slice(0,80),body:String(body||"You have a new Admin notification.").slice(0,160)}}})});
         if(!response.ok)console.warn("Admin FCM delivery failed",JSON.stringify({gameId,status:response.status}));
       }catch(error){console.warn("Admin FCM delivery exception",String(error));}
     }));
