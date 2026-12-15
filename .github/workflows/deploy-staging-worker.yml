@@ -6,6 +6,7 @@ on:
     branches:
       - scale-readiness
       - feature/admin-fcm-push-2026-12-15
+      - fix/staging-owner-admin-auth-bridge-2026-12-15
 
 permissions:
   contents: read
@@ -21,6 +22,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Validate Worker JavaScript syntax
+        run: node --check src/index.js
 
       - name: Deploy isolated staging Worker
         run: npx --yes wrangler@4 deploy --config wrangler.staging.jsonc
