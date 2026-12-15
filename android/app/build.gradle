@@ -67,3 +67,5 @@ dependencies {
 googleServices {
     missingGoogleServicesStrategy = MissingGoogleServicesStrategy.IGNORE
 }
+
+// Keep Admin APK preview URL deployment in sync with the isolated Pages branch.
