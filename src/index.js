@@ -109,7 +109,9 @@ const OWNER_ALLOWED_ORIGINS = new Set([
   "https://scale-10k-capacity-readiness-xkvi.elias-bingo.pages.dev"
 ]);
 function ownerCorsOrigin(origin) {
-  return OWNER_ALLOWED_ORIGINS.has(origin) ? origin : OWNER_ORIGIN;
+  if (OWNER_ALLOWED_ORIGINS.has(origin)) return origin;
+  try { const parsed=new URL(origin); if(parsed.protocol==="https:"&&parsed.hostname.endsWith(".elias-bingo.pages.dev"))return origin; } catch {}
+  return OWNER_ORIGIN;
 }
 function b64url(bytes) {
   let binary = ""; for (const b of bytes) binary += String.fromCharCode(b);
@@ -1988,6 +1990,7 @@ export class BingoRoom {
       claim.status = verdict;
       claim.reviewedAt = Date.now();
       await this.saveState();
+      if(verdict==="passed")await sendAdminPush(this.env,this.roomState.gameId,"Bingo winner confirmed","A Bingo claim was confirmed as a winner.");
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"BINGO_CLAIM_REVIEWED",claimId,verdict}));
       return;
