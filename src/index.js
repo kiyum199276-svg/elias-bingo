@@ -282,6 +282,28 @@ export default {
         return new Response("Webhook processing failed at "+stage,{status:503});
       }
     }
+    if (url.pathname === "/admin/push/register" || url.pathname === "/admin/push/unregister") {
+      if(request.method!=="POST")return ownerJson({error:"Method not allowed."},405);
+      if(!env.OWNER_SESSION_SECRET)return ownerJson({error:"Admin session service unavailable."},503);
+      const auth=(request.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");
+      const session=await verifyAdminSession(auth,env.OWNER_SESSION_SECRET,String((await request.clone().json().catch(()=>({}))).gameId||""));
+      if(!session)return ownerJson({error:"Admin login required."},401);
+      let body={};try{body=await request.json()}catch{return ownerJson({error:"Invalid request."},400);}
+      if(body.gameId&&String(body.gameId)!==session.gameId)return ownerJson({error:"Admin session mismatch."},403);
+      const deviceId=String(body.deviceId||"").trim(),pushToken=String(body.token||"").trim();
+      if(!/^[A-Za-z0-9._:-]{8,128}$/.test(deviceId))return ownerJson({error:"Invalid device ID."},400);
+      if(url.pathname.endsWith("/register")&&(pushToken.length<40||pushToken.length>4096))return ownerJson({error:"Invalid push token."},400);
+      try{
+        const registryId=env.OWNER_REGISTRY.idFromName("global"),registry=env.OWNER_REGISTRY.get(registryId);
+        const active=await registry.fetch("https://registry/admin-active?phone="+encodeURIComponent(session.phone)+"&gameId="+encodeURIComponent(session.gameId));
+        const state=await active.json().catch(()=>({active:false}));
+        if(!active.ok||!state.active||Number(state.authVersion)!==Number(session.ver))return ownerJson({error:"Admin account is disabled or session expired."},401);
+        const endpoint=url.pathname.endsWith("/register")?"/admin-push-register":"/admin-push-unregister";
+        const result=await registry.fetch("https://registry"+endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone:session.phone,gameId:session.gameId,authVersion:session.ver,deviceId,token:pushToken})});
+        const data=await result.json().catch(()=>({}));
+        return ownerJson(data,result.status);
+      }catch{return ownerJson({error:"Admin notification service unavailable."},503);}
+    }
     if (url.pathname.startsWith("/owner/") || url.pathname.startsWith("/subowner/") || url.pathname === "/admin/login" || request.method === "OPTIONS") {
       if (request.method === "OPTIONS") return ownerJson({},204);
       if (url.pathname === "/admin/login" && request.method === "POST") {
@@ -2437,7 +2459,7 @@ export class BingoRoom {
 }
 
 export class OwnerRegistry {
-  constructor(ctx,env) { this.ctx=ctx; this.env=env; this.ready=this.ctx.blockConcurrencyWhile(async()=>{this.games=await this.ctx.storage.get("games")||{};this.admins=await this.ctx.storage.get("admins")||{};this.adminFailures=await this.ctx.storage.get("adminFailures")||{};this.subowners=await this.ctx.storage.get("subowners")||{};this.receivingAccounts=await this.ctx.storage.get("receivingAccounts")||{};this.verifyRequests=await this.ctx.storage.get("verifyRequests")||{};this.voiceClips=await this.ctx.storage.get("voiceClips")||{};this.voiceConfig=await this.ctx.storage.get("voiceConfig")||null;}); }
+  constructor(ctx,env) { this.ctx=ctx; this.env=env; this.ready=this.ctx.blockConcurrencyWhile(async()=>{this.games=await this.ctx.storage.get("games")||{};this.admins=await this.ctx.storage.get("admins")||{};this.adminFailures=await this.ctx.storage.get("adminFailures")||{};this.subowners=await this.ctx.storage.get("subowners")||{};this.receivingAccounts=await this.ctx.storage.get("receivingAccounts")||{};this.verifyRequests=await this.ctx.storage.get("verifyRequests")||{};this.voiceClips=await this.ctx.storage.get("voiceClips")||{};this.voiceConfig=await this.ctx.storage.get("voiceConfig")||null;this.adminPushTokens=await this.ctx.storage.get("adminPushTokens")||{};}); }
   async fetch(request) {
     await this.ready;
     const url=new URL(request.url);
@@ -2552,7 +2574,7 @@ export class OwnerRegistry {
       const account=this.subowners[String(body.phone||"")];
       if(!account)return new Response(JSON.stringify({error:"Sub-Owner account not found."}),{status:404,headers:{"Content-Type":"application/json"}});
       if(body.action==="enable")account.active=true;
-      else if(body.action==="disable"){account.active=false;account.authVersion=(Number(account.authVersion)||0)+1;}
+      else if(body.action==="disable"){account.active=false;account.authVersion=(Number(account.authVersion)||0)+1;delete this.adminPushTokens[String(body.phone||"")];await this.ctx.storage.put("adminPushTokens",this.adminPushTokens);}
       else if(body.action==="permissions"&&body.permissions&&typeof body.permissions==="object")account.permissions=body.permissions;
       else if(body.action==="reset-password"&&body.salt&&body.passwordHash){account.salt=body.salt;account.passwordHash=body.passwordHash;account.iterations=body.iterations||PASSWORD_ITERATIONS;account.authVersion=(Number(account.authVersion)||0)+1;}
       else return new Response(JSON.stringify({error:"Invalid Sub-Owner action."}),{status:400,headers:{"Content-Type":"application/json"}});
@@ -2626,6 +2648,24 @@ export class OwnerRegistry {
       this.adminFailures[phone]=failure;await this.ctx.storage.put("adminFailures",this.adminFailures);
       return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json"}});
     }
+    if(url.pathname==="/admin-push-register" && request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const phone=String(body.phone||""),gameId=String(body.gameId||""),deviceId=String(body.deviceId||""),token=String(body.token||"");
+      const account=this.admins[phone];
+      if(!account||!account.active||account.gameId!==gameId||Number(account.authVersion||0)!==Number(body.authVersion)||!deviceId||deviceId.length>128||token.length<40||token.length>4096)return new Response(JSON.stringify({error:"Admin session is no longer valid."}),{status:401});
+      for(const [owner,devices] of Object.entries(this.adminPushTokens)){for(const [id,item] of Object.entries(devices||{})){if(item&&item.token===token){delete devices[id];} }if(!Object.keys(devices||{}).length)delete this.adminPushTokens[owner];}
+      if(!this.adminPushTokens[phone])this.adminPushTokens[phone]={};
+      this.adminPushTokens[phone][deviceId]={token,gameId,authVersion:Number(body.authVersion)||0,updatedAt:Date.now()};
+      await this.ctx.storage.put("adminPushTokens",this.adminPushTokens);
+      return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+    }
+    if(url.pathname==="/admin-push-unregister" && request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const phone=String(body.phone||""),deviceId=String(body.deviceId||""),token=String(body.token||"");
+      const devices=this.adminPushTokens[phone];
+      if(devices&&devices[deviceId]&&(!token||devices[deviceId].token===token)){delete devices[deviceId];if(!Object.keys(devices).length)delete this.adminPushTokens[phone];await this.ctx.storage.put("adminPushTokens",this.adminPushTokens);}
+      return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+    }
     if(url.pathname==="/admin-active" && request.method==="GET"){
       const account=this.admins[String(url.searchParams.get("phone")||"")];
       const active=!!(account&&account.gameId===String(url.searchParams.get("gameId")||"")&&account.active);
@@ -2648,7 +2688,7 @@ export class OwnerRegistry {
       let body={};try{body=await request.json()}catch{}
       const account=this.admins[String(body.phone||"")];
       if(!account||account.gameId!==String(body.gameId||""))return new Response(JSON.stringify({error:"Admin account not found."}),{status:404});
-      if(body.action==="remove"){delete this.admins[String(body.phone||"")];await this.ctx.storage.put("admins",this.admins);return new Response(JSON.stringify({ok:true,message:"Admin account removed."}),{headers:{"Content-Type":"application/json"}})}
+      if(body.action==="remove"){delete this.admins[String(body.phone||"")];delete this.adminPushTokens[String(body.phone||"")];await this.ctx.storage.put("adminPushTokens",this.adminPushTokens);await this.ctx.storage.put("admins",this.admins);return new Response(JSON.stringify({ok:true,message:"Admin account removed."}),{headers:{"Content-Type":"application/json"}})}
       if(body.action==="enable")account.active=true;
       else if(body.action==="disable"){account.active=false;account.authVersion=(Number(account.authVersion)||0)+1;}
       else if(body.action==="reset-password"&&body.salt&&body.passwordHash){account.salt=body.salt;account.passwordHash=body.passwordHash;account.iterations=body.iterations||PASSWORD_ITERATIONS;account.authVersion=(Number(account.authVersion)||0)+1;}
