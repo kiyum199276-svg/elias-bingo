@@ -39,5 +39,5 @@ jobs:
       - name: Verify Admin login page is published on preview
         run: |
           curl --retry 5 --retry-all-errors --retry-delay 3 --fail --silent --show-error \
-            https://feature-admin-fcm-push-2026-12-15.elias-bingo.pages.dev/admin-live.html \
+            https://feature-admin-fcm-push-2026-xgmk.elias-bingo.pages.dev/admin-live.html \
             | grep -q 'Admin Login'
