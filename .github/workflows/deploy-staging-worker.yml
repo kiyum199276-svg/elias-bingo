@@ -6,6 +6,7 @@ on:
     branches:
       - scale-readiness
       - fix/staging-admin-auth-clean-2026-12-15
+      - fix/staging-admin-auth-error-reporting-2026-12-16
 
 permissions:
   contents: read
