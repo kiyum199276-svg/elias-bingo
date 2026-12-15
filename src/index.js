@@ -286,25 +286,27 @@ export default {
       if (request.method === "OPTIONS") return ownerJson({},204);
       if (url.pathname === "/admin/login" && request.method === "POST") {
         if (!env.OWNER_SESSION_SECRET) return ownerJson({error:"Admin login is not configured. Owner session secret is missing."},503);
-        let body={}; try { body=await request.json(); } catch {}
-        const phone=normalizePhone(body.phone), password=String(body.password||"");
-        if (!phone || password.length<8) return ownerJson({error:"Enter a valid phone number and password."},400);
-        const registryId=env.OWNER_REGISTRY.idFromName("global");
-        const rateResponse=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-rate?phone="+encodeURIComponent(phone));
-        const rateState=await rateResponse.json().catch(()=>({locked:false}));
-        if(rateState.locked)return ownerJson({error:"Too many sign-in attempts. Try again in 15 minutes."},429);
-        const accountResponse=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone})});
-        const account=await accountResponse.json().catch(()=>null);
-        const gameId=String(account?.gameId||"");
-        if (!accountResponse.ok || !account || !account.active || !/^[A-Za-z0-9_-]{3,80}$/.test(gameId)) return ownerJson({error:"Admin account is not active or has not been assigned a valid Game ID."},401);
-        const attempt=await hashPassword(password,account.salt,account.iterations);
-        if (attempt!==account.passwordHash) {
-          await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-failed",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,failedAt:Date.now()})});
-          return ownerJson({error:"Phone number or password is incorrect."},401);
-        }
-        await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-touch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId,lastLoginAt:Date.now()})});
-        const token=await ownerToken({role:"admin",phone,gameId,ver:Number(account.authVersion)||0,exp:Date.now()+8*60*60*1000},env.OWNER_SESSION_SECRET);
-        return ownerJson({token,gameId,expiresIn:28800});
+        if (!env.STAGING_ADMIN_LOOKUP_SECRET) return ownerJson({error:"Staging Admin verification is not configured."},503);
+        let body={};try{body=await request.json()}catch{}
+        const phone=normalizePhone(body.phone),password=String(body.password||"");
+        if(!phone||password.length<8||password.length>128)return ownerJson({error:"Enter a valid phone number and password."},400);
+        try{
+          const verified=await fetch("https://elias-bingo.elum199276kk.workers.dev/internal/admin-authenticate",{
+            method:"POST",
+            headers:{"Authorization":"Bearer "+env.STAGING_ADMIN_LOOKUP_SECRET,"Content-Type":"application/json","Cache-Control":"no-store"},
+            body:JSON.stringify({phone,password})
+          });
+          const account=await verified.json().catch(()=>({}));
+          if(!verified.ok)return ownerJson({error:typeof account.error==="string"?account.error:"Phone number or password is incorrect."},verified.status===429?429:verified.status===503?503:401);
+          const gameId=String(account.gameId||"");
+          const authVersion=Number(account.authVersion)||0;
+          if(account.ok!==true||!/^[A-Za-z0-9_-]{3,80}$/.test(gameId))return ownerJson({error:"The real Owner account did not return a valid Admin assignment."},401);
+          const registryId=env.OWNER_REGISTRY.idFromName("global"),registry=env.OWNER_REGISTRY.get(registryId);
+          const linked=await registry.fetch("https://registry/admin-link",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone,gameId,authVersion,linkedAt:Date.now()})});
+          if(!linked.ok)return ownerJson({error:"Admin was verified, but staging could not prepare its isolated session. Please try again."},503);
+          const token=await ownerToken({role:"admin",phone,gameId,ver:authVersion,exp:Date.now()+8*60*60*1000},env.OWNER_SESSION_SECRET);
+          return ownerJson({token,gameId,expiresIn:28800});
+        }catch{return ownerJson({error:"The real Owner Admin verification service is unavailable."},503);}
       }
       if (url.pathname === "/subowner/login" && request.method === "POST") {
         if (!env.OWNER_SESSION_SECRET) return ownerJson({error:"Sub-Owner login is not configured. Session secret is missing."},503);
@@ -2625,6 +2627,16 @@ export class OwnerRegistry {
       if(failure.count>=6){failure.count=0;failure.lockedUntil=(Number(body.failedAt)||Date.now())+15*60*1000;}
       this.adminFailures[phone]=failure;await this.ctx.storage.put("adminFailures",this.adminFailures);
       return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json"}});
+    }
+    if(url.pathname==="/admin-link" && request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const phone=normalizePhone(body.phone),gameId=String(body.gameId||"").trim(),authVersion=Number(body.authVersion)||0;
+      if(!phone||!/^[A-Za-z0-9_-]{3,80}$/.test(gameId))return new Response(JSON.stringify({error:"Invalid linked Admin identity."}),{status:400,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+      const existing=this.admins[phone];
+      if(existing&&String(existing.gameId||"")!==gameId)return new Response(JSON.stringify({error:"The staging Admin assignment conflicts with the real Owner Game ID."}),{status:409,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+      this.admins[phone]={...(existing||{}),phone,gameId,active:true,authVersion,linkedFromProduction:true,linkedAt:Number(body.linkedAt)||Date.now()};
+      await this.ctx.storage.put("admins",this.admins);
+      return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
     }
     if(url.pathname==="/admin-active" && request.method==="GET"){
       const account=this.admins[String(url.searchParams.get("phone")||"")];
