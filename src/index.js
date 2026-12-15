@@ -150,6 +150,47 @@ async function verifyAdminSession(token, secret, gameId) {
   const payload=await readSignedPayload(token,secret);
   return payload && payload.role==="admin" && payload.gameId===gameId && payload.phone && payload.exp>Date.now() ? payload : null;
 }
+let fcmOAuthCache = null;
+function fcmB64url(value) {
+  const bytes=typeof value==="string"?new TextEncoder().encode(value):new Uint8Array(value);
+  let binary="";for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");
+}
+async function getFcmAccessToken(serviceAccount) {
+  if(fcmOAuthCache&&fcmOAuthCache.expiresAt>Date.now()+60000)return fcmOAuthCache.token;
+  const now=Math.floor(Date.now()/1000);
+  const unsigned=fcmB64url(JSON.stringify({alg:"RS256",typ:"JWT"}))+"."+fcmB64url(JSON.stringify({iss:serviceAccount.client_email,scope:"https://www.googleapis.com/auth/firebase.messaging",aud:"https://oauth2.googleapis.com/token",iat:now,exp:now+3600}));
+  const pem=String(serviceAccount.private_key||"").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g,"");
+  const binary=atob(pem),keyBytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
+  const key=await crypto.subtle.importKey("pkcs8",keyBytes,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+  const signature=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(unsigned));
+  const assertion=unsigned+"."+fcmB64url(signature);
+  const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion="+encodeURIComponent(assertion)});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!result.access_token)throw new Error("FCM OAuth token request failed");
+  fcmOAuthCache={token:result.access_token,expiresAt:Date.now()+(Number(result.expires_in)||3600)*1000};
+  return result.access_token;
+}
+async function sendAdminPush(env,gameId,title,body) {
+  if(!env.FCM_SERVICE_ACCOUNT_JSON||!env.OWNER_REGISTRY)return;
+  try{
+    const serviceAccount=JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON);
+    if(!serviceAccount.project_id||!serviceAccount.client_email||!serviceAccount.private_key)return;
+    const registryId=env.OWNER_REGISTRY.idFromName("global"),registry=env.OWNER_REGISTRY.get(registryId);
+    const lookup=await registry.fetch("https://registry/admin-push-list?gameId="+encodeURIComponent(String(gameId||"")));
+    if(!lookup.ok)return;
+    const data=await lookup.json().catch(()=>({tokens:[]}));
+    const tokens=Array.isArray(data.tokens)?data.tokens:[];
+    if(!tokens.length)return;
+    const accessToken=await getFcmAccessToken(serviceAccount);
+    await Promise.all(tokens.map(async token=>{
+      try{
+        const response=await fetch("https://fcm.googleapis.com/v1/projects/"+encodeURIComponent(serviceAccount.project_id)+"/messages:send",{method:"POST",headers:{"Authorization":"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({message:{token,data:{title:String(title||"VICTORY BINGO Admin").slice(0,80),body:String(body||"You have a new Admin notification.").slice(0,160)}}})});
+        if(!response.ok)console.warn("Admin FCM delivery failed",JSON.stringify({gameId,status:response.status}));
+      }catch(error){console.warn("Admin FCM delivery exception",String(error));}
+    }));
+  }catch(error){console.warn("Admin FCM unavailable",String(error));}
+}
 async function verifyEtWebhookRequest(request, rawBody, secret) {
   if (!secret) return false;
   const timestamp = request.headers.get("X-Webhook-Timestamp") || "";
@@ -2647,6 +2688,13 @@ export class OwnerRegistry {
       if(failure.count>=6){failure.count=0;failure.lockedUntil=(Number(body.failedAt)||Date.now())+15*60*1000;}
       this.adminFailures[phone]=failure;await this.ctx.storage.put("adminFailures",this.adminFailures);
       return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json"}});
+    }
+    if(url.pathname==="/admin-push-list" && request.method==="GET"){
+      const gameId=String(url.searchParams.get("gameId")||"");
+      const account=Object.values(this.admins||{}).find(a=>String(a.gameId||"")===gameId&&a.active===true);
+      const devices=account?this.adminPushTokens[String(account.phone||"")]||{}:{};
+      const tokens=Object.values(devices).filter(item=>item&&item.gameId===gameId&&Number(item.authVersion||0)===Number(account?.authVersion||0)).map(item=>item.token).filter(Boolean);
+      return new Response(JSON.stringify({tokens}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
     }
     if(url.pathname==="/admin-push-register" && request.method==="POST"){
       let body={};try{body=await request.json()}catch{}
