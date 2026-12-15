@@ -11,6 +11,7 @@ on:
       - '*.css'
       - 'icons/**'
       - 'scripts/prepare-android.js'
+      - 'android/app/build.gradle'
       - 'package.json'
       - '.github/workflows/deploy-admin-preview-pages.yml'
 
