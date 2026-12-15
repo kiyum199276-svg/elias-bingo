@@ -296,8 +296,17 @@ export default {
             headers:{"Authorization":"Bearer "+env.STAGING_ADMIN_LOOKUP_SECRET,"Content-Type":"application/json","Cache-Control":"no-store"},
             body:JSON.stringify({phone,password})
           });
-          const account=await verified.json().catch(()=>({}));
-          if(!verified.ok)return ownerJson({error:typeof account.error==="string"?account.error:"Phone number or password is incorrect."},verified.status===429?429:verified.status===503?503:401);
+          const upstreamText=await verified.text().catch(()=>"");
+          let account={};
+          try{account=upstreamText?JSON.parse(upstreamText):{}}catch{account={};}
+          if(!verified.ok){
+            const upstreamMessage=typeof account.error==="string"?account.error:upstreamText.trim();
+            if(verified.status===401)return ownerJson({error:"Phone number or password is incorrect."},401);
+            if(verified.status===429)return ownerJson({error:upstreamMessage||"Too many sign-in attempts. Try again later."},429);
+            if(verified.status===403)return ownerJson({error:"Staging-to-production authentication bridge rejected its shared secret. Confirm STAGING_ADMIN_LOOKUP_SECRET matches on both Workers."},503);
+            if(verified.status===404)return ownerJson({error:"Production Admin authentication endpoint was not found. Confirm the production Worker deployment."},503);
+            return ownerJson({error:"Production Admin verification is unavailable (HTTP "+verified.status+"). "+(upstreamMessage||"Check the production Worker and Owner registry.")},503);
+          }
           const gameId=String(account.gameId||"");
           const authVersion=Number(account.authVersion)||0;
           if(account.ok!==true||!/^[A-Za-z0-9_-]{3,80}$/.test(gameId))return ownerJson({error:"The real Owner account did not return a valid Admin assignment."},401);
