@@ -133,7 +133,8 @@ async function syncServerAdminNotifications(){
   if(!notificationState)notificationState={known:{players:{},deposits:{},withdrawals:{},claims:{}},items:[]};
   let changed=false;
   (Array.isArray(data.items)?data.items:[]).forEach(item=>{
-   if(!item||!item.id||notificationState.items.some(existing=>existing.id===item.id))return;
+   const hiddenIds=Array.isArray(notificationState.hiddenServerIds)?notificationState.hiddenServerIds:[];
+   if(!item||!item.id||hiddenIds.includes(String(item.id))||notificationState.items.some(existing=>existing.id===item.id))return;
    notificationState.items.unshift({id:item.id,kind:String(item.kind||"alert"),title:String(item.title||"Activity"),detail:String(item.detail||""),createdAt:Number(item.createdAt)||Date.now(),unread:true,action:null});notifyAndroidAdmin(item.title||"VICTORY BINGO",item.detail||"New activity",item.id);changed=true;
   });
   if(changed){notificationState.items=notificationState.items.slice(0,100);saveNotificationState();renderAdminNotifications();}
@@ -228,7 +229,7 @@ function initAdminNotificationPanel(){
  bell.addEventListener("click",()=>{panel.hidden=!panel.hidden;bell.setAttribute("aria-expanded",String(!panel.hidden));if(!panel.hidden)renderAdminNotifications();});
  close.addEventListener("click",()=>{panel.hidden=true;bell.setAttribute("aria-expanded","false");});
  document.getElementById("markNotificationsRead").addEventListener("click",()=>{if(notificationState)notificationState.items.forEach(item=>item.unread=false);saveNotificationState();renderAdminNotifications();});
- document.getElementById("clearNotifications").addEventListener("click",()=>{if(!window.confirm("Clear this browser's notification history for this Game ID?"))return;if(notificationState)notificationState.items=[];saveNotificationState();renderAdminNotifications();});
+ document.getElementById("clearNotifications").addEventListener("click",()=>{if(!window.confirm("Clear this browser's notification history for this Game ID?"))return;if(!notificationState)notificationState={known:{players:{},deposits:{},withdrawals:{},claims:{}},items:[]};const hidden=new Set(Array.isArray(notificationState.hiddenServerIds)?notificationState.hiddenServerIds:[]);notificationState.items.forEach(item=>{if(item&&item.id)hidden.add(String(item.id));});notificationState.hiddenServerIds=Array.from(hidden).slice(-500);notificationState.items=[];saveNotificationState();renderAdminNotifications();});
  const sound=document.getElementById("toggleNotificationSound");
  const updateSound=()=>{sound.textContent="Sound: "+(notificationSoundEnabled?"On":"Off");sound.setAttribute("aria-pressed",String(notificationSoundEnabled));};
  sound.addEventListener("click",()=>{notificationSoundEnabled=!notificationSoundEnabled;localStorage.setItem("eliasBingoNotificationSound",notificationSoundEnabled?"1":"0");updateSound();});
