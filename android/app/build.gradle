@@ -59,7 +59,7 @@ android {
 }
 // Firebase Messaging is included only in the Admin APK flavor.
 dependencies {
-    adminImplementation platform("com.google.firebase:firebase-bom:35.3.0")
+    adminImplementation platform("com.google.firebase:firebase-bom:34.19.0")
     adminImplementation "com.google.firebase:firebase-messaging"
 }
 
