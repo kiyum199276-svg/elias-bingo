@@ -1,0 +1,28 @@
+{
+  "project_info": {
+    "project_number": "969252807510",
+    "project_id": "elias-bingo-6c645",
+    "storage_bucket": "elias-bingo-6c645.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:969252807510:android:7712c60da2778daf442cf7",
+        "android_client_info": {
+          "package_name": "com.eliasbingo.mobile.admin"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyCTme93Ctq-zdlXJh9VxzD6HiENDaOZ0YM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
