@@ -1,0 +1,61 @@
+name: Build isolated VICTORY BINGO Staging Admin APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/staging-admin-apk-connection-2026-12-15
+    paths:
+      - "admin-live.html"
+      - "android/**"
+      - "scripts/prepare-android.js"
+      - "package.json"
+      - ".github/workflows/build-staging-admin-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-staging-admin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out staging-only source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Prepare local Android web assets
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build separate staging Admin APK
+        working-directory: android
+        run: gradle --no-daemon assembleStagingAdminDebug
+
+      - name: Verify APK output
+        run: |
+          test -s android/app/build/outputs/apk/stagingAdmin/debug/app-stagingAdmin-debug.apk
+          echo "Staging Admin APK was built."
+
+      - name: Upload staging Admin APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: victory-bingo-staging-admin-apk
+          path: android/app/build/outputs/apk/stagingAdmin/debug/app-stagingAdmin-debug.apk
+          if-no-files-found: error
+          retention-days: 14
