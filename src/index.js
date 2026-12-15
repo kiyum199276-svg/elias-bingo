@@ -2015,7 +2015,9 @@ export class BingoRoom {
       this.roomState.winnerHistory.push({gameRound:Number(first.gameRound)||0,pattern:first.patternName||first.pattern||"",calledNumbers:first.calledNumbers||[],winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players[id]?.name||"Player"),salesTotal:pool,prizePool:totalPrize,sharePerWinner:share,paymentMethod:depositOn?"wallet":"cash",paidInCash:!depositOn,paidAt:settledAt,settledAt});
       this.roomState.winnerDisplay={gameRound:Number(first.gameRound)||0,winnerIds,winnerNames:winnerIds.map(id=>this.roomState.players[id]?.name||"Player"),pattern:first.patternName||first.pattern||"",prizePool:totalPrize,sharePerWinner:share,currency:"ETB",confirmedAt:settledAt,expiresAt:settledAt+7000};
       this.roomState.winnerRoundPending=true;
-      await this.saveState();await this.scheduleRoomAlarm(settledAt+7000);this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      await this.saveState();
+      await this.recordAdminNotification("winner","Bingo winner confirmed",winnerIds.map(id=>this.roomState.players[id]?.name||"Player").join(", ")+" • "+totalPrize.toFixed(2)+" ETB prize",String(sameGroup[0]?.claimId||settledAt),settledAt);
+      await this.scheduleRoomAlarm(settledAt+7000);this.broadcast({type:"ROOM_STATE",data:this.roomState});
       sender.send(JSON.stringify({type:"ROUND_WINNERS_SETTLED",winnerCount:winnerIds.length,prizePool:totalPrize,sharePerWinner:share,paymentMethod:depositOn?"wallet":"cash",gameRound:Number(first.gameRound)||0,displaySeconds:7}));
       return;
     }
