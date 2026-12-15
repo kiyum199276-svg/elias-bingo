@@ -8,13 +8,13 @@ const config = JSON.parse(readFileSync(new URL("../android/app/src/admin/google-
 
 test("push registration requires a signed Admin session and active account", () => {
   assert.match(worker, /verifyAdminSession\(auth,env\.OWNER_SESSION_SECRET/);
-  assert.match(worker, /state\.active\|\|Number\(state\.authVersion\)!==Number\(session\.ver\)/);
-  assert.match(worker, /account\.active\|\|account\.gameId!==gameId\|\|Number\(account\.authVersion\|\|0\)!==Number\(body\.authVersion\)/);
+  assert.match(worker, /!state\.active\|\|Number\(state\.authVersion\)!==Number\(session\.ver\)/);
+  assert.match(worker, /!account\.active\|\|account\.gameId!==gameId\|\|Number\(account\.authVersion\|\|0\)!==Number\(body\.authVersion\)/);
 });
 
 test("an FCM token is assigned to one Admin account and scoped by Game ID", () => {
   assert.match(worker, /if\(item&&item\.token===token\)\{delete devices\[id\];\}/);
-  assert.match(worker, /a\.gameId\|\|\)===gameId&&a\.active===true/);
+  assert.match(worker, /String\(a\.gameId\|\|""\)===gameId&&a\.active===true/);
   assert.match(worker, /item\.gameId===gameId&&Number\(item\.authVersion\|\|0\)===Number\(account\?\.authVersion\|\|0\)/);
 });
 
