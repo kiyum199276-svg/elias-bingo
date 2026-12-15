@@ -2623,7 +2623,7 @@ export class OwnerRegistry {
       if(body.action==="enable")account.active=true;
       else if(body.action==="disable"){account.active=false;account.authVersion=(Number(account.authVersion)||0)+1;delete this.adminPushTokens[String(body.phone||"")];await this.ctx.storage.put("adminPushTokens",this.adminPushTokens);}
       else if(body.action==="permissions"&&body.permissions&&typeof body.permissions==="object")account.permissions=body.permissions;
-      else if(body.action==="reset-password"&&body.salt&&body.passwordHash){account.salt=body.salt;account.passwordHash=body.passwordHash;account.iterations=body.iterations||PASSWORD_ITERATIONS;account.authVersion=(Number(account.authVersion)||0)+1;}
+      else if(body.action==="reset-password"&&body.salt&&body.passwordHash){account.salt=body.salt;account.passwordHash=body.passwordHash;account.iterations=body.iterations||PASSWORD_ITERATIONS;account.authVersion=(Number(account.authVersion)||0)+1;delete this.adminPushTokens[String(body.phone||"")];await this.ctx.storage.put("adminPushTokens",this.adminPushTokens);}
       else return new Response(JSON.stringify({error:"Invalid Sub-Owner action."}),{status:400,headers:{"Content-Type":"application/json"}});
       account.updatedAt=Date.now();await this.ctx.storage.put("subowners",this.subowners);
       return new Response(JSON.stringify({ok:true,message:"Sub-Owner account updated."}),{headers:{"Content-Type":"application/json"}});
