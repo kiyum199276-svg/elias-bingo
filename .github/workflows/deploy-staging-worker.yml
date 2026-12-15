@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - scale-readiness
+      - feature/admin-fcm-push-2026-12-15
 
 permissions:
   contents: read
