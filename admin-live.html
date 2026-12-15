@@ -159,7 +159,7 @@ function processAdminNotificationState(room){
   const status=String(d&&d.status||"pending"),verification=String(d&&d.verificationStatus||"");
   const next=status+"|"+verification,previous=known.deposits[id];
   const detail=(d&&d.playerName||"Player")+" • "+(Number(d&&d.amount)||0)+" "+(d&&d.currency||"ETB")+" • "+(d&&d.method||"Payment");
-  if(previous===undefined)addAdminNotification("deposit","New deposit request",detail+" • "+status,p&&p.createdAt||d&&d.createdAt,{type:"deposit",id});
+  if(previous===undefined)addAdminNotification("deposit","New deposit request",detail+" • "+status,d&&d.createdAt,{type:"deposit",id});
   else if(previous!==next)addAdminNotification(verification==="failed"||verification==="manual_review"?"alert":"deposit","Deposit status updated",detail+" • "+(verification||status),d&&d.reviewedAt||d&&d.updatedAt,{type:"deposit",id});
   known.deposits[id]=next;
  });
