@@ -9,6 +9,7 @@ on:
       - '*.js'
       - '*.css'
       - 'src/**'
+      - 'test/**'
       - 'icons/**'
       - 'wrangler.worker.jsonc'
       - '.github/workflows/build-android-apks.yml'
