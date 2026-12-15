@@ -2031,7 +2031,9 @@ export class BingoRoom {
       const cashPayment=!this.roomState.depositConfig?.enabled;
       if(!cashPayment)player.walletBalance = (Number(player.walletBalance)||0) + amount;
       claim.status = "confirmed"; claim.prizeAmount = amount; claim.currency = String(data.currency||"ETB").slice(0,8); claim.paymentMethod=cashPayment?"cash":"wallet";claim.paidInCash=cashPayment;claim.paidAt=Date.now();claim.confirmedAt = Date.now();
-      await this.saveState(); this.broadcast({type:"ROOM_STATE",data:this.roomState}); return;
+      await this.saveState();
+      await this.recordAdminNotification("winner","Bingo winner confirmed",(player.name||"Player")+" • Card "+claim.cardNumber+" • "+amount.toFixed(2)+" ETB prize",claimId,claim.confirmedAt);
+      this.broadcast({type:"ROOM_STATE",data:this.roomState}); return;
     }
     if (data.type === "PLAYER_WITHDRAWAL_REQUEST") {
       let identity = null; try { identity = sender.deserializeAttachment(); } catch {}
@@ -2100,7 +2102,7 @@ export class BingoRoom {
       await this.ctx.storage.put(accountKey,{phone,playerId,salt,passwordHash,iterations:PASSWORD_ITERATIONS,mustChangePassword:false,createdAt:Date.now()});
 
       await this.saveState();
-      await this.recordAdminNotification("player","New player registered",name+" • "+phone,playerId,this.roomState.players[playerId].joinedAt);
+      await this.recordAdminNotification("player","New player registered",name,playerId,this.roomState.players[playerId].joinedAt);
       try { sender.serializeAttachment({...connection,role:"player",playerId,phone}); } catch {}
       sender.send(JSON.stringify({type:"PLAYER_AUTH_OK",playerId,phone,mustChangePassword:false,approvedCards:this.roomState.players[playerId].approvedCards}));
       this.broadcast({type:"ROOM_STATE",data:this.roomState}); return;
