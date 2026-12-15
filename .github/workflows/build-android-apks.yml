@@ -33,6 +33,10 @@ jobs:
           node-version: '20'
       - name: Prepare bundled web app
         run: npm run build
+      - name: Validate Worker syntax and Admin push isolation
+        run: |
+          node --check src/index.js
+          node --test test/admin-push-isolation.test.mjs
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
