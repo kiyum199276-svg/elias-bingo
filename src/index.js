@@ -328,7 +328,7 @@ export default {
     if (url.pathname === "/admin/push/register" || url.pathname === "/admin/push/unregister") {
       if(request.method!=="POST")return ownerJson({error:"Method not allowed."},405);
       if(!env.OWNER_SESSION_SECRET)return ownerJson({error:"Admin session service unavailable."},503);
-      const auth=(request.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");
+      const auth=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
       const session=await verifyAdminSession(auth,env.OWNER_SESSION_SECRET,String((await request.clone().json().catch(()=>({}))).gameId||""));
       if(!session)return ownerJson({error:"Admin login required."},401);
       let body={};try{body=await request.json()}catch{return ownerJson({error:"Invalid request."},400);}
