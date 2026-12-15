@@ -2744,7 +2744,7 @@ export class OwnerRegistry {
       if(!account||account.gameId!==String(body.gameId||""))return new Response(JSON.stringify({error:"Admin account not found."}),{status:404});
       if(body.action==="remove"){delete this.admins[String(body.phone||"")];delete this.adminPushTokens[String(body.phone||"")];await this.ctx.storage.put("adminPushTokens",this.adminPushTokens);await this.ctx.storage.put("admins",this.admins);return new Response(JSON.stringify({ok:true,message:"Admin account removed."}),{headers:{"Content-Type":"application/json"}})}
       if(body.action==="enable")account.active=true;
-      else if(body.action==="disable"){account.active=false;account.authVersion=(Number(account.authVersion)||0)+1;}
+      else if(body.action==="disable"){account.active=false;account.authVersion=(Number(account.authVersion)||0)+1;delete this.adminPushTokens[String(body.phone||"")];await this.ctx.storage.put("adminPushTokens",this.adminPushTokens);}
       else if(body.action==="reset-password"&&body.salt&&body.passwordHash){account.salt=body.salt;account.passwordHash=body.passwordHash;account.iterations=body.iterations||PASSWORD_ITERATIONS;account.authVersion=(Number(account.authVersion)||0)+1;}
       else if(["add-deposit","edit-deposit","remove-deposit","update-deposit"].includes(body.action)){
         const providers=["Telebirr","CBE","CBE Birr","Coopay E-Birr","Kaafi E-Birr"];
