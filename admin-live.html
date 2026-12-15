@@ -134,10 +134,13 @@ async function syncServerAdminNotifications(){
   let changed=false;
   (Array.isArray(data.items)?data.items:[]).forEach(item=>{
    if(!item||!item.id||notificationState.items.some(existing=>existing.id===item.id))return;
-   notificationState.items.unshift({id:item.id,kind:String(item.kind||"alert"),title:String(item.title||"Activity"),detail:String(item.detail||""),createdAt:Number(item.createdAt)||Date.now(),unread:true,action:null});changed=true;
+   notificationState.items.unshift({id:item.id,kind:String(item.kind||"alert"),title:String(item.title||"Activity"),detail:String(item.detail||""),createdAt:Number(item.createdAt)||Date.now(),unread:true,action:null});notifyAndroidAdmin(item.title||"VICTORY BINGO",item.detail||"New activity",item.id);changed=true;
   });
   if(changed){notificationState.items=notificationState.items.slice(0,100);saveNotificationState();renderAdminNotifications();}
  }catch(error){console.warn("Admin notification sync unavailable",error);}
+}
+function notifyAndroidAdmin(title,detail,eventId){
+ try{if(window.AndroidNotifications&&typeof window.AndroidNotifications.show==="function")window.AndroidNotifications.show(String(title||"VICTORY BINGO"),String(detail||"New activity"),String(eventId||Date.now()));}catch(error){console.warn("Android notification bridge unavailable",error);}
 }
 function notificationBeep(){
  if(!notificationSoundEnabled)return;
@@ -149,7 +152,7 @@ function addAdminNotification(kind,title,detail,createdAt,action){
  if(notificationState.items.some(item=>item.id===id))return;
  notificationState.items.unshift({id,kind,title:String(title||"Activity"),detail:String(detail||""),createdAt:Number(createdAt)||Date.now(),unread:true,action:action||null});
  notificationState.items=notificationState.items.slice(0,100);
- saveNotificationState();renderAdminNotifications();notificationBeep();
+ saveNotificationState();renderAdminNotifications();notificationBeep();notifyAndroidAdmin(title,detail,id);
 }
 function seedNotificationBaseline(room){
  const known={players:{},deposits:{},withdrawals:{},claims:{}};
