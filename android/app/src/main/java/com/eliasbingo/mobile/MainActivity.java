@@ -2,6 +2,7 @@ package com.eliasbingo.mobile;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Build;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
@@ -18,6 +19,16 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         webView = new WebView(this);
         setContentView(webView);
+        if ("admin".equals(BuildConfig.FLAVOR)) {
+            try {
+                Class<?> bridgeClass = Class.forName("com.eliasbingo.mobile.AdminPushBridge");
+                Object bridge = bridgeClass.getConstructor(android.content.Context.class).newInstance(this);
+                webView.addJavascriptInterface(bridge, "EliasAdminPush");
+            } catch (Exception ignored) { }
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7301);
+            }
+        }
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
