@@ -30,6 +30,13 @@ android {
             buildConfigField 'String', 'START_PAGE', '"admin-live.html"'
             buildConfigField 'String', 'START_URL', '"https://elias-bingo.pages.dev/admin-live.html"'
         }
+        stagingAdmin {
+            dimension 'role'
+            applicationIdSuffix '.admin.staging'
+            resValue 'string', 'app_name', 'VICTORY BINGO ADMIN STAGING'
+            buildConfigField 'String', 'START_PAGE', '"admin-live.html"'
+            buildConfigField 'String', 'START_URL', '"https://scale-10k-capacity-readiness-xkvi.elias-bingo.pages.dev/admin-live.html"'
+        }
         player {
             dimension 'role'
             applicationIdSuffix '.player'
