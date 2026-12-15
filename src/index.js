@@ -2737,7 +2737,7 @@ export class OwnerRegistry {
       const phone=String(body.phone||""),gameId=String(body.gameId||""),authVersion=Number(body.authVersion)||0;
       if(!/^0[79][0-9]{8}$/.test(phone)||!/^[A-Za-z0-9_-]{3,80}$/.test(gameId))return new Response(JSON.stringify({error:"Invalid linked Admin identity."}),{status:400,headers:{"Content-Type":"application/json"}});
       const existing=this.admins[phone];
-      if(existing&&!existing.linkedFromProduction)return new Response(JSON.stringify({error:"A local Admin account already exists for this phone number."}),{status:409,headers:{"Content-Type":"application/json"}});
+      if(existing&&String(existing.gameId||"")!==gameId)return new Response(JSON.stringify({error:"The staging Admin assignment conflicts with the real Owner Game ID."}),{status:409,headers:{"Content-Type":"application/json"}});
       this.admins[phone]={...(existing||{}),phone,gameId,active:true,authVersion,linkedFromProduction:true,linkedAt:Number(body.linkedAt)||Date.now()};
       await this.ctx.storage.put("admins",this.admins);
       return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
