@@ -1662,6 +1662,7 @@ export class BingoRoom {
       const deposit={id,playerId,playerName:player.name,reference,amount,currency:"ETB",method:receivingAccount.provider,receivingAccountId:receivingAccount.id,receivingAccount:{id:receivingAccount.id,provider:receivingAccount.provider,label:receivingAccount.label,accountNumber:receivingAccount.accountNumber},status:"pending",verificationStatus:"not_checked",createdAt};
       this.roomState.deposits[id]=deposit;
       await this.saveState();
+      await sendAdminPush(this.env,this.roomState.gameId,"New deposit request","A player submitted a deposit request.");
       await this.scheduleCombinedRoomAlarm();
       // Publish the saved request immediately so Admin can see it while verification is processing.
       this.broadcast({type:"ROOM_STATE",data:this.roomState});
@@ -1960,6 +1961,7 @@ export class BingoRoom {
       const claim={claimId,playerId,playerName:player.name,cardNumber,cardValues:canonicalCard,calledNumbers,pattern:this.roomState.pattern,patternName:this.roomState.patternName,gameRound:Number(this.roomState.gameRound)||0,status,serverVerified:true,serverVerdict:valid?"passed":"rejected",verificationReason:reason,claimedAt};
       this.roomState.claims[claimId]=claim;
       await this.saveState();
+      if(valid)await sendAdminPush(this.env,this.roomState.gameId,"Bingo claim needs review","A player submitted a Bingo claim.");
       this.broadcast({type:"BINGO_CLAIM",...claim,patternMode:this.roomState.patternMode});
       sender.send(JSON.stringify({type:"BINGO_CLAIM_RECEIVED",cardNumber,claimId,serverVerified:true,verified:valid,status,reason}));
       return;
@@ -2081,7 +2083,7 @@ export class BingoRoom {
       if (!this.roomState.withdrawals) this.roomState.withdrawals = {};
       const id = crypto.randomUUID(); player.walletBalance = balance - amount;
       this.roomState.withdrawals[id] = {id,playerId,playerName:player.name,amount,currency:String(data.currency||"ETB").slice(0,8),method,account,status:"pending",createdAt:Date.now()};
-      await this.saveState(); this.broadcast({type:"ROOM_STATE",data:this.roomState}); sender.send(JSON.stringify({type:"WITHDRAWAL_REQUEST_RECEIVED",withdrawalId:id})); return;
+      await this.saveState(); await sendAdminPush(this.env,this.roomState.gameId,"New withdrawal request","A player submitted a withdrawal request."); this.broadcast({type:"ROOM_STATE",data:this.roomState}); sender.send(JSON.stringify({type:"WITHDRAWAL_REQUEST_RECEIVED",withdrawalId:id})); return;
     }
     if (data.type === "ADMIN_APPROVE_WITHDRAWAL" || data.type === "ADMIN_MARK_WITHDRAWAL_PAID") {
       let identity=null; try { identity=sender.deserializeAttachment(); } catch {}
@@ -2134,6 +2136,7 @@ export class BingoRoom {
       await this.ctx.storage.put(accountKey,{phone,playerId,salt,passwordHash,iterations:PASSWORD_ITERATIONS,mustChangePassword:false,createdAt:Date.now()});
 
       await this.saveState();
+      await sendAdminPush(this.env,this.roomState.gameId,"New player registered","A new player registered in your game.");
       try { sender.serializeAttachment({...connection,role:"player",playerId,phone}); } catch {}
       sender.send(JSON.stringify({type:"PLAYER_AUTH_OK",playerId,phone,mustChangePassword:false,approvedCards:this.roomState.players[playerId].approvedCards}));
       this.broadcast({type:"ROOM_STATE",data:this.roomState}); return;
