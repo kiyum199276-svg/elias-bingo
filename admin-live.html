@@ -85,8 +85,10 @@ h1,.brand,.loginBrand,.dashboard-header h2,header h1,header h2{color:#F5C75E!imp
 <iframe id="adminFrame" src="ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html" title="VICTORY BINGO Admin" loading="eager" fetchpriority="high"></iframe>
 <script>
 "use strict";
-const SERVER="wss://elias-bingo.elum199276kk.workers.dev/room/";
-const API="https://elias-bingo.elum199276kk.workers.dev";
+const ADMIN_PRODUCTION_HOST=location.hostname==="elias-bingo.pages.dev";
+const ADMIN_WORKER_ORIGIN=ADMIN_PRODUCTION_HOST?"https://elias-bingo.elum199276kk.workers.dev":"https://elias-bingo-staging.elum199276kk.workers.dev";
+const SERVER=ADMIN_WORKER_ORIGIN.replace(/^https:/,"wss:")+"/room/";
+const API=ADMIN_WORKER_ORIGIN;
 const input=document.getElementById("gameId"),status=document.getElementById("status");
 
 const dailyStatsBar=document.createElement("section");
