@@ -1042,7 +1042,7 @@ export class BingoRoom {
           const ref=String(deposit.reference||"").trim().toUpperCase();
           const duplicate=Object.entries(this.roomState.deposits||{}).some(([otherId,d])=>otherId!==id&&d&&d.status==="approved"&&String(d.verifiedTransactionReference||d.reference||"").trim().toUpperCase()===ref);
           const amount=Number(deposit.amount);
-          if(!ref||duplicate||deposit.creditedToWallet===true||!Number.isFinite(amount)||amount<50||amount>5000||String(deposit.currency||"ETB").toUpperCase()!=="ETB")return new Response(JSON.stringify({error:"Invalid or already credited deposit. No wallet change was made."}),{status:400,headers:{"Content-Type":"application/json"}});
+          if(!ref||duplicate||deposit.creditedToWallet===true||!Number.isFinite(amount)||amount<30||amount>5000||String(deposit.currency||"ETB").toUpperCase()!=="ETB")return new Response(JSON.stringify({error:"Invalid or already credited deposit. No wallet change was made."}),{status:400,headers:{"Content-Type":"application/json"}});
           player.depositApproved=true;player.walletBalance=(Number(player.walletBalance)||0)+amount;deposit.status="approved";deposit.verificationStatus="manually_approved";deposit.creditedToWallet=true;deposit.creditedAt=Date.now();
         }else{deposit.status="rejected";deposit.reviewedAt=Date.now();}
       }else if(type==="withdrawal"){
@@ -1609,7 +1609,7 @@ export class BingoRoom {
       const reference = String(data.reference || "").trim().slice(0, 100);
       const amount = Number(data.amount), accountId=String(data.accountId||"").trim();
       if (!player) { sender.send(JSON.stringify({type:"ERROR",message:"Player is not connected"})); return; }
-      if (!Number.isFinite(amount) || amount < 50 || amount > 5000) { sender.send(JSON.stringify({type:"ERROR",message:"Deposit amount must be between 50 and 5,000 ETB."})); return; }
+      if (!Number.isFinite(amount) || amount < 30 || amount > 5000) { sender.send(JSON.stringify({type:"ERROR",message:"Deposit amount must be between 30 and 5,000 ETB."})); return; }
       if (reference.length < 3) { sender.send(JSON.stringify({type:"ERROR",message:"Enter a valid payment reference"})); return; }
       await this.refreshReceivingAccounts();
       const receivingAccount=(this.roomState.availableReceivingAccounts||[]).find(x=>x.id===accountId);
@@ -1799,7 +1799,7 @@ export class BingoRoom {
       const received=Number(deposit.actualReceivedAmount??deposit.verifyResult?.amount);
       const hasVerifiedReceipt=deposit.verifyResult?.verified===true&&Number.isFinite(received)&&received>0&&String(deposit.verifyResult.currency||"").toUpperCase()==="ETB";
       const approvedAmount=Number(data.approvedAmount??deposit.amount);
-      if(!Number.isFinite(approvedAmount)||approvedAmount<50||approvedAmount>5000){sender.send(JSON.stringify({type:"ERROR",message:"Enter a valid approved amount between 50 and 5,000 ETB."}));return;}
+      if(!Number.isFinite(approvedAmount)||approvedAmount<30||approvedAmount>5000){sender.send(JSON.stringify({type:"ERROR",message:"Enter a valid approved amount between 30 and 5,000 ETB."}));return;}
       if(hasVerifiedReceipt&&approvedAmount>received){sender.send(JSON.stringify({type:"ERROR",message:"Approved amount cannot exceed the verified amount received ("+received.toFixed(2)+" ETB)."}));return;}
       if(hasVerifiedReceipt&&!deposit.verifyResult.settlementAccountMatch?.matched){sender.send(JSON.stringify({type:"ERROR",message:"Receiving account is not verified. No wallet change was made."}));return;}
       const creditedAt=Date.now();
