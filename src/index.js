@@ -1609,7 +1609,7 @@ export class BingoRoom {
       const reference = String(data.reference || "").trim().slice(0, 100);
       const amount = Number(data.amount), accountId=String(data.accountId||"").trim();
       if (!player) { sender.send(JSON.stringify({type:"ERROR",message:"Player is not connected"})); return; }
-      if (!Number.isFinite(amount) || amount < 50 || amount > 5000) { sender.send(JSON.stringify({type:"ERROR",message:"Deposit amount must be between 30 and 5,000 ETB."})); return; }
+      if (!Number.isFinite(amount) || amount < 30 || amount > 5000) { sender.send(JSON.stringify({type:"ERROR",message:"Deposit amount must be between 30 and 5,000 ETB."})); return; }
       if (reference.length < 3) { sender.send(JSON.stringify({type:"ERROR",message:"Enter a valid payment reference"})); return; }
       await this.refreshReceivingAccounts();
       const receivingAccount=(this.roomState.availableReceivingAccounts||[]).find(x=>x.id===accountId);
