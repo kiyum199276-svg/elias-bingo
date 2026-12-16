@@ -21,7 +21,7 @@ test("deposit minimum is 30 ETB in server intake, admin credit, and approval val
   assert.match(admin, /approvedAmount<30/);
   assert.match(admin, /between 30 ETB and/);
   assert.doesNotMatch(admin, /amount\.min="50"|approvedAmount<50|between 50 ETB and/);
-  assert.doesNotMatch(worker, /amount<50|approvedAmount<50|between 50 and 5,000 ETB/);
+  assert.doesNotMatch(worker, /amount\s*<\s*50|approvedAmount\s*<\s*50|between 50 and 5,000 ETB/);
 });
 
 test("no old 50 ETB minimum remains in player deposit UI", () => {
