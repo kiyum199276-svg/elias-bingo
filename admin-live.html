@@ -124,8 +124,10 @@ function readNotificationState(){
  return null;
 }
 function saveNotificationState(){if(!notificationState)return;try{localStorage.setItem(notificationStorageKey(),JSON.stringify(notificationState));}catch{}}
+let notificationSyncInFlight=false;
 async function syncServerAdminNotifications(){
- if(!token||!input.value)return;
+ if(!token||!input.value||notificationSyncInFlight)return;
+ notificationSyncInFlight=true;
  try{
   const response=await fetch(API+"/admin/notifications",{headers:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store"});
   if(!response.ok)return;
@@ -139,6 +141,7 @@ async function syncServerAdminNotifications(){
   });
   if(changed){notificationState.items=notificationState.items.slice(0,100);saveNotificationState();renderAdminNotifications();}
  }catch(error){console.warn("Admin notification sync unavailable",error);}
+ finally{notificationSyncInFlight=false;}
 }
 function notifyAndroidAdmin(title,detail,eventId){
  try{if(window.AndroidNotifications&&typeof window.AndroidNotifications.show==="function")window.AndroidNotifications.show(String(title||"VICTORY BINGO"),String(detail||"New activity"),String(eventId||Date.now()));}catch(error){console.warn("Android notification bridge unavailable",error);}
@@ -284,7 +287,9 @@ document.getElementById("adminLogin").addEventListener("click",loginAdminAccount
 if(!restoreAdminAccountSession()){
  status.textContent="Sign in with your registered Admin phone number and password.";
 }
-window.addEventListener("online",()=>{if(token&&input.value&&(!socket||socket.readyState!==WebSocket.OPEN)){if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null;}connect();}});
+window.addEventListener("online",()=>{if(token&&input.value){syncServerAdminNotifications();if(!socket||socket.readyState!==WebSocket.OPEN){if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null;}connect();}}});
+window.addEventListener("focus",()=>{if(token&&input.value)syncServerAdminNotifications();});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&token&&input.value)syncServerAdminNotifications();});
 function renderPasswordResetRequests(room){
  const root=document.getElementById("passwordResetQueue");
  if(!root)return;
@@ -319,6 +324,10 @@ function createRoom(){
 }
 function connect(){
  if(!input.value||!token)return;
+ // Load the notification cache only after the authenticated Game ID is known.
+ // The page initially starts with an empty Game ID, so loading it earlier reads the wrong localStorage key.
+ notificationState=readNotificationState()||{known:{players:{},deposits:{},withdrawals:{},claims:{}},items:[]};
+ renderAdminNotifications();
  if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null;}
  if(heartbeat){clearInterval(heartbeat);heartbeat=null;}
  const previous=socket;socket=null;if(previous)try{previous.close()}catch{}
