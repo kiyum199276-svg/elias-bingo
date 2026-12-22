@@ -263,7 +263,7 @@ export default {
               if(phone){
                 const registry=env.OWNER_REGISTRY.get(env.OWNER_REGISTRY.idFromName("global"));
                 await registry.fetch("https://registry/telegram-contact-save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({telegramUserId:senderId,phone,verifiedAt:Date.now()})});
-                await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Your Telegram phone number is verified. Return to the VICTORY BINGO Mini App; your number will be filled into the registration form. You still need to create your player password.");
+                await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Your Telegram phone is verified. Return to the VICTORY BINGO Mini App and your player account will be created automatically under Game ID ELIAS-EL.");
               }else await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"That phone number format is not supported. Please use an Ethiopian mobile number.");
             }else{
               await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"For security, please use Telegram's Share My Phone Number button so the contact belongs to your Telegram account.");
@@ -334,6 +334,33 @@ export default {
         }catch{}
       }
       return new Response("OK",{status:200});
+    }
+    if (url.pathname === "/telegram/miniapp-register") {
+      const origin=request.headers.get("Origin")||"";
+      const allowed=origin==="https://elias-bingo.pages.dev";
+      const headers={"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Vary":"Origin","Access-Control-Allow-Origin":allowed?origin:"null","Access-Control-Allow-Headers":"Content-Type","Access-Control-Allow-Methods":"POST, OPTIONS"};
+      if(request.method==="OPTIONS")return new Response(null,{status:204,headers});
+      if(request.method!=="POST")return new Response(JSON.stringify({error:"Method not allowed"}),{status:405,headers});
+      if(!allowed)return new Response(JSON.stringify({error:"Origin not allowed"}),{status:403,headers});
+      if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET)return new Response(JSON.stringify({error:"Telegram integration is not configured."}),{status:503,headers});
+      let body={};try{body=await request.json()}catch{return new Response(JSON.stringify({error:"Invalid request"}),{status:400,headers});}
+      const identity=await verifyTelegramWebAppInitData(body.initData,env.TELEGRAM_BOT_TOKEN);
+      if(!identity||!/^[0-9]{5,20}$/.test(String(identity.id||"")))return new Response(JSON.stringify({error:"Telegram session is invalid or expired. Reopen the Mini App."}),{status:401,headers});
+      try{
+        const registry=env.OWNER_REGISTRY.get(env.OWNER_REGISTRY.idFromName("global"));
+        const saved=await registry.fetch("https://registry/telegram-contact-get?telegramUserId="+encodeURIComponent(identity.id));
+        if(!saved.ok)return new Response(JSON.stringify({error:"Share your own Telegram phone number first."}),{status:409,headers});
+        const contact=await saved.json(),phone=normalizePhone(contact.phone);
+        if(!phone||Date.now()-Number(contact.verifiedAt||0)>30*24*60*60*1000)return new Response(JSON.stringify({error:"Your Telegram phone verification has expired. Share it again."}),{status:409,headers});
+        const gameId="ELIAS-EL";
+        const room=env.BINGO_ROOMS.get(env.BINGO_ROOMS.idFromName(gameId));
+        const created=await room.fetch("https://room/telegram-miniapp-register",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify({gameId,telegramUserId:String(identity.id),phone,name:[identity.first_name,identity.last_name].filter(Boolean).join(" ").trim().slice(0,60)||"Telegram Player"})});
+        const result=await created.json().catch(()=>({error:"Player registration service returned an invalid response."}));
+        return new Response(JSON.stringify(result),{status:created.status,headers});
+      }catch(error){
+        console.error("Telegram one-tap registration failed",String(error?.stack||error));
+        return new Response(JSON.stringify({error:"Could not create your player account. Please try again."}),{status:503,headers});
+      }
     }
     if (url.pathname === "/telegram/miniapp-auth") {
       const origin = request.headers.get("Origin") || "";
@@ -1126,6 +1153,41 @@ export class BingoRoom {
       return new Response(null, { status: 101, webSocket: client });
     }
     await this.ready;
+    if(requestUrl.pathname==="/telegram-miniapp-register"&&request.method==="POST"){
+      const supplied=(request.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");
+      if(!this.env.TELEGRAM_WEBHOOK_SECRET||!constantTimeSecretEqual(supplied,this.env.TELEGRAM_WEBHOOK_SECRET))return new Response(JSON.stringify({error:"Unauthorized"}),{status:401,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+      let body={};try{body=await request.json()}catch{}
+      const gameId=String(body.gameId||""),telegramUserId=String(body.telegramUserId||""),phone=normalizePhone(body.phone),name=String(body.name||"Telegram Player").trim().slice(0,60);
+      if(gameId!=="ELIAS-EL"||!/^[0-9]{5,20}$/.test(telegramUserId)||!phone)return new Response(JSON.stringify({error:"Invalid Telegram player details."}),{status:400,headers:{"Content-Type":"application/json"}});
+      const assignedResponse=await this.env.OWNER_REGISTRY.get(this.env.OWNER_REGISTRY.idFromName("global")).fetch("https://registry/admin-get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({gameId})});
+      const assignedAdmin=await assignedResponse.json().catch(()=>null);
+      if(!assignedResponse.ok||!assignedAdmin||!assignedAdmin.active||String(assignedAdmin.gameId||"")!==gameId)return new Response(JSON.stringify({error:"The ELIAS-EL Game ID is not active. Please contact the Main Owner."}),{status:403,headers:{"Content-Type":"application/json"}});
+      const accountKey="playerAccount:"+phone,legacyKey="playerAccount:251"+phone.slice(1);
+      let account=await this.ctx.storage.get(accountKey)||await this.ctx.storage.get(legacyKey);
+      let isNew=false;
+      if(account){
+        if(account.telegramUserId&&String(account.telegramUserId)!==telegramUserId)return new Response(JSON.stringify({error:"This phone number is already linked to another Telegram account. Contact the Admin."}),{status:409,headers:{"Content-Type":"application/json"}});
+        const player=this.roomState.players?.[account.playerId];
+        if(!player)return new Response(JSON.stringify({error:"Your existing player profile could not be found. Contact the Admin."}),{status:409,headers:{"Content-Type":"application/json"}});
+        account.telegramUserId=telegramUserId;account.telegramLinkedAt=account.telegramLinkedAt||Date.now();
+        await this.ctx.storage.put(accountKey,account);
+        if(!this.roomState.players[account.playerId].name)this.roomState.players[account.playerId].name=name;
+      }else{
+        const playerId="tg-"+randomHex(12),createdAt=Date.now();
+        account={phone,playerId,telegramUserId,telegramLinkedAt:createdAt,telegramOnly:true,mustChangePassword:false,createdAt};
+        this.roomState.players[playerId]={name,phone,walletBalance:0,approvedCards:[],pendingCards:[],selectedCards:[],selectedCard:null,status:"joined",joinedAt:createdAt};
+        await this.ctx.storage.put(accountKey,account);
+        isNew=true;
+      }
+      const playerId=String(account.playerId),player=this.roomState.players[playerId];
+      let playerToken=await this.ctx.storage.get("playerToken:"+playerId);
+      if(!playerToken){playerToken=randomHex(32);await this.ctx.storage.put("playerToken:"+playerId,playerToken);}
+      player.status="joined";player.lastLoginAt=Date.now();addDailyActivePlayer(this.roomState,playerId);
+      await this.saveState();
+      if(isNew)await this.recordAdminNotification("player","New Telegram player registered",name,playerId,player.joinedAt);
+      this.broadcast({type:"ROOM_STATE",data:this.roomState});
+      return new Response(JSON.stringify({ok:true,gameId,phone,playerId,playerToken,name:player.name||name,isNew}),{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
+    }
     if(requestUrl.pathname==="/telegram-owner-lobbies"&&request.method==="GET"){
       const lobbies=[5,10,20,30,50,100,200].map(price=>{
         const id="auto-"+price,game=this.gameRooms?.[id]||{};
