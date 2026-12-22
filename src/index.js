@@ -212,6 +212,14 @@ async function telegramBotApi(token, method, payload) {
 async function telegramSendMessage(token, chatId, text, replyMarkup) {
   return telegramBotApi(token,"sendMessage",{chat_id:chatId,text, ...(replyMarkup?{reply_markup:replyMarkup}:{})});
 }
+function telegramPlayerMenu() {
+  return {keyboard:[
+    [{text:"🎮 START GAME",web_app:{url:"https://elias-bingo.pages.dev/ELIAS_BINGO_300_CARDS_MOBILE.html"}}],
+    [{text:"📱 SHARE PHONE NUMBER",request_contact:true}],
+    [{text:"👤 MY ACCOUNT"},{text:"📖 HOW TO PLAY"}],
+    [{text:"💬 SUPPORT"}]
+  ],resize_keyboard:true,is_persistent:true,input_field_placeholder:"Choose a VICTORY BINGO option"};
+}
 async function telegramEditMenu(token, chatId, messageId, text, replyMarkup) {
   return telegramBotApi(token,"editMessageText",{chat_id:chatId,message_id:messageId,text,reply_markup:replyMarkup});
 }
@@ -263,17 +271,21 @@ export default {
               if(phone){
                 const registry=env.OWNER_REGISTRY.get(env.OWNER_REGISTRY.idFromName("global"));
                 await registry.fetch("https://registry/telegram-contact-save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({telegramUserId:senderId,phone,verifiedAt:Date.now()})});
-                await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Your Telegram phone is verified. Return to the VICTORY BINGO Mini App and your player account will be created automatically under Game ID ELIAS-EL.");
+                await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Your Telegram phone is verified. Tap START GAME below. Your player account will be created or connected automatically under Game ID ELIAS-EL.",telegramPlayerMenu());
               }else await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"That phone number format is not supported. Please use an Ethiopian mobile number.");
             }else{
               await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"For security, please use Telegram's Share My Phone Number button so the contact belongs to your Telegram account.");
             }
           }else if(text==="/start"||text.startsWith("/start ")){
-            const buttons=[[{text:"Open VICTORY BINGO",web_app:{url:"https://elias-bingo.pages.dev/ELIAS_BINGO_300_CARDS_MOBILE.html"}}]];
             const owner=senderId===String(env.TELEGRAM_OWNER_ID||"").trim();
-            const reply={inline_keyboard:buttons};
-            await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Welcome to VICTORY BINGO! Open the Mini App and share your Telegram phone to create or access your player account automatically." ,reply);
+            await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Welcome to VICTORY BINGO! Use the menu below: share your own Telegram phone number, then tap START GAME. Your player account will be created or connected automatically under Game ID ELIAS-EL.",telegramPlayerMenu());
             if(owner)await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Main Owner commands:\n/games — list registered Game IDs\n/lobbies GAME_ID — control its seven automatic lobbies");
+          }else if(text==="👤 MY ACCOUNT"){
+            await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Tap START GAME to open your player account. If this is your first visit, share your own Telegram phone number first.",telegramPlayerMenu());
+          }else if(text==="📖 HOW TO PLAY"){
+            await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"HOW TO PLAY VICTORY BINGO\n1. Tap SHARE PHONE NUMBER and confirm Telegram's contact-sharing prompt.\n2. Tap START GAME. Your account is created or connected automatically.\n3. Choose an available lobby and buy cards using your wallet.\n4. Follow the live calls and claim Bingo when your card completes the pattern.",telegramPlayerMenu());
+          }else if(text==="💬 SUPPORT"){
+            await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Need help with VICTORY BINGO? Send a message to the Main Owner: @Elu_kanean.",telegramPlayerMenu());
           }else if(text==="/games"||text.startsWith("/lobbies")){
             if(senderId!==String(env.TELEGRAM_OWNER_ID||"").trim()){
               await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Owner-only command.");
