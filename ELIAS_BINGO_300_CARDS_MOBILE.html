@@ -261,7 +261,7 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
       <button id="requestPlayerPasswordReset" type="button">SEND RESET REQUEST</button>
       <div id="resetRequestStatus" role="status" style="font-size:11px;color:#526579;margin-top:5px"></div>
     </div>
-    <div id="connectionStatus" role="status" style="font-size:13px;color:#526579;margin-top:9px">Enter your Admin Game ID, phone number and password to log in.</div>
+    <div id="connectionStatus" role="status" style="font-size:13px;color:#526579;margin-top:9px">Open VICTORY BINGO in Telegram and share your phone to create or access your player account automatically.</div>
     <div id="passwordChangePanel" hidden style="display:grid;gap:8px"><strong>Password reset required</strong><input id="newPlayerPasswordInput" type="password" autocomplete="new-password" placeholder="Choose a new password (8+ characters)" style="padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px"><button id="changePlayerPasswordBtn" type="button">Save new password</button></div>
 </section>
 </section>
@@ -673,6 +673,34 @@ const telegramApp=window.Telegram&&window.Telegram.WebApp?window.Telegram.WebApp
 const telegramPhoneButton=document.getElementById("telegramSharePhoneButton");
 const telegramPhoneStatus=document.getElementById("telegramPhoneStatus");
 let telegramVerifiedInitData="";
+let telegramAutoLoginStarted=false;
+async function createTelegramPlayerAccount(){
+  if(telegramAutoLoginStarted||!telegramVerifiedInitData)return;
+  telegramAutoLoginStarted=true;
+  try{
+    telegramPhoneStatus.textContent="Creating or connecting your player account…";
+    const response=await fetch("https://elias-bingo.elum199276kk.workers.dev/telegram/miniapp-register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData:telegramVerifiedInitData})});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error||"Automatic player registration failed.");
+    const phone=String(data.phone||""),gameId=String(data.gameId||"ELIAS-EL");
+    if(!phone||!data.playerId||!data.playerToken)throw new Error("The player account response was incomplete.");
+    playerId=String(data.playerId);playerToken=String(data.playerToken);playerSessionPhone=phone;
+    gameInput.value=gameId;phoneInput.value=phone;
+    localStorage.setItem("eliasBingoGameIdV1",gameId);
+    localStorage.setItem("eliasBingoPlayerNameV1",String(data.name||""));
+    localStorage.setItem("eliasBingoPlayerPhoneV1",phone);
+    localStorage.setItem(PLAYER_ID_KEY,playerId);localStorage.setItem(PLAYER_TOKEN_KEY,playerToken);
+    localStorage.setItem("victoryBingoTelegramVerifiedPhoneV1",phone);
+    document.getElementById("resumePlayerBtn").hidden=true;
+    telegramPhoneStatus.textContent=data.isNew?"Your player account is ready. Logging you in…":"Your existing player account is ready. Logging you in…";
+    connectionStatus.textContent="Telegram verified. Connecting to your player account…";
+    connectToGame({resume:true});
+  }catch(error){
+    telegramAutoLoginStarted=false;
+    telegramPhoneStatus.textContent=String(error.message||"Could not create your player account.");
+    connectionStatus.textContent=telegramPhoneStatus.textContent;
+  }
+}
 async function refreshTelegramVerifiedPhone(){
   if(!telegramVerifiedInitData)return "";
   const response=await fetch("https://elias-bingo.elum199276kk.workers.dev/telegram/miniapp-auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData:telegramVerifiedInitData})});
@@ -681,11 +709,14 @@ async function refreshTelegramVerifiedPhone(){
   if(data.verifiedPhone){
     phoneInput.value=data.verifiedPhone;
     try{localStorage.setItem("victoryBingoTelegramVerifiedPhoneV1",data.verifiedPhone)}catch{}
+    await createTelegramPlayerAccount();
     return data.verifiedPhone;
   }
   return "";
 }
 if(telegramApp&&telegramPhoneButton){
+  gameInput.hidden=true;passwordInput.hidden=true;loginBtn.hidden=true;phoneInput.readOnly=true;phoneInput.placeholder="Verified Telegram phone";
+  const registerLink=document.querySelector('a[href="register.html"]');if(registerLink)registerLink.hidden=true;
   telegramPhoneButton.hidden=false;
   telegramPhoneButton.addEventListener("click",()=>{
     telegramPhoneStatus.textContent="Waiting for Telegram phone sharing…";
@@ -708,7 +739,7 @@ if(telegramApp){
   if(telegramInitData){
     fetch("https://elias-bingo.elum199276kk.workers.dev/telegram/miniapp-auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData:telegramInitData})})
       .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Telegram verification failed.");return data;})
-      .then(data=>{window.victoryBingoTelegramIdentity=data.telegramUser;document.documentElement.dataset.telegramVerified="true";if(data.verifiedPhone){phoneInput.value=data.verifiedPhone;try{localStorage.setItem("victoryBingoTelegramVerifiedPhoneV1",data.verifiedPhone)}catch{}}connectionStatus.textContent="Telegram verified. Sign in with your existing VICTORY BINGO player account to continue.";})
+      .then(data=>{window.victoryBingoTelegramIdentity=data.telegramUser;document.documentElement.dataset.telegramVerified="true";if(data.verifiedPhone){phoneInput.value=data.verifiedPhone;try{localStorage.setItem("victoryBingoTelegramVerifiedPhoneV1",data.verifiedPhone)}catch{}createTelegramPlayerAccount();}else{connectionStatus.textContent="Share your own Telegram phone number to create or access your player account.";}})
       .catch(error=>{document.documentElement.dataset.telegramVerified="false";connectionStatus.textContent=String(error.message||"Telegram verification failed.");});
   }
 }

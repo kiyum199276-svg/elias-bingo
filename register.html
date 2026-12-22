@@ -4,153 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#120D19">
-<title>VICTORY BINGO - Player Registration</title>
+<title>VICTORY BINGO - Telegram Registration</title>
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#f3f6fa;color:#15263a;font-family:Arial,sans-serif;display:grid;place-items:center;padding:18px}
-main{width:min(100%,440px);background:#fff;border:1px solid #d6dee8;border-radius:18px;padding:22px;box-shadow:0 4px 18px #10243a12}
-h1{text-align:center;color:#173b62;margin:0 0 6px}p{color:#526579;line-height:1.5;text-align:center}
-label{display:block;font-weight:700;margin:12px 0 6px}input{width:100%;padding:13px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px}
-button,a.link{display:block;width:100%;padding:14px;border:0;border-radius:10px;background:#173b62;color:#fff;text-align:center;font-weight:700;font-size:16px;text-decoration:none;margin-top:14px}
-#status{font-size:14px;overflow-wrap:anywhere;margin-top:12px}#success{display:none;background:#e8f7ed;border:1px solid #a7d9b5;color:#14532d;padding:12px;border-radius:10px;margin-top:14px}
-
-/* FINAL VICTORY BINGO palette */
-:root{color-scheme:dark}
-html,body{background:#120D19!important;color:#F5B4B8!important}
-main{background:#281638!important;border:1px solid #59344F!important}
-h1{color:#D9A7FF!important}
-p,label,#status{color:#F5B4B8!important}
-input{background:#1B1025!important;color:#F5B4B8!important;border:1px solid #754B91!important}
-button,a.link{background:#D92E45!important;color:#FFF!important}
-#success{background:#281638!important;border:1px solid #F5C75E!important;color:#F5C75E!important}
-
-
-/* VICTORY BINGO FINAL BRAND PALETTE */
-:root{color-scheme:dark;--eb-bg:#120D19;--eb-card:#281638;--eb-purple:#D9A7FF;--eb-red:#D92E45;--eb-pink:#F5B4B8;--eb-gold:#F5C75E;--eb-line:#59344F}
-html,body{background:var(--eb-bg)!important;color:var(--eb-pink)!important}
-header{background:linear-gradient(135deg,#120D19,#281638)!important;color:var(--eb-purple)!important;border-color:var(--eb-line)!important}
-main,.panel,section,article,.card,.game,.deposit,.stat,.metric,.player-card,.selection-preview,.lobby-stat,.game-room,.profile-hero,.wallet-tabs{background:var(--eb-card)!important;color:var(--eb-pink)!important;border-color:var(--eb-line)!important}
-h1,h2,h3,h4,.cardhead h2{color:var(--eb-purple)!important}
-p,label,.muted,.help,.note,.meta,#status,#loginStatus,.claim-status,.selection-preview-status,small{color:var(--eb-pink)!important}
-input,select,textarea{background:#1B1025!important;color:var(--eb-pink)!important;border:1px solid #754B91!important}
-button,.bingo-claim,.actions button,.login-actions button,a.link{background:var(--eb-red)!important;color:#fff!important;border:0!important}
-button.secondary,.wallet-tabs button,.profile-link{background:#281638!important;color:var(--eb-gold)!important;border:1px solid var(--eb-line)!important}
-button:disabled{opacity:.55}
-a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
-.bottom-nav{background:#281638!important;border-top:1px solid var(--eb-line)!important}
-.bottom-nav button.active{background:#3A214B!important;color:var(--eb-gold)!important}
-.wallet-summary{background:#281638!important;border:1px solid var(--eb-gold)!important;color:var(--eb-gold)!important}
-.wallet-summary small,.wallet-summary strong,.wallet-summary span,.wallet-amount,.prize,.prize-amount,.total-win,.important-label,.lobby-stat span,.player-game-stat span,.metric strong,.stat strong{color:var(--eb-gold)!important}
-.wallet-summary strong{font-variant-numeric:tabular-nums}
-.cell{background:#F5EAF5!important;color:#281638!important}
-.cell.letter,.cell.free{background:var(--eb-purple)!important;color:#281638!important}
-.cell.marked,.cell.pattern-target,.card-number-grid button.selected,.card-number-grid button.owned{background:var(--eb-red)!important;color:#fff!important}
-.pattern-banner,#selectionPattern,#playerAutoStartCountdown{background:#281638!important;color:var(--eb-gold)!important;border:1px solid var(--eb-gold)!important}
-#success,.notice{background:#281638!important;color:var(--eb-gold)!important;border:1px solid var(--eb-gold)!important}
-
-
-/* Unified golden Star Shine VICTORY BINGO branding */
-h1{color:#F5C75E!important;text-shadow:0 0 7px #F5C75E66,0 0 14px #F5C75E44}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:#120D19;color:#F5B4B8;font-family:Arial,sans-serif}main{width:min(100%,440px);padding:26px;border:1px solid #59344F;border-radius:18px;background:#281638;text-align:center}h1{color:#F5C75E;margin:0 0 8px}p{line-height:1.6}a{display:block;margin-top:20px;padding:14px;border-radius:10px;background:#D92E45;color:white;text-decoration:none;font-weight:700}
 </style>
-<meta name="theme-color" content="#120D19">
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/icons/elias-bingo.svg" type="image/svg+xml">
 </head>
 <body>
 <main>
-<h1 style="color:#F5C75E!important;text-shadow:0 0 7px #F5C75E88,0 0 16px #F5C75E66">⋆｡°✩ ቪክቶሪ ቢንጎ ✩°｡⋆</h1><p style="margin:5px 0 2px;color:#F5C75E!important;font-weight:800;letter-spacing:1px">VICTORY BINGO</p><small style="display:block;margin-top:4px;color:#F5B4B8!important;letter-spacing:2px;font-size:10px">SHINE • PLAY • WIN</small>
-<p><strong>Create your player account</strong><br>Use your Admin’s permanent Game ID, phone number and password.</p>
-<label for="gameId">Admin Game ID</label><input id="gameId" autocomplete="off" placeholder="Enter Admin Game ID" required>
-<label for="fullName">Full name</label><input id="fullName" autocomplete="name" placeholder="Enter your full name" required>
-<label for="phone">Phone number</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="09… / 07… / +251…" required><p id="telegramPhoneStatus" style="display:none;text-align:left;font-size:12px;margin:6px 2px 0">✓ Verified with Telegram. This number is filled in for you.</p>
-<label for="password">Create password</label><input id="password" type="password" autocomplete="new-password" placeholder="At least 8 characters">
-<label for="confirmPassword">Confirm password</label><input id="confirmPassword" type="password" autocomplete="new-password" placeholder="Enter password again">
-<button id="register" type="button">Create account</button>
-<div id="status" role="status">Fill in all fields to register.</div>
-<div id="success">Your account has been created. Keep your phone number and password safe. You can now log in to play.</div>
-<a class="link" href="ELIAS_BINGO_300_CARDS_MOBILE.html">Go to Player Login</a>
-<a class="link" href="index.html" style="background:#e8eef5;color:#15263a">Back to First Page</a>
+<h1>⋆｡°✩ ቪክቶሪ ቢንጎ ✩°｡⋆</h1>
+<strong>VICTORY BINGO</strong>
+<p>Player registration is automatic through Telegram.</p>
+<p>Open the VICTORY BINGO Mini App and tap <strong>SHARE MY TELEGRAM PHONE</strong>. Your verified phone creates or connects your player account automatically under Game ID <strong>ELIAS-EL</strong>. No Game ID, name, or password is required.</p>
+<a href="https://t.me/VictoryBingoETBot/victorybingo">OPEN VICTORY BINGO IN TELEGRAM</a>
 </main>
-<script>
-"use strict";
-const SERVER_URL="wss://elias-bingo.elum199276kk.workers.dev/room/";
-const gameInput=document.getElementById("gameId"),nameInput=document.getElementById("fullName"),phoneInput=document.getElementById("phone"),passwordInput=document.getElementById("password"),confirmInput=document.getElementById("confirmPassword"),status=document.getElementById("status"),registerButton=document.getElementById("register");
-try{gameInput.value=localStorage.getItem("eliasBingoGameIdV1")||"";const telegramPhone=localStorage.getItem("victoryBingoTelegramVerifiedPhoneV1")||"";if(telegramPhone){phoneInput.value=telegramPhone;phoneInput.readOnly=true;phoneInput.setAttribute("aria-readonly","true");document.getElementById("telegramPhoneStatus").style.display="block";}else{phoneInput.value="";phoneInput.readOnly=true;phoneInput.placeholder="Verify your phone in Telegram first";document.getElementById("telegramPhoneStatus").textContent="Share your Telegram phone on the player login page before creating an account.";document.getElementById("telegramPhoneStatus").style.display="block";}}catch(e){}
-function createRegistrationIdentity(){
- const playerId=crypto.randomUUID?crypto.randomUUID():"p"+Date.now()+Math.random().toString(16).slice(2);
- const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);
- const playerToken=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
- return {playerId,playerToken};
-}
-registerButton.addEventListener("click",()=>{
- const gameId=gameInput.value.trim(),name=nameInput.value.trim(),phone=phoneInput.value.trim(),password=passwordInput.value,confirmPassword=confirmInput.value;
- if(!gameId||!name||!phone||!password||!confirmPassword){status.textContent="Please enter Admin Game ID, full name and password, and verify your phone through Telegram first.";return;}if(!localStorage.getItem("victoryBingoTelegramVerifiedPhoneV1")){status.textContent="Telegram phone verification is required. Return to Player Login and tap SHARE MY TELEGRAM PHONE.";return;}
- if(password.length<8||password.length>128){status.textContent="Password must be 8 to 128 characters.";return;}
- if(password!==confirmPassword){status.textContent="Passwords do not match.";return;}
- registerButton.disabled=true;status.textContent="Connecting to your game…";
- let finished=false;
- let socket;
- try{socket=new WebSocket(SERVER_URL+encodeURIComponent(gameId));}
- catch(e){registerButton.disabled=false;status.textContent="Could not connect. Check the Game ID and try again.";return;}
- const timeout=setTimeout(()=>{if(finished)return;finished=true;try{socket.close()}catch(e){}registerButton.disabled=false;status.textContent="The server did not reply. Please try again.";},30000);
- socket.addEventListener("open",()=>{
-  localStorage.setItem("eliasBingoGameIdV1",gameId);
-  status.textContent="Creating your account…";
-  const identity=createRegistrationIdentity();
-  socket.send(JSON.stringify({type:"PLAYER_REGISTER",name,phone,password,...identity}));
- });
- socket.addEventListener("message",event=>{
-  let message;try{message=JSON.parse(event.data)}catch(e){return;}
-  if(message.type==="PLAYER_AUTH_OK"){
-   if(finished)return;finished=true;clearTimeout(timeout);
-   document.getElementById("success").style.display="block";
-   status.textContent="Registration successful. Use your Admin Game ID, phone number and password to log in.";
-   registerButton.disabled=true;registerButton.textContent="Account created";
-   passwordInput.value="";confirmInput.value="";
-   try{socket.close()}catch(e){}
-  }else if(message.type==="ERROR"){
-   if(finished)return;finished=true;clearTimeout(timeout);
-   status.textContent=message.message||"Registration failed.";
-   registerButton.disabled=false;try{socket.close()}catch(e){}
-  }
- });
- socket.addEventListener("error",()=>{
-  if(finished)return;
-  status.textContent="Connection failed. Checking server response…";
- });
- socket.addEventListener("close",(event)=>{
-  clearTimeout(timeout);
-  if(!finished){finished=true;registerButton.disabled=false;status.textContent="Connection closed before registration (code "+event.code+(event.reason?", "+String(event.reason).slice(0,100):"") + "). Check the Game ID and try again.";}
- });
-});
-</script>
-<script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("/service-worker.js").catch(() => {}));
-}
-let eliasInstallPrompt = null;
-window.addEventListener("beforeinstallprompt", event => {
-  event.preventDefault();
-  eliasInstallPrompt = event;
-  if (!document.getElementById("eliasInstallButton")) {
-    const button = document.createElement("button");
-    button.id = "eliasInstallButton";
-    button.type = "button";
-    button.textContent = "Install VICTORY BINGO";
-    button.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:99999;padding:12px 16px;border:0;border-radius:999px;background:#f4c542;color:#17243a;font-weight:700;box-shadow:0 3px 14px #0005";
-    button.addEventListener("click", async () => {
-      if (!eliasInstallPrompt) return;
-      eliasInstallPrompt.prompt();
-      await eliasInstallPrompt.userChoice;
-      eliasInstallPrompt = null;
-      button.remove();
-    });
-    document.body.appendChild(button);
-  }
-});
-window.addEventListener("appinstalled", () => {
-  eliasInstallPrompt = null;
-  document.getElementById("eliasInstallButton")?.remove();
-});
-</script>
 </body>
 </html>
