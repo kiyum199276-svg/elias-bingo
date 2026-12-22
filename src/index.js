@@ -224,7 +224,7 @@ async function telegramLobbyMenu(env, gameId) {
   const data=await response.json();
   const rows=(data.lobbies||[]).map(item=>[{
     text:"Lobby "+item.price+" ETB · "+(item.salesEnabled?"ON":"OFF"),
-    callback_data:"t:"+id+":"+item.price
+    callback_data:"t:"+id+":"+item.price+":"+(item.salesEnabled?"0":"1")
   }]);
   return {text:"VICTORY BINGO · "+id+"\nSeven automatic lobbies\n"+(data.lobbies||[]).map(item=>"• "+item.price+" ETB — "+(item.salesEnabled?"Sales ON":"Sales OFF")+" · "+item.players+" cards sold"+(item.status==="live"?" · LIVE":"")).join("\n")+"\n\nTap a lobby to switch new sales ON/OFF. Current games continue.",keyboard:{inline_keyboard:rows}};
 }
@@ -311,14 +311,14 @@ export default {
               await telegramEditMenu(env.TELEGRAM_BOT_TOKEN,chatId,messageId,menu.text,{inline_keyboard:menu.keyboard.inline_keyboard});
               await telegramBotApi(env.TELEGRAM_BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"Lobby settings loaded."});
             }else if(data.startsWith("t:")){
-              const parts=data.split(":"),gameId=parts[1],price=Number(parts[2]);
-              if(!/^[A-Za-z0-9_-]{3,50}$/.test(gameId)||![5,10,20,30,50,100,200].includes(price))throw new Error("Invalid lobby control.");
+              const parts=data.split(":"),gameId=parts[1],price=Number(parts[2]),enabled=parts[3]==="1";
+              if(!/^[A-Za-z0-9_-]{3,50}$/.test(gameId)||![5,10,20,30,50,100,200].includes(price)||!(parts[3]==="0"||parts[3]==="1"))throw new Error("Invalid lobby control.");
               const room=env.BINGO_ROOMS.get(env.BINGO_ROOMS.idFromName(gameId));
               const state=await room.fetch("https://room/telegram-owner-lobbies");
               if(!state.ok)throw new Error("Could not load lobby.");
               const current=await state.json(),item=(current.lobbies||[]).find(x=>Number(x.price)===price);
               if(!item)throw new Error("Lobby not found.");
-              const changed=await room.fetch("https://room/telegram-owner-lobby-action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({price,enabled:!item.salesEnabled})});
+              const changed=await room.fetch("https://room/telegram-owner-lobby-action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({price,enabled})});
               if(!changed.ok)throw new Error((await changed.text()).slice(0,180)||"Could not update lobby.");
               const menu=await telegramLobbyMenu(env,gameId);
               await telegramEditMenu(env.TELEGRAM_BOT_TOKEN,chatId,messageId,menu.text,{inline_keyboard:menu.keyboard.inline_keyboard});
