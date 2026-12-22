@@ -386,9 +386,6 @@ export default {
       const identity=await verifyTelegramWebAppInitData(body.initData,env.TELEGRAM_BOT_TOKEN);
       if (!identity) return new Response(JSON.stringify({error:"Telegram session is invalid or expired. Reopen the Mini App from Telegram."}),{status:401,headers});
       if(!env.TELEGRAM_WEBHOOK_SECRET)return new Response(JSON.stringify({error:"Telegram webhook secret is not configured."}),{status:503,headers});
-      const webhookResponse=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/setWebhook",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:"https://elias-bingo.elum199276kk.workers.dev/telegram/webhook",secret_token:await telegramWebhookHeaderSecret(env.TELEGRAM_WEBHOOK_SECRET),allowed_updates:["message","callback_query"]})});
-      const webhookResult=await webhookResponse.json().catch(()=>({ok:false}));
-      if(!webhookResponse.ok||webhookResult.ok!==true)return new Response(JSON.stringify({error:"Telegram bot webhook setup failed. Please check the bot token and webhook secret."}),{status:502,headers});
       const ownerId=String(env.TELEGRAM_OWNER_ID||"").trim();
       let verifiedPhone="";
       try{
