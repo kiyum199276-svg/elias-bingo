@@ -715,7 +715,7 @@ async function refreshTelegramVerifiedPhone(){
   return "";
 }
 if(telegramApp&&telegramPhoneButton){
-  gameInput.hidden=true;passwordInput.hidden=true;loginBtn.hidden=true;
+  gameInput.hidden=true;passwordInput.hidden=true;loginBtn.hidden=true;phoneInput.readOnly=true;phoneInput.placeholder="Verified Telegram phone";
   const registerLink=document.querySelector('a[href="register.html"]');if(registerLink)registerLink.hidden=true;
   telegramPhoneButton.hidden=false;
   telegramPhoneButton.addEventListener("click",()=>{
