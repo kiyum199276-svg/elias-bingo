@@ -1173,7 +1173,7 @@ export class BingoRoom {
         await this.ctx.storage.put(accountKey,account);
         if(!this.roomState.players[account.playerId].name)this.roomState.players[account.playerId].name=name;
       }else{
-        const playerId="tg-"+randomHex(12),createdAt=Date.now();
+        const playerId="tg-"+telegramUserId,createdAt=Date.now();
         account={phone,playerId,telegramUserId,telegramLinkedAt:createdAt,telegramOnly:true,mustChangePassword:false,createdAt};
         this.roomState.players[playerId]={name,phone,walletBalance:0,approvedCards:[],pendingCards:[],selectedCards:[],selectedCard:null,status:"joined",joinedAt:createdAt};
         await this.ctx.storage.put(accountKey,account);
