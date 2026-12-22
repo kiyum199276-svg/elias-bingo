@@ -197,6 +197,10 @@ async function verifyTelegramWebAppInitData(initData, botToken) {
   if (!user || !Number.isSafeInteger(Number(user.id)) || Number(user.id) <= 0) return null;
   return {id:String(user.id),firstName:String(user.first_name||"").slice(0,64),lastName:String(user.last_name||"").slice(0,64),username:String(user.username||"").slice(0,64),authDate:authDate};
 }
+async function telegramWebhookHeaderSecret(secret) {
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(secret||"")));
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+}
 async function telegramBotApi(token, method, payload) {
   const response = await fetch("https://api.telegram.org/bot" + token + "/" + method, {
     method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)
@@ -243,7 +247,7 @@ export default {
     if (url.pathname === "/telegram/webhook") {
       if(request.method!=="POST")return new Response("Method not allowed",{status:405});
       if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET)return new Response("Telegram bot is not configured",{status:503});
-      if(!constantTimeSecretEqual(request.headers.get("X-Telegram-Bot-Api-Secret-Token")||"",env.TELEGRAM_WEBHOOK_SECRET))return new Response("Unauthorized",{status:401});
+      if(!constantTimeSecretEqual(request.headers.get("X-Telegram-Bot-Api-Secret-Token")||"",await telegramWebhookHeaderSecret(env.TELEGRAM_WEBHOOK_SECRET)))return new Response("Unauthorized",{status:401});
       let update={};try{update=await request.json()}catch{return new Response("Invalid JSON",{status:400});}
       const message=update.message||update.edited_message;
       const callback=update.callback_query;
@@ -267,7 +271,7 @@ export default {
           }else if(text==="/start"||text.startsWith("/start ")){
             const buttons=[[{text:"Open VICTORY BINGO",web_app:{url:"https://elias-bingo.pages.dev/ELIAS_BINGO_300_CARDS_MOBILE.html"}}]];
             const owner=senderId===String(env.TELEGRAM_OWNER_ID||"").trim();
-            const reply=owner?{keyboard: {inline_keyboard:buttons}}:{inline_keyboard:buttons};
+            const reply={inline_keyboard:buttons};
             await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Welcome to VICTORY BINGO! Open the Mini App to play. Share your phone inside the app to prefill secure registration." ,reply);
             if(owner)await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Main Owner commands:\n/games — list registered Game IDs\n/lobbies GAME_ID — control its seven automatic lobbies");
           }else if(text==="/games"||text.startsWith("/lobbies")){
@@ -305,6 +309,7 @@ export default {
               if(!(list.games||[]).some(g=>String(g.gameId)===gameId))throw new Error("Game ID not found.");
               const menu=await telegramLobbyMenu(env,gameId);
               await telegramEditMenu(env.TELEGRAM_BOT_TOKEN,chatId,messageId,menu.text,{inline_keyboard:menu.keyboard.inline_keyboard});
+              await telegramBotApi(env.TELEGRAM_BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"Lobby settings loaded."});
             }else if(data.startsWith("t:")){
               const parts=data.split(":"),gameId=parts[1],price=Number(parts[2]);
               if(!/^[A-Za-z0-9_-]{3,50}$/.test(gameId)||![5,10,20,30,50,100,200].includes(price))throw new Error("Invalid lobby control.");
@@ -342,7 +347,7 @@ export default {
       const identity=await verifyTelegramWebAppInitData(body.initData,env.TELEGRAM_BOT_TOKEN);
       if (!identity) return new Response(JSON.stringify({error:"Telegram session is invalid or expired. Reopen the Mini App from Telegram."}),{status:401,headers});
       if(!env.TELEGRAM_WEBHOOK_SECRET)return new Response(JSON.stringify({error:"Telegram webhook secret is not configured."}),{status:503,headers});
-      const webhookResponse=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/setWebhook",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:"https://elias-bingo.elum199276kk.workers.dev/telegram/webhook",secret_token:env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:["message","callback_query"]})});
+      const webhookResponse=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/setWebhook",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:"https://elias-bingo.elum199276kk.workers.dev/telegram/webhook",secret_token:await telegramWebhookHeaderSecret(env.TELEGRAM_WEBHOOK_SECRET),allowed_updates:["message","callback_query"]})});
       const webhookResult=await webhookResponse.json().catch(()=>({ok:false}));
       if(!webhookResponse.ok||webhookResult.ok!==true)return new Response(JSON.stringify({error:"Telegram bot webhook setup failed. Please check the bot token and webhook secret."}),{status:502,headers});
       const ownerId=String(env.TELEGRAM_OWNER_ID||"").trim();
