@@ -268,12 +268,21 @@ export default {
             }else{
               await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"For security, please use Telegram's Share My Phone Number button so the contact belongs to your Telegram account.");
             }
-          }else if(text==="/start"||text.startsWith("/start ")){
-            const buttons=[[{text:"Open VICTORY BINGO",web_app:{url:"https://elias-bingo.pages.dev/ELIAS_BINGO_300_CARDS_MOBILE.html"}}]];
+          }else if(text==="/start"||text.startsWith("/start ")||text==="🎮 START GAME"||text==="👤 MY ACCOUNT"||text==="📖 HOW TO PLAY"||text==="💬 SUPPORT"){
+            const gameUrl="https://elias-bingo.pages.dev/ELIAS_BINGO_300_CARDS_MOBILE.html";
+            const reply={keyboard:[
+              [{text:"🎮 START GAME",web_app:{url:gameUrl}}],
+              [{text:"📱 SHARE PHONE NUMBER",request_contact:true}],
+              [{text:"👤 MY ACCOUNT",web_app:{url:gameUrl}}],
+              [{text:"📖 HOW TO PLAY"},{text:"💬 SUPPORT"}]
+            ],resize_keyboard:true,is_persistent:true};
             const owner=senderId===String(env.TELEGRAM_OWNER_ID||"").trim();
-            const reply={inline_keyboard:buttons};
-            await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Welcome to VICTORY BINGO! Open the Mini App and share your Telegram phone to create or access your player account automatically." ,reply);
-            if(owner)await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Main Owner commands:\n/games — list registered Game IDs\n/lobbies GAME_ID — control its seven automatic lobbies");
+            let welcome="Welcome to VICTORY BINGO!\n\n1. Tap SHARE PHONE NUMBER and confirm Telegram's contact request.\n2. Tap START GAME. Your player account is created or connected automatically under ELIAS-EL.\n3. Choose a lobby and play. No manual Game ID or password is needed in the Mini App.";
+            if(text==="📖 HOW TO PLAY")welcome="HOW TO PLAY VICTORY BINGO\n\n1. Share your own Telegram phone number using the button below.\n2. Tap START GAME.\n3. Your account opens automatically.\n4. Choose an available automatic lobby and join.";
+            if(text==="💬 SUPPORT")welcome="VICTORY BINGO SUPPORT\n\nFor help with phone verification, account access, or a game lobby, contact the VICTORY BINGO support team through the official support channel.";
+            if(text==="👤 MY ACCOUNT")welcome="Open START GAME to view your player account and game.";
+            await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,welcome,reply);
+            if(owner)await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Main Owner controls (only you):\n/games — list registered Game IDs\n/lobbies GAME_ID — control its seven automatic lobbies");
           }else if(text==="/games"||text.startsWith("/lobbies")){
             if(senderId!==String(env.TELEGRAM_OWNER_ID||"").trim()){
               await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Owner-only command.");
