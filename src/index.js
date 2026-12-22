@@ -851,7 +851,7 @@ export class BingoRoom {
       const players=Object.values(game?.players||{}).reduce((sum,p)=>sum+(Array.isArray(p.approvedCards)?p.approvedCards.length:0),0);
       return { id: "auto-" + price, price, controlMode: "automatic",
         status: game?.gameStarted ? "live" : "waiting", gameRound: Number(game?.gameRound) || 1,
-        players, prizePool:(Number(game?.roundSalesTotal)||0)*0.8 };
+        players, salesEnabled:game?.salesEnabled!==false, prizePool:(Number(game?.roundSalesTotal)||0)*0.8 };
     }).concat([{
       id: "manual", price: Number(this.gameRooms?.manual?.cardPrice) || 0,
       controlMode: "admin", status: this.gameRooms?.manual?.gameStarted ? "live" : "waiting",
@@ -1121,6 +1121,24 @@ export class BingoRoom {
       return new Response(null, { status: 101, webSocket: client });
     }
     await this.ready;
+    if(requestUrl.pathname==="/telegram-owner-lobbies"&&request.method==="GET"){
+      const lobbies=[5,10,20,30,50,100,200].map(price=>{
+        const id="auto-"+price,game=this.gameRooms?.[id]||{};
+        const players=Object.values(game.players||{}).reduce((sum,p)=>sum+(Array.isArray(p.approvedCards)?p.approvedCards.length:0),0);
+        return {id,price:Number(game.cardPrice)||price,salesEnabled:game.salesEnabled!==false,status:game.gameStarted?"live":"waiting",players,gameRound:Number(game.gameRound)||1};
+      });
+      return new Response(JSON.stringify({gameId:this.roomState.gameId,lobbies}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+    }
+    if(requestUrl.pathname==="/telegram-owner-lobby-action"&&request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const price=Number(body.price),enabled=body.enabled;
+      if(![5,10,20,30,50,100,200].includes(price)||typeof enabled!=="boolean")return new Response(JSON.stringify({error:"Invalid lobby setting."}),{status:400,headers:{"Content-Type":"application/json"}});
+      const optionId="auto-"+price,game=this.gameRooms?.[optionId];
+      if(!game)return new Response(JSON.stringify({error:"Lobby not found."}),{status:404,headers:{"Content-Type":"application/json"}});
+      game.salesEnabled=enabled;game.updatedAt=Date.now();
+      await this.saveGameRooms();await this.broadcastGameRoom(optionId);
+      return new Response(JSON.stringify({ok:true,price,salesEnabled:enabled}),{headers:{"Content-Type":"application/json"}});
+    }
     if (requestUrl.pathname === "/admin-notifications" && request.method === "GET") {
       const items=await this.ctx.storage.get("adminNotifications")||[];
       return new Response(JSON.stringify({items}),{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
@@ -1343,7 +1361,7 @@ export class BingoRoom {
       }
       const requested = Array.isArray(data.cards) ? [...new Set(data.cards.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=300))] : [];
       if (!requested.length) { sender.send(JSON.stringify({type:"ERROR",message:"Select at least one card."})); return; }
-      if (game.gameStarted || (game.calledNumbers||[]).length || game.winnerRoundPending) {
+      if (game.salesEnabled===false) { sender.send(JSON.stringify({type:"ERROR",message:"Sales are temporarily closed for this lobby. Please choose another lobby."})); return; }\n      if (game.gameStarted || (game.calledNumbers||[]).length || game.winnerRoundPending) {
         sender.send(JSON.stringify({type:"ERROR",message:"This game has started. Wait for the next round."})); return;
       }
       const price = optionId === "manual" ? Number(game.cardPrice) : Number(game.cardPrice);
@@ -2644,6 +2662,22 @@ export class OwnerRegistry {
   async fetch(request) {
     await this.ready;
     const url=new URL(request.url);
+    if(url.pathname==="/telegram-contact-save"&&request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const telegramUserId=String(body.telegramUserId||""),phone=normalizePhone(body.phone);
+      if(!/^\\d{5,20}$/.test(telegramUserId)||!phone)return new Response(JSON.stringify({error:"Invalid Telegram contact."}),{status:400});
+      if(!this.telegramContacts)this.telegramContacts=await this.ctx.storage.get("telegramContacts")||{};
+      const previous=this.telegramContacts[telegramUserId]||{};
+      this.telegramContacts[telegramUserId]={...previous,phone,verifiedAt:Number(body.verifiedAt)||Date.now()};
+      await this.ctx.storage.put("telegramContacts",this.telegramContacts);
+      return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json"}});
+    }
+    if(url.pathname==="/telegram-contact-get"&&request.method==="GET"){
+      const telegramUserId=String(url.searchParams.get("telegramUserId")||"");
+      if(!this.telegramContacts)this.telegramContacts=await this.ctx.storage.get("telegramContacts")||{};
+      const item=this.telegramContacts[telegramUserId];
+      return item?new Response(JSON.stringify({phone:item.phone,verifiedAt:item.verifiedAt}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}}):new Response("Not found",{status:404});
+    }
     if(url.pathname==="/voice-config-save"&&request.method==="POST"){
       let body={};try{body=await request.json()}catch{}
       const voiceId=String(body.voiceId||"");
