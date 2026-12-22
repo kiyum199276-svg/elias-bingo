@@ -214,6 +214,7 @@ async function telegramSendMessage(token, chatId, text, replyMarkup) {
 }
 function telegramPlayerMenu() {
   return {keyboard:[
+    [{text:"🎮 START GAME"}],
     [{text:"📱 SHARE PHONE NUMBER",request_contact:true}],
     [{text:"👤 MY ACCOUNT"},{text:"📖 HOW TO PLAY"}],
     [{text:"💬 SUPPORT"}]
@@ -286,6 +287,9 @@ export default {
             await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Welcome to VICTORY BINGO! First share your own Telegram phone number, then tap the secure START GAME button. Your player account will be created or connected automatically under Game ID ELIAS-EL.",telegramStartGameMenu());
             await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Player menu:",telegramPlayerMenu());
             if(owner)await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Main Owner commands:\n/games — list registered Game IDs\n/lobbies GAME_ID — control its seven automatic lobbies");
+          }else if(text==="🎮 START GAME"){
+            await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Tap the secure button below to open VICTORY BINGO.",telegramStartGameMenu());
+            await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Player menu:",telegramPlayerMenu());
           }else if(text==="👤 MY ACCOUNT"){
             await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Tap START GAME to open your player account. If this is your first visit, share your own Telegram phone number first.",telegramPlayerMenu());
           }else if(text==="📖 HOW TO PLAY"){
