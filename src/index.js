@@ -351,7 +351,7 @@ export default {
         const saved=await registry.fetch("https://registry/telegram-contact-get?telegramUserId="+encodeURIComponent(identity.id));
         if(!saved.ok)return new Response(JSON.stringify({error:"Share your own Telegram phone number first."}),{status:409,headers});
         const contact=await saved.json(),phone=normalizePhone(contact.phone);
-        if(!phone||Date.now()-Number(contact.verifiedAt||0)>30*24*60*60*1000)return new Response(JSON.stringify({error:"Your Telegram phone verification has expired. Share it again."}),{status:409,headers});
+        if(!phone)return new Response(JSON.stringify({error:"Your verified Telegram phone number is unavailable. Share it again."}),{status:409,headers});
         const gameId="ELIAS-EL";
         const room=env.BINGO_ROOMS.get(env.BINGO_ROOMS.idFromName(gameId));
         const created=await room.fetch("https://room/telegram-miniapp-register",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify({gameId,telegramUserId:String(identity.id),phone,name:[identity.first_name,identity.last_name].filter(Boolean).join(" ").trim().slice(0,60)||"Telegram Player"})});
