@@ -74,7 +74,7 @@ h1{color:#F5C75E!important;text-shadow:0 0 7px #F5C75E66,0 0 14px #F5C75E44}
 "use strict";
 const SERVER_URL="wss://elias-bingo.elum199276kk.workers.dev/room/";
 const gameInput=document.getElementById("gameId"),nameInput=document.getElementById("fullName"),phoneInput=document.getElementById("phone"),passwordInput=document.getElementById("password"),confirmInput=document.getElementById("confirmPassword"),status=document.getElementById("status"),registerButton=document.getElementById("register");
-try{gameInput.value=localStorage.getItem("eliasBingoGameIdV1")||"";const telegramPhone=localStorage.getItem("victoryBingoTelegramVerifiedPhoneV1")||"";if(telegramPhone){phoneInput.value=telegramPhone;phoneInput.readOnly=true;phoneInput.setAttribute("aria-readonly","true");document.getElementById("telegramPhoneStatus").style.display="block";}}catch(e){}
+try{gameInput.value=localStorage.getItem("eliasBingoGameIdV1")||"";const telegramPhone=localStorage.getItem("victoryBingoTelegramVerifiedPhoneV1")||"";if(telegramPhone){phoneInput.value=telegramPhone;phoneInput.readOnly=true;phoneInput.setAttribute("aria-readonly","true");document.getElementById("telegramPhoneStatus").style.display="block";}else{phoneInput.value="";phoneInput.readOnly=true;phoneInput.placeholder="Verify your phone in Telegram first";document.getElementById("telegramPhoneStatus").textContent="Share your Telegram phone on the player login page before creating an account.";document.getElementById("telegramPhoneStatus").style.display="block";}}catch(e){}
 function createRegistrationIdentity(){
  const playerId=crypto.randomUUID?crypto.randomUUID():"p"+Date.now()+Math.random().toString(16).slice(2);
  const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);
@@ -83,7 +83,7 @@ function createRegistrationIdentity(){
 }
 registerButton.addEventListener("click",()=>{
  const gameId=gameInput.value.trim(),name=nameInput.value.trim(),phone=phoneInput.value.trim(),password=passwordInput.value,confirmPassword=confirmInput.value;
- if(!gameId||!name||!phone||!password||!confirmPassword){status.textContent="Please enter Admin Game ID, full name, phone number, password and confirm password.";return;}
+ if(!gameId||!name||!phone||!password||!confirmPassword){status.textContent="Please enter Admin Game ID, full name and password, and verify your phone through Telegram first.";return;}if(!localStorage.getItem("victoryBingoTelegramVerifiedPhoneV1")){status.textContent="Telegram phone verification is required. Return to Player Login and tap SHARE MY TELEGRAM PHONE.";return;}
  if(password.length<8||password.length>128){status.textContent="Password must be 8 to 128 characters.";return;}
  if(password!==confirmPassword){status.textContent="Passwords do not match.";return;}
  registerButton.disabled=true;status.textContent="Connecting to your game…";
