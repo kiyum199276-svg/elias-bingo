@@ -1366,7 +1366,8 @@ export class BingoRoom {
       }
       const requested = Array.isArray(data.cards) ? [...new Set(data.cards.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=300))] : [];
       if (!requested.length) { sender.send(JSON.stringify({type:"ERROR",message:"Select at least one card."})); return; }
-      if (game.salesEnabled===false) { sender.send(JSON.stringify({type:"ERROR",message:"Sales are temporarily closed for this lobby. Please choose another lobby."})); return; }\n      if (game.gameStarted || (game.calledNumbers||[]).length || game.winnerRoundPending) {
+      if (game.salesEnabled===false) { sender.send(JSON.stringify({type:"ERROR",message:"Sales are temporarily closed for this lobby. Please choose another lobby."})); return; }
+      if (game.gameStarted || (game.calledNumbers||[]).length || game.winnerRoundPending) {
         sender.send(JSON.stringify({type:"ERROR",message:"This game has started. Wait for the next round."})); return;
       }
       const price = optionId === "manual" ? Number(game.cardPrice) : Number(game.cardPrice);
@@ -2670,7 +2671,7 @@ export class OwnerRegistry {
     if(url.pathname==="/telegram-contact-save"&&request.method==="POST"){
       let body={};try{body=await request.json()}catch{}
       const telegramUserId=String(body.telegramUserId||""),phone=normalizePhone(body.phone);
-      if(!/^\\d{5,20}$/.test(telegramUserId)||!phone)return new Response(JSON.stringify({error:"Invalid Telegram contact."}),{status:400});
+      if(!/^\d{5,20}$/.test(telegramUserId)||!phone)return new Response(JSON.stringify({error:"Invalid Telegram contact."}),{status:400});
       if(!this.telegramContacts)this.telegramContacts=await this.ctx.storage.get("telegramContacts")||{};
       const previous=this.telegramContacts[telegramUserId]||{};
       this.telegramContacts[telegramUserId]={...previous,phone,verifiedAt:Number(body.verifiedAt)||Date.now()};
