@@ -2398,6 +2398,7 @@ export class BingoRoom {
       const legacyKey = "playerAccount:251" + phone.slice(1);
       const account = await this.ctx.storage.get(key) || await this.ctx.storage.get(legacyKey);
       if (!account) { sender.send(JSON.stringify({type:"ERROR",message:"Phone number or password is incorrect."})); return; }
+      if(account.telegramOnly){sender.send(JSON.stringify({type:"ERROR",message:"This account uses Telegram sign-in. Open VICTORY BINGO in Telegram and share your phone number."}));return;}
       const attemptHash = await hashPassword(password, account.salt, account.iterations);
       if (attemptHash !== account.passwordHash) {
         failures.count = (Number(failures.count)||0) + 1;
