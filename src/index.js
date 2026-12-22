@@ -187,7 +187,7 @@ async function verifyTelegramWebAppInitData(initData, botToken) {
     return new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message)));
   };
   const secret = await hmac(encoder.encode("WebAppData"), botToken);
-  const digest = await hmac(secret, pairs.join("\\n"));
+  const digest = await hmac(secret, pairs.join("\n"));
   const expected = Array.from(digest, b => b.toString(16).padStart(2,"0")).join("");
   let diff = 0;
   for (let i=0;i<64;i++) diff |= expected.charCodeAt(i) ^ suppliedHash.toLowerCase().charCodeAt(i);
