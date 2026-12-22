@@ -61,7 +61,7 @@ h1{color:#F5C75E!important;text-shadow:0 0 7px #F5C75E66,0 0 14px #F5C75E44}
 <p><strong>Create your player account</strong><br>Use your Admin’s permanent Game ID, phone number and password.</p>
 <label for="gameId">Admin Game ID</label><input id="gameId" autocomplete="off" placeholder="Enter Admin Game ID" required>
 <label for="fullName">Full name</label><input id="fullName" autocomplete="name" placeholder="Enter your full name" required>
-<label for="phone">Phone number</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="09… / 07… / +251…" required>
+<label for="phone">Phone number</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="09… / 07… / +251…" required><p id="telegramPhoneStatus" style="display:none;text-align:left;font-size:12px;margin:6px 2px 0">✓ Verified with Telegram. This number is filled in for you.</p>
 <label for="password">Create password</label><input id="password" type="password" autocomplete="new-password" placeholder="At least 8 characters">
 <label for="confirmPassword">Confirm password</label><input id="confirmPassword" type="password" autocomplete="new-password" placeholder="Enter password again">
 <button id="register" type="button">Create account</button>
@@ -74,7 +74,7 @@ h1{color:#F5C75E!important;text-shadow:0 0 7px #F5C75E66,0 0 14px #F5C75E44}
 "use strict";
 const SERVER_URL="wss://elias-bingo.elum199276kk.workers.dev/room/";
 const gameInput=document.getElementById("gameId"),nameInput=document.getElementById("fullName"),phoneInput=document.getElementById("phone"),passwordInput=document.getElementById("password"),confirmInput=document.getElementById("confirmPassword"),status=document.getElementById("status"),registerButton=document.getElementById("register");
-try{gameInput.value=localStorage.getItem("eliasBingoGameIdV1")||"";phoneInput.value=localStorage.getItem("victoryBingoTelegramVerifiedPhoneV1")||"";}catch(e){}
+try{gameInput.value=localStorage.getItem("eliasBingoGameIdV1")||"";const telegramPhone=localStorage.getItem("victoryBingoTelegramVerifiedPhoneV1")||"";if(telegramPhone){phoneInput.value=telegramPhone;phoneInput.readOnly=true;phoneInput.setAttribute("aria-readonly","true");document.getElementById("telegramPhoneStatus").style.display="block";}}catch(e){}
 function createRegistrationIdentity(){
  const playerId=crypto.randomUUID?crypto.randomUUID():"p"+Date.now()+Math.random().toString(16).slice(2);
  const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);
