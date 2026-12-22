@@ -734,7 +734,7 @@ if(telegramApp&&telegramPhoneButton){
       if(!shared){telegramPhoneStatus.textContent="Phone sharing was cancelled.";return;}
       telegramPhoneStatus.textContent="Phone shared. Verifying it securely…";
       for(let attempt=0;attempt<12;attempt++){
-        try{const phone=await refreshTelegramVerifiedPhone();if(phone){telegramPhoneStatus.textContent="Verified phone number filled in. Continue registration or login.";return;}}catch{}
+        try{const phone=await refreshTelegramVerifiedPhone();if(phone){telegramPhoneStatus.textContent="Your account is ready — opening the game…";return;}}catch{}
         await new Promise(resolve=>setTimeout(resolve,1200));
       }
       telegramPhoneStatus.textContent="Telegram received your contact. Reopen this Mini App or tap Share My Telegram Phone again.";
@@ -744,14 +744,22 @@ if(telegramApp&&telegramPhoneButton){
 if(telegramApp){
   telegramApp.ready();
   telegramApp.expand();
-  const telegramInitData=String(telegramApp.initData||"");
-  telegramVerifiedInitData=telegramInitData;
-  if(telegramInitData){
-    fetch("https://elias-bingo.elum199276kk.workers.dev/telegram/miniapp-auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData:telegramInitData})})
+  telegramVerifiedInitData=String(telegramApp.initData||"").trim();
+  if(!telegramVerifiedInitData){
+    document.documentElement.dataset.telegramVerified="false";
+    const message="Telegram did not provide secure launch data. Close this page and tap START GAME inside the @VictoryBingoETBot chat.";
+    connectionStatus.textContent=message;
+    if(telegramPhoneStatus)telegramPhoneStatus.textContent=message;
+  }else{
+    fetch("https://elias-bingo.elum199276kk.workers.dev/telegram/miniapp-auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData:telegramVerifiedInitData})})
       .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Telegram verification failed.");return data;})
-      .then(data=>{window.victoryBingoTelegramIdentity=data.telegramUser;document.documentElement.dataset.telegramVerified="true";if(data.verifiedPhone){phoneInput.value=data.verifiedPhone;try{localStorage.setItem("victoryBingoTelegramVerifiedPhoneV1",data.verifiedPhone)}catch{}createTelegramPlayerAccount();}else{connectionStatus.textContent="Share your own Telegram phone number to create or access your player account.";}})
-      .catch(error=>{document.documentElement.dataset.telegramVerified="false";connectionStatus.textContent=String(error.message||"Telegram verification failed.");});
+      .then(data=>{window.victoryBingoTelegramIdentity=data.telegramUser;document.documentElement.dataset.telegramVerified="true";if(data.verifiedPhone){phoneInput.value=data.verifiedPhone;try{localStorage.setItem("victoryBingoTelegramVerifiedPhoneV1",data.verifiedPhone)}catch{}createTelegramPlayerAccount();}else{const message="Your Telegram account is verified. Tap SHARE MY TELEGRAM PHONE once to finish linking your account.";connectionStatus.textContent=message;if(telegramPhoneStatus)telegramPhoneStatus.textContent=message;}})
+      .catch(error=>{document.documentElement.dataset.telegramVerified="false";const message=String(error.message||"Telegram verification failed.");connectionStatus.textContent=message;if(telegramPhoneStatus)telegramPhoneStatus.textContent=message;});
   }
+}else{
+  const message="Open VICTORY BINGO from the START GAME button inside @VictoryBingoETBot on Telegram.";
+  connectionStatus.textContent=message;
+  if(telegramPhoneStatus)telegramPhoneStatus.textContent=message;
 }
 const calledNumbersEl=document.getElementById("calledNumbers");
 let roomSocket=null,playerReconnectTimer=null,playerReconnectAttempts=0,playerSessionPhone="";
