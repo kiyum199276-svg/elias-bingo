@@ -280,11 +280,11 @@ export default {
             const owner=senderId===String(env.TELEGRAM_OWNER_ID||"").trim();
             await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Welcome to VICTORY BINGO! Use the menu below: share your own Telegram phone number, then tap START GAME. Your player account will be created or connected automatically under Game ID ELIAS-EL.",telegramPlayerMenu());
             if(owner)await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Main Owner commands:\n/games — list registered Game IDs\n/lobbies GAME_ID — control its seven automatic lobbies");
-          }else if(text==="MY ACCOUNT"){
+          }else if(text==="👤 MY ACCOUNT"){
             await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Tap START GAME to open your player account. If this is your first visit, share your own Telegram phone number first.",telegramPlayerMenu());
-          }else if(text==="HOW TO PLAY"){
+          }else if(text==="📖 HOW TO PLAY"){
             await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"HOW TO PLAY VICTORY BINGO\n1. Tap SHARE PHONE NUMBER and confirm Telegram's contact-sharing prompt.\n2. Tap START GAME. Your account is created or connected automatically.\n3. Choose an available lobby and buy cards using your wallet.\n4. Follow the live calls and claim Bingo when your card completes the pattern.",telegramPlayerMenu());
-          }else if(text==="SUPPORT"){
+          }else if(text==="💬 SUPPORT"){
             await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Need help with VICTORY BINGO? Send a message to the Main Owner: @Elu_kanean.",telegramPlayerMenu());
           }else if(text==="/games"||text.startsWith("/lobbies")){
             if(senderId!==String(env.TELEGRAM_OWNER_ID||"").trim()){
