@@ -279,9 +279,11 @@ export default {
                 const room=env.BINGO_ROOMS.get(env.BINGO_ROOMS.idFromName("ELIAS-EL"));
                 const statusResponse=await room.fetch("https://room/telegram-player-status",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify({telegramUserId:senderId,phone})});
                 const playerStatus=await statusResponse.json().catch(()=>({registered:false}));
-                const reply=playerStatus.registered
-                  ?"You're already registered! Your VICTORY BINGO account is ready. Tap START GAME to continue."
-                  :"Your Telegram phone is verified. Tap START GAME to create your player account automatically.";
+                const reply=playerStatus.linkedElsewhere
+                  ?"This phone number is already linked to another Telegram account. Please contact support."
+                  :playerStatus.registered
+                    ?"You're already registered! Your VICTORY BINGO account is ready. Tap START GAME to continue."
+                    :"Your Telegram phone is verified. Tap START GAME to create your player account automatically.";
                 await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,reply,telegramStartGameMenu());
                 await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Player menu:",telegramPlayerMenu());
               }else await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"That phone number format is not supported. Please use an Ethiopian mobile number.");
@@ -1185,9 +1187,10 @@ export class BingoRoom {
       const telegramUserId=String(body.telegramUserId||""),phone=normalizePhone(body.phone);
       if(!/^[0-9]{5,20}$/.test(telegramUserId)||!phone)return new Response(JSON.stringify({error:"Invalid Telegram player details."}),{status:400,headers:{"Content-Type":"application/json"}});
       const account=await this.ctx.storage.get("playerAccount:"+phone)||await this.ctx.storage.get("playerAccount:251"+phone.slice(1));
-      const linked=account&&account.telegramUserId&&String(account.telegramUserId)===telegramUserId;
-      const exists=!!(account&&(linked||!account.telegramUserId));
-      return new Response(JSON.stringify({ok:true,registered:exists,linkedToThisTelegram:!!linked}),{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
+      const linked=!!(account&&account.telegramUserId&&String(account.telegramUserId)===telegramUserId);
+      const registered=!!(account&&(linked||!account.telegramUserId));
+      const linkedElsewhere=!!(account&&account.telegramUserId&&!linked);
+      return new Response(JSON.stringify({ok:true,registered,linkedToThisTelegram:linked,linkedElsewhere}),{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
     }
     if(requestUrl.pathname==="/telegram-miniapp-register"&&request.method==="POST"){
       const supplied=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
