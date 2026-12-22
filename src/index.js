@@ -197,6 +197,33 @@ async function verifyTelegramWebAppInitData(initData, botToken) {
   if (!user || !Number.isSafeInteger(Number(user.id)) || Number(user.id) <= 0) return null;
   return {id:String(user.id),firstName:String(user.first_name||"").slice(0,64),lastName:String(user.last_name||"").slice(0,64),username:String(user.username||"").slice(0,64),authDate:authDate};
 }
+async function telegramBotApi(token, method, payload) {
+  const response = await fetch("https://api.telegram.org/bot" + token + "/" + method, {
+    method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)
+  });
+  const result = await response.json().catch(()=>({ok:false,description:"Invalid Telegram API response"}));
+  if (!response.ok || result.ok !== true) throw new Error(String(result.description || "Telegram API request failed"));
+  return result.result;
+}
+async function telegramSendMessage(token, chatId, text, replyMarkup) {
+  return telegramBotApi(token,"sendMessage",{chat_id:chatId,text, ...(replyMarkup?{reply_markup:replyMarkup}:{})});
+}
+async function telegramEditMenu(token, chatId, messageId, text, replyMarkup) {
+  return telegramBotApi(token,"editMessageText",{chat_id:chatId,message_id:messageId,text,reply_markup:replyMarkup});
+}
+async function telegramLobbyMenu(env, gameId) {
+  const id=String(gameId||"");
+  if(!/^[A-Za-z0-9_-]{3,50}$/.test(id)) throw new Error("Invalid Game ID. Use a Game ID up to 50 characters.");
+  const room=env.BINGO_ROOMS.get(env.BINGO_ROOMS.idFromName(id));
+  const response=await room.fetch("https://room/telegram-owner-lobbies");
+  if(!response.ok) throw new Error("Could not load lobby settings for this Game ID.");
+  const data=await response.json();
+  const rows=(data.lobbies||[]).map(item=>[{
+    text:"Lobby "+item.price+" ETB · "+(item.salesEnabled?"ON":"OFF"),
+    callback_data:"t:"+id+":"+item.price
+  }]);
+  return {text:"VICTORY BINGO · "+id+"\nSeven automatic lobbies\n"+(data.lobbies||[]).map(item=>"• "+item.price+" ETB — "+(item.salesEnabled?"Sales ON":"Sales OFF")+" · "+item.players+" cards sold"+(item.status==="live"?" · LIVE":"")).join("\n")+"\n\nTap a lobby to switch new sales ON/OFF. Current games continue.",keyboard:{inline_keyboard:rows}};
+}
 function constantTimeSecretEqual(supplied, expected) {
   if (typeof expected !== "string" || expected.length < 32 || typeof supplied !== "string" || supplied.length > 256) return false;
   const left=new TextEncoder().encode(supplied),right=new TextEncoder().encode(expected);
@@ -213,6 +240,96 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const ownerJson = (data,status=200) => ownerJsonResponse(data,status,request.headers.get("Origin"));
+    if (url.pathname === "/telegram/webhook") {
+      if(request.method!=="POST")return new Response("Method not allowed",{status:405});
+      if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET)return new Response("Telegram bot is not configured",{status:503});
+      if(!constantTimeSecretEqual(request.headers.get("X-Telegram-Bot-Api-Secret-Token")||"",env.TELEGRAM_WEBHOOK_SECRET))return new Response("Unauthorized",{status:401});
+      let update={};try{update=await request.json()}catch{return new Response("Invalid JSON",{status:400});}
+      const message=update.message||update.edited_message;
+      const callback=update.callback_query;
+      try{
+        if(message){
+          const senderId=String(message.from?.id||"");
+          const chatId=String(message.chat?.id||senderId);
+          const text=String(message.text||"").trim();
+          if(message.contact){
+            const contact=message.contact;
+            if(senderId&&String(contact.user_id||"")===senderId){
+              const phone=normalizePhone(contact.phone_number);
+              if(phone){
+                const registry=env.OWNER_REGISTRY.get(env.OWNER_REGISTRY.idFromName("global"));
+                await registry.fetch("https://registry/telegram-contact-save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({telegramUserId:senderId,phone,verifiedAt:Date.now()})});
+                await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Your Telegram phone number is verified. Return to the VICTORY BINGO Mini App; your number will be filled into the registration form. You still need to create your player password.");
+              }else await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"That phone number format is not supported. Please use an Ethiopian mobile number.");
+            }else{
+              await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"For security, please use Telegram's Share My Phone Number button so the contact belongs to your Telegram account.");
+            }
+          }else if(text==="/start"||text.startsWith("/start ")){
+            const buttons=[[{text:"Open VICTORY BINGO",web_app:{url:"https://elias-bingo.pages.dev/ELIAS_BINGO_300_CARDS_MOBILE.html"}}]];
+            const owner=senderId===String(env.TELEGRAM_OWNER_ID||"").trim();
+            const reply=owner?{keyboard: {inline_keyboard:buttons}}:{inline_keyboard:buttons};
+            await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Welcome to VICTORY BINGO! Open the Mini App to play. Share your phone inside the app to prefill secure registration." ,reply);
+            if(owner)await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Main Owner commands:\n/games — list registered Game IDs\n/lobbies GAME_ID — control its seven automatic lobbies");
+          }else if(text==="/games"||text.startsWith("/lobbies")){
+            if(senderId!==String(env.TELEGRAM_OWNER_ID||"").trim()){
+              await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Owner-only command.");
+            }else{
+              const registry=env.OWNER_REGISTRY.get(env.OWNER_REGISTRY.idFromName("global"));
+              if(text==="/games"){
+                const response=await registry.fetch("https://registry/list");
+                const list=await response.json().catch(()=>({games:[]}));
+                const games=(list.games||[]).filter(g=>/^[A-Za-z0-9_-]{3,50}$/.test(String(g.gameId||"")));
+                if(!games.length)await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"No registered Game IDs found yet.");
+                else await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Choose a Game ID to manage:",{inline_keyboard:games.slice(0,40).map(g=>[{text:String(g.gameId),callback_data:"g:"+String(g.gameId)}])});
+              }else{
+                const gameId=text.split(/\s+/)[1]||"";
+                if(!/^[A-Za-z0-9_-]{3,50}$/.test(gameId))await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Use: /lobbies GAME_ID (3–50 letters, numbers, _ or -).");
+                else{
+                  const response=await registry.fetch("https://registry/list"),list=await response.json().catch(()=>({games:[]}));
+                  if(!(list.games||[]).some(g=>String(g.gameId)===gameId))await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"That Game ID is not registered.");
+                  else{const menu=await telegramLobbyMenu(env,gameId);await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,menu.text,{inline_keyboard:menu.keyboard.inline_keyboard});}
+                }
+              }
+            }
+          }
+        }else if(callback){
+          const senderId=String(callback.from?.id||"");
+          if(senderId!==String(env.TELEGRAM_OWNER_ID||"").trim()){
+            await telegramBotApi(env.TELEGRAM_BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"Owner-only control.",show_alert:true});
+          }else{
+            const data=String(callback.data||""),chatId=String(callback.message?.chat?.id||senderId),messageId=Number(callback.message?.message_id);
+            if(data.startsWith("g:")){
+              const gameId=data.slice(2);
+              const registry=env.OWNER_REGISTRY.get(env.OWNER_REGISTRY.idFromName("global"));
+              const list=await (await registry.fetch("https://registry/list")).json().catch(()=>({games:[]}));
+              if(!(list.games||[]).some(g=>String(g.gameId)===gameId))throw new Error("Game ID not found.");
+              const menu=await telegramLobbyMenu(env,gameId);
+              await telegramEditMenu(env.TELEGRAM_BOT_TOKEN,chatId,messageId,menu.text,{inline_keyboard:menu.keyboard.inline_keyboard});
+            }else if(data.startsWith("t:")){
+              const parts=data.split(":"),gameId=parts[1],price=Number(parts[2]);
+              if(!/^[A-Za-z0-9_-]{3,50}$/.test(gameId)||![5,10,20,30,50,100,200].includes(price))throw new Error("Invalid lobby control.");
+              const room=env.BINGO_ROOMS.get(env.BINGO_ROOMS.idFromName(gameId));
+              const state=await room.fetch("https://room/telegram-owner-lobbies");
+              if(!state.ok)throw new Error("Could not load lobby.");
+              const current=await state.json(),item=(current.lobbies||[]).find(x=>Number(x.price)===price);
+              if(!item)throw new Error("Lobby not found.");
+              const changed=await room.fetch("https://room/telegram-owner-lobby-action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({price,enabled:!item.salesEnabled})});
+              if(!changed.ok)throw new Error((await changed.text()).slice(0,180)||"Could not update lobby.");
+              const menu=await telegramLobbyMenu(env,gameId);
+              await telegramEditMenu(env.TELEGRAM_BOT_TOKEN,chatId,messageId,menu.text,{inline_keyboard:menu.keyboard.inline_keyboard});
+              await telegramBotApi(env.TELEGRAM_BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"Lobby sales updated."});
+            }else await telegramBotApi(env.TELEGRAM_BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"Unknown control."});
+          }
+        }
+      }catch(error){
+        console.error("Telegram webhook handler failed",String(error?.stack||error));
+        try{
+          if(callback)await telegramBotApi(env.TELEGRAM_BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:String(error.message||"Action failed").slice(0,180),show_alert:true});
+          else if(message?.chat?.id)await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,message.chat.id,"Could not complete that request. Please try again.");
+        }catch{}
+      }
+      return new Response("OK",{status:200});
+    }
     if (url.pathname === "/telegram/miniapp-auth") {
       const origin = request.headers.get("Origin") || "";
       const allowed = origin === "https://elias-bingo.pages.dev";
@@ -224,8 +341,18 @@ export default {
       let body={};try{body=await request.json()}catch{return new Response(JSON.stringify({error:"Invalid request"}),{status:400,headers});}
       const identity=await verifyTelegramWebAppInitData(body.initData,env.TELEGRAM_BOT_TOKEN);
       if (!identity) return new Response(JSON.stringify({error:"Telegram session is invalid or expired. Reopen the Mini App from Telegram."}),{status:401,headers});
+      if(!env.TELEGRAM_WEBHOOK_SECRET)return new Response(JSON.stringify({error:"Telegram webhook secret is not configured."}),{status:503,headers});
+      const webhookResponse=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/setWebhook",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:"https://elias-bingo.elum199276kk.workers.dev/telegram/webhook",secret_token:env.TELEGRAM_WEBHOOK_SECRET,allowed_updates:["message","callback_query"]})});
+      const webhookResult=await webhookResponse.json().catch(()=>({ok:false}));
+      if(!webhookResponse.ok||webhookResult.ok!==true)return new Response(JSON.stringify({error:"Telegram bot webhook setup failed. Please check the bot token and webhook secret."}),{status:502,headers});
       const ownerId=String(env.TELEGRAM_OWNER_ID||"").trim();
-      return new Response(JSON.stringify({ok:true,telegramUser:identity,owner:!!ownerId&&identity.id===ownerId,lobbies:[5,10,20,30,50,100,200].map(price=>({price,currency:"ETB",mode:"automatic"}))}),{headers});
+      let verifiedPhone="";
+      try{
+        const registry=env.OWNER_REGISTRY.get(env.OWNER_REGISTRY.idFromName("global"));
+        const saved=await registry.fetch("https://registry/telegram-contact-get?telegramUserId="+encodeURIComponent(identity.id));
+        if(saved.ok){const contact=await saved.json();verifiedPhone=String(contact.phone||"");}
+      }catch{}
+      return new Response(JSON.stringify({ok:true,telegramUser:identity,owner:!!ownerId&&identity.id===ownerId,verifiedPhone,lobbies:[5,10,20,30,50,100,200].map(price=>({price,currency:"ETB",mode:"automatic"}))}),{headers});
     }
     if (url.pathname === "/internal/admin-assignment-check") {
       if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { "Allow": "GET" } });
