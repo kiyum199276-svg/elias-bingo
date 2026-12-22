@@ -928,6 +928,17 @@ export class BingoRoom {
     if(items.some(item=>item.id===id))return;
     const item={id,kind:String(kind),title:String(title).slice(0,100),detail:String(detail).slice(0,240),createdAt:Number(createdAt)||Date.now(),unread:true};
     items.unshift(item);await this.ctx.storage.put("adminNotifications",items.slice(0,100));
+    // Send critical deposit/withdrawal alerts to the Main Owner's Telegram chat.
+    // Telegram delivers these as device notifications even when the Admin page is closed.
+    if ((kind==="deposit"||kind==="withdrawal") && this.env.TELEGRAM_BOT_TOKEN && this.env.TELEGRAM_OWNER_ID) {
+      try {
+        const label=kind==="deposit"?"NEW DEPOSIT REQUEST":"NEW WITHDRAWAL REQUEST";
+        await telegramSendMessage(this.env.TELEGRAM_BOT_TOKEN,String(this.env.TELEGRAM_OWNER_ID).trim(),
+          "🔔 VICTORY BINGO · "+label+"\n"+String(detail||"").slice(0,240)+"\nOpen the Admin app to review and process it.");
+      } catch(error) {
+        console.warn("Main Owner Telegram alert failed",JSON.stringify({kind,id,error:String(error)}));
+      }
+    }
     for(const ws of this.ctx.getWebSockets()){
       try{const identity=ws.deserializeAttachment()||{};if(identity.role==="admin"&&identity.requestedGameId===String(this.roomState.gameId||""))ws.send(JSON.stringify({type:"ADMIN_NOTIFICATION",item}));}catch{}
     }
