@@ -167,6 +167,36 @@ async function verifyEtWebhookRequest(request, rawBody, secret) {
     return diff === 0;
   });
 }
+async function verifyTelegramWebAppInitData(initData, botToken) {
+  if (typeof initData !== "string" || !initData || initData.length > 8192 || typeof botToken !== "string" || !botToken) return null;
+  const params = new URLSearchParams(initData);
+  const suppliedHash = params.get("hash") || "";
+  if (!/^[a-f0-9]{64}$/i.test(suppliedHash) || [...params.keys()].filter(k => k === "hash").length !== 1) return null;
+  const pairs = [];
+  for (const [key, value] of params.entries()) {
+    if (key === "hash") continue;
+    if (pairs.some(item => item.startsWith(key + "="))) return null;
+    pairs.push(key + "=" + value);
+  }
+  pairs.sort();
+  const authDate = Number(params.get("auth_date"));
+  if (!Number.isInteger(authDate) || authDate > Math.floor(Date.now()/1000) + 30 || Math.floor(Date.now()/1000) - authDate > 600) return null;
+  const encoder = new TextEncoder();
+  const hmac = async (keyBytes, message) => {
+    const key = await crypto.subtle.importKey("raw", keyBytes, {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
+    return new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message)));
+  };
+  const secret = await hmac(encoder.encode("WebAppData"), botToken);
+  const digest = await hmac(secret, pairs.join("\\n"));
+  const expected = Array.from(digest, b => b.toString(16).padStart(2,"0")).join("");
+  let diff = 0;
+  for (let i=0;i<64;i++) diff |= expected.charCodeAt(i) ^ suppliedHash.toLowerCase().charCodeAt(i);
+  if (diff !== 0) return null;
+  let user;
+  try { user = JSON.parse(params.get("user") || "null"); } catch { return null; }
+  if (!user || !Number.isSafeInteger(Number(user.id)) || Number(user.id) <= 0) return null;
+  return {id:String(user.id),firstName:String(user.first_name||"").slice(0,64),lastName:String(user.last_name||"").slice(0,64),username:String(user.username||"").slice(0,64),authDate:authDate};
+}
 function constantTimeSecretEqual(supplied, expected) {
   if (typeof expected !== "string" || expected.length < 32 || typeof supplied !== "string" || supplied.length > 256) return false;
   const left=new TextEncoder().encode(supplied),right=new TextEncoder().encode(expected);
@@ -183,6 +213,20 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const ownerJson = (data,status=200) => ownerJsonResponse(data,status,request.headers.get("Origin"));
+    if (url.pathname === "/telegram/miniapp-auth") {
+      const origin = request.headers.get("Origin") || "";
+      const allowed = origin === "https://elias-bingo.pages.dev";
+      const headers = {"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Vary":"Origin","Access-Control-Allow-Origin":allowed?origin:"null","Access-Control-Allow-Headers":"Content-Type","Access-Control-Allow-Methods":"POST, OPTIONS"};
+      if (request.method === "OPTIONS") return new Response(null,{status:204,headers});
+      if (request.method !== "POST") return new Response(JSON.stringify({error:"Method not allowed"}),{status:405,headers});
+      if (!allowed) return new Response(JSON.stringify({error:"Origin not allowed"}),{status:403,headers});
+      if (!env.TELEGRAM_BOT_TOKEN) return new Response(JSON.stringify({error:"Telegram integration is not configured."}),{status:503,headers});
+      let body={};try{body=await request.json()}catch{return new Response(JSON.stringify({error:"Invalid request"}),{status:400,headers});}
+      const identity=await verifyTelegramWebAppInitData(body.initData,env.TELEGRAM_BOT_TOKEN);
+      if (!identity) return new Response(JSON.stringify({error:"Telegram session is invalid or expired. Reopen the Mini App from Telegram."}),{status:401,headers});
+      const ownerId=String(env.TELEGRAM_OWNER_ID||"").trim();
+      return new Response(JSON.stringify({ok:true,telegramUser:identity,owner:!!ownerId&&identity.id===ownerId,lobbies:[5,10,20,30,50,100,200].map(price=>({price,currency:"ETB",mode:"automatic"}))}),{headers});
+    }
     if (url.pathname === "/internal/admin-assignment-check") {
       if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { "Allow": "GET" } });
       const supplied=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
