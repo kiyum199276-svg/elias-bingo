@@ -276,7 +276,13 @@ export default {
               if(phone){
                 const registry=env.OWNER_REGISTRY.get(env.OWNER_REGISTRY.idFromName("global"));
                 await registry.fetch("https://registry/telegram-contact-save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({telegramUserId:senderId,phone,verifiedAt:Date.now()})});
-                await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Your Telegram phone is verified. Tap the secure START GAME button below. Your player account will be created or connected automatically under Game ID ELIAS-EL.",telegramStartGameMenu());
+                const room=env.BINGO_ROOMS.get(env.BINGO_ROOMS.idFromName("ELIAS-EL"));
+                const statusResponse=await room.fetch("https://room/telegram-player-status",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify({telegramUserId:senderId,phone})});
+                const playerStatus=await statusResponse.json().catch(()=>({registered:false}));
+                const reply=playerStatus.registered
+                  ?"You're already registered! Your VICTORY BINGO account is ready. Tap START GAME to continue."
+                  :"Your Telegram phone is verified. Tap START GAME to create your player account automatically.";
+                await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,reply,telegramStartGameMenu());
                 await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Player menu:",telegramPlayerMenu());
               }else await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"That phone number format is not supported. Please use an Ethiopian mobile number.");
             }else{
@@ -1172,6 +1178,17 @@ export class BingoRoom {
       return new Response(null, { status: 101, webSocket: client });
     }
     await this.ready;
+    if(requestUrl.pathname==="/telegram-player-status"&&request.method==="POST"){
+      const supplied=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
+      if(!this.env.TELEGRAM_WEBHOOK_SECRET||!constantTimeSecretEqual(supplied,this.env.TELEGRAM_WEBHOOK_SECRET))return new Response(JSON.stringify({error:"Unauthorized"}),{status:401,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+      let body={};try{body=await request.json()}catch{}
+      const telegramUserId=String(body.telegramUserId||""),phone=normalizePhone(body.phone);
+      if(!/^[0-9]{5,20}$/.test(telegramUserId)||!phone)return new Response(JSON.stringify({error:"Invalid Telegram player details."}),{status:400,headers:{"Content-Type":"application/json"}});
+      const account=await this.ctx.storage.get("playerAccount:"+phone)||await this.ctx.storage.get("playerAccount:251"+phone.slice(1));
+      const linked=account&&account.telegramUserId&&String(account.telegramUserId)===telegramUserId;
+      const exists=!!(account&&(linked||!account.telegramUserId));
+      return new Response(JSON.stringify({ok:true,registered:exists,linkedToThisTelegram:!!linked}),{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
+    }
     if(requestUrl.pathname==="/telegram-miniapp-register"&&request.method==="POST"){
       const supplied=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
       if(!this.env.TELEGRAM_WEBHOOK_SECRET||!constantTimeSecretEqual(supplied,this.env.TELEGRAM_WEBHOOK_SECRET))return new Response(JSON.stringify({error:"Unauthorized"}),{status:401,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
