@@ -272,7 +272,7 @@ export default {
             const buttons=[[{text:"Open VICTORY BINGO",web_app:{url:"https://elias-bingo.pages.dev/ELIAS_BINGO_300_CARDS_MOBILE.html"}}]];
             const owner=senderId===String(env.TELEGRAM_OWNER_ID||"").trim();
             const reply={inline_keyboard:buttons};
-            await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Welcome to VICTORY BINGO! Open the Mini App to play. Share your phone inside the app to prefill secure registration." ,reply);
+            await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Welcome to VICTORY BINGO! Open the Mini App and share your Telegram phone to create or access your player account automatically." ,reply);
             if(owner)await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Main Owner commands:\n/games — list registered Game IDs\n/lobbies GAME_ID — control its seven automatic lobbies");
           }else if(text==="/games"||text.startsWith("/lobbies")){
             if(senderId!==String(env.TELEGRAM_OWNER_ID||"").trim()){
@@ -1154,7 +1154,7 @@ export class BingoRoom {
     }
     await this.ready;
     if(requestUrl.pathname==="/telegram-miniapp-register"&&request.method==="POST"){
-      const supplied=(request.headers.get("Authorization")||"").replace(/^Bearer\\s+/i,"");
+      const supplied=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
       if(!this.env.TELEGRAM_WEBHOOK_SECRET||!constantTimeSecretEqual(supplied,this.env.TELEGRAM_WEBHOOK_SECRET))return new Response(JSON.stringify({error:"Unauthorized"}),{status:401,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
       let body={};try{body=await request.json()}catch{}
       const gameId=String(body.gameId||""),telegramUserId=String(body.telegramUserId||""),phone=normalizePhone(body.phone),name=String(body.name||"Telegram Player").trim().slice(0,60);
