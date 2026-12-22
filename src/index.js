@@ -167,6 +167,67 @@ async function verifyEtWebhookRequest(request, rawBody, secret) {
     return diff === 0;
   });
 }
+async function verifyTelegramWebAppInitData(initData, botToken) {
+  if (typeof initData !== "string" || !initData || initData.length > 8192 || typeof botToken !== "string" || !botToken) return null;
+  const params = new URLSearchParams(initData);
+  const suppliedHash = params.get("hash") || "";
+  if (!/^[a-f0-9]{64}$/i.test(suppliedHash) || [...params.keys()].filter(k => k === "hash").length !== 1) return null;
+  const pairs = [];
+  for (const [key, value] of params.entries()) {
+    if (key === "hash") continue;
+    if (pairs.some(item => item.startsWith(key + "="))) return null;
+    pairs.push(key + "=" + value);
+  }
+  pairs.sort();
+  const authDate = Number(params.get("auth_date"));
+  if (!Number.isInteger(authDate) || authDate > Math.floor(Date.now()/1000) + 30 || Math.floor(Date.now()/1000) - authDate > 600) return null;
+  const encoder = new TextEncoder();
+  const hmac = async (keyBytes, message) => {
+    const key = await crypto.subtle.importKey("raw", keyBytes, {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
+    return new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message)));
+  };
+  const secret = await hmac(encoder.encode("WebAppData"), botToken);
+  const digest = await hmac(secret, pairs.join("\n"));
+  const expected = Array.from(digest, b => b.toString(16).padStart(2,"0")).join("");
+  let diff = 0;
+  for (let i=0;i<64;i++) diff |= expected.charCodeAt(i) ^ suppliedHash.toLowerCase().charCodeAt(i);
+  if (diff !== 0) return null;
+  let user;
+  try { user = JSON.parse(params.get("user") || "null"); } catch { return null; }
+  if (!user || !Number.isSafeInteger(Number(user.id)) || Number(user.id) <= 0) return null;
+  return {id:String(user.id),firstName:String(user.first_name||"").slice(0,64),lastName:String(user.last_name||"").slice(0,64),username:String(user.username||"").slice(0,64),authDate:authDate};
+}
+async function telegramWebhookHeaderSecret(secret) {
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(secret||"")));
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function telegramBotApi(token, method, payload) {
+  const response = await fetch("https://api.telegram.org/bot" + token + "/" + method, {
+    method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)
+  });
+  const result = await response.json().catch(()=>({ok:false,description:"Invalid Telegram API response"}));
+  if (!response.ok || result.ok !== true) throw new Error(String(result.description || "Telegram API request failed"));
+  return result.result;
+}
+async function telegramSendMessage(token, chatId, text, replyMarkup) {
+  return telegramBotApi(token,"sendMessage",{chat_id:chatId,text, ...(replyMarkup?{reply_markup:replyMarkup}:{})});
+}
+async function telegramEditMenu(token, chatId, messageId, text, replyMarkup) {
+  return telegramBotApi(token,"editMessageText",{chat_id:chatId,message_id:messageId,text,reply_markup:replyMarkup});
+}
+async function telegramLobbyMenu(env, gameId) {
+  const id=String(gameId||"");
+  if(!/^[A-Za-z0-9_-]{3,50}$/.test(id)) throw new Error("Invalid Game ID. Use a Game ID up to 50 characters.");
+  const room=env.BINGO_ROOMS.get(env.BINGO_ROOMS.idFromName(id));
+  const response=await room.fetch("https://room/telegram-owner-lobbies");
+  if(!response.ok) throw new Error("Could not load lobby settings for this Game ID.");
+  const data=await response.json();
+  const rows=(data.lobbies||[]).map(item=>[{
+    text:"Lobby "+item.price+" ETB · "+(item.salesEnabled?"ON":"OFF"),
+    callback_data:"t:"+id+":"+item.price+":"+(item.salesEnabled?"0":"1")
+  }]);
+  return {text:"VICTORY BINGO · "+id+"\nSeven automatic lobbies\n"+(data.lobbies||[]).map(item=>"• "+item.price+" ETB — "+(item.salesEnabled?"Sales ON":"Sales OFF")+" · "+item.players+" cards sold"+(item.status==="live"?" · LIVE":"")).join("\n")+"\n\nTap a lobby to switch new sales ON/OFF. Current games continue.",keyboard:{inline_keyboard:rows}};
+}
 function constantTimeSecretEqual(supplied, expected) {
   if (typeof expected !== "string" || expected.length < 32 || typeof supplied !== "string" || supplied.length > 256) return false;
   const left=new TextEncoder().encode(supplied),right=new TextEncoder().encode(expected);
@@ -183,6 +244,121 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const ownerJson = (data,status=200) => ownerJsonResponse(data,status,request.headers.get("Origin"));
+    if (url.pathname === "/telegram/webhook") {
+      if(request.method!=="POST")return new Response("Method not allowed",{status:405});
+      if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET)return new Response("Telegram bot is not configured",{status:503});
+      if(!constantTimeSecretEqual(request.headers.get("X-Telegram-Bot-Api-Secret-Token")||"",await telegramWebhookHeaderSecret(env.TELEGRAM_WEBHOOK_SECRET)))return new Response("Unauthorized",{status:401});
+      let update={};try{update=await request.json()}catch{return new Response("Invalid JSON",{status:400});}
+      const message=update.message||update.edited_message;
+      const callback=update.callback_query;
+      try{
+        if(message){
+          const senderId=String(message.from?.id||"");
+          const chatId=String(message.chat?.id||senderId);
+          const text=String(message.text||"").trim();
+          if(message.contact){
+            const contact=message.contact;
+            if(senderId&&String(contact.user_id||"")===senderId){
+              const phone=normalizePhone(contact.phone_number);
+              if(phone){
+                const registry=env.OWNER_REGISTRY.get(env.OWNER_REGISTRY.idFromName("global"));
+                await registry.fetch("https://registry/telegram-contact-save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({telegramUserId:senderId,phone,verifiedAt:Date.now()})});
+                await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Your Telegram phone number is verified. Return to the VICTORY BINGO Mini App; your number will be filled into the registration form. You still need to create your player password.");
+              }else await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"That phone number format is not supported. Please use an Ethiopian mobile number.");
+            }else{
+              await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"For security, please use Telegram's Share My Phone Number button so the contact belongs to your Telegram account.");
+            }
+          }else if(text==="/start"||text.startsWith("/start ")){
+            const buttons=[[{text:"Open VICTORY BINGO",web_app:{url:"https://elias-bingo.pages.dev/ELIAS_BINGO_300_CARDS_MOBILE.html"}}]];
+            const owner=senderId===String(env.TELEGRAM_OWNER_ID||"").trim();
+            const reply={inline_keyboard:buttons};
+            await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Welcome to VICTORY BINGO! Open the Mini App to play. Share your phone inside the app to prefill secure registration." ,reply);
+            if(owner)await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Main Owner commands:\n/games — list registered Game IDs\n/lobbies GAME_ID — control its seven automatic lobbies");
+          }else if(text==="/games"||text.startsWith("/lobbies")){
+            if(senderId!==String(env.TELEGRAM_OWNER_ID||"").trim()){
+              await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Owner-only command.");
+            }else{
+              const registry=env.OWNER_REGISTRY.get(env.OWNER_REGISTRY.idFromName("global"));
+              if(text==="/games"){
+                const response=await registry.fetch("https://registry/list");
+                const list=await response.json().catch(()=>({games:[]}));
+                const games=(list.games||[]).filter(g=>/^[A-Za-z0-9_-]{3,50}$/.test(String(g.gameId||"")));
+                if(!games.length)await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"No registered Game IDs found yet.");
+                else await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Choose a Game ID to manage:",{inline_keyboard:games.slice(0,40).map(g=>[{text:String(g.gameId),callback_data:"g:"+String(g.gameId)}])});
+              }else{
+                const gameId=text.split(/\s+/)[1]||"";
+                if(!/^[A-Za-z0-9_-]{3,50}$/.test(gameId))await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"Use: /lobbies GAME_ID (3–50 letters, numbers, _ or -).");
+                else{
+                  const response=await registry.fetch("https://registry/list"),list=await response.json().catch(()=>({games:[]}));
+                  if(!(list.games||[]).some(g=>String(g.gameId)===gameId))await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,"That Game ID is not registered.");
+                  else{const menu=await telegramLobbyMenu(env,gameId);await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,chatId,menu.text,{inline_keyboard:menu.keyboard.inline_keyboard});}
+                }
+              }
+            }
+          }
+        }else if(callback){
+          const senderId=String(callback.from?.id||"");
+          if(senderId!==String(env.TELEGRAM_OWNER_ID||"").trim()){
+            await telegramBotApi(env.TELEGRAM_BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"Owner-only control.",show_alert:true});
+          }else{
+            const data=String(callback.data||""),chatId=String(callback.message?.chat?.id||senderId),messageId=Number(callback.message?.message_id);
+            if(data.startsWith("g:")){
+              const gameId=data.slice(2);
+              const registry=env.OWNER_REGISTRY.get(env.OWNER_REGISTRY.idFromName("global"));
+              const list=await (await registry.fetch("https://registry/list")).json().catch(()=>({games:[]}));
+              if(!(list.games||[]).some(g=>String(g.gameId)===gameId))throw new Error("Game ID not found.");
+              const menu=await telegramLobbyMenu(env,gameId);
+              await telegramEditMenu(env.TELEGRAM_BOT_TOKEN,chatId,messageId,menu.text,{inline_keyboard:menu.keyboard.inline_keyboard});
+              await telegramBotApi(env.TELEGRAM_BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"Lobby settings loaded."});
+            }else if(data.startsWith("t:")){
+              const parts=data.split(":"),gameId=parts[1],price=Number(parts[2]),enabled=parts[3]==="1";
+              if(!/^[A-Za-z0-9_-]{3,50}$/.test(gameId)||![5,10,20,30,50,100,200].includes(price)||!(parts[3]==="0"||parts[3]==="1"))throw new Error("Invalid lobby control.");
+              const room=env.BINGO_ROOMS.get(env.BINGO_ROOMS.idFromName(gameId));
+              const state=await room.fetch("https://room/telegram-owner-lobbies");
+              if(!state.ok)throw new Error("Could not load lobby.");
+              const current=await state.json(),item=(current.lobbies||[]).find(x=>Number(x.price)===price);
+              if(!item)throw new Error("Lobby not found.");
+              const changed=await room.fetch("https://room/telegram-owner-lobby-action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({price,enabled})});
+              if(!changed.ok)throw new Error((await changed.text()).slice(0,180)||"Could not update lobby.");
+              const menu=await telegramLobbyMenu(env,gameId);
+              await telegramEditMenu(env.TELEGRAM_BOT_TOKEN,chatId,messageId,menu.text,{inline_keyboard:menu.keyboard.inline_keyboard});
+              await telegramBotApi(env.TELEGRAM_BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"Lobby sales updated."});
+            }else await telegramBotApi(env.TELEGRAM_BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:"Unknown control."});
+          }
+        }
+      }catch(error){
+        console.error("Telegram webhook handler failed",String(error?.stack||error));
+        try{
+          if(callback)await telegramBotApi(env.TELEGRAM_BOT_TOKEN,"answerCallbackQuery",{callback_query_id:callback.id,text:String(error.message||"Action failed").slice(0,180),show_alert:true});
+          else if(message?.chat?.id)await telegramSendMessage(env.TELEGRAM_BOT_TOKEN,message.chat.id,"Could not complete that request. Please try again.");
+        }catch{}
+      }
+      return new Response("OK",{status:200});
+    }
+    if (url.pathname === "/telegram/miniapp-auth") {
+      const origin = request.headers.get("Origin") || "";
+      const allowed = origin === "https://elias-bingo.pages.dev";
+      const headers = {"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","Vary":"Origin","Access-Control-Allow-Origin":allowed?origin:"null","Access-Control-Allow-Headers":"Content-Type","Access-Control-Allow-Methods":"POST, OPTIONS"};
+      if (request.method === "OPTIONS") return new Response(null,{status:204,headers});
+      if (request.method !== "POST") return new Response(JSON.stringify({error:"Method not allowed"}),{status:405,headers});
+      if (!allowed) return new Response(JSON.stringify({error:"Origin not allowed"}),{status:403,headers});
+      if (!env.TELEGRAM_BOT_TOKEN) return new Response(JSON.stringify({error:"Telegram integration is not configured."}),{status:503,headers});
+      let body={};try{body=await request.json()}catch{return new Response(JSON.stringify({error:"Invalid request"}),{status:400,headers});}
+      const identity=await verifyTelegramWebAppInitData(body.initData,env.TELEGRAM_BOT_TOKEN);
+      if (!identity) return new Response(JSON.stringify({error:"Telegram session is invalid or expired. Reopen the Mini App from Telegram."}),{status:401,headers});
+      if(!env.TELEGRAM_WEBHOOK_SECRET)return new Response(JSON.stringify({error:"Telegram webhook secret is not configured."}),{status:503,headers});
+      const webhookResponse=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/setWebhook",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:"https://elias-bingo.elum199276kk.workers.dev/telegram/webhook",secret_token:await telegramWebhookHeaderSecret(env.TELEGRAM_WEBHOOK_SECRET),allowed_updates:["message","callback_query"]})});
+      const webhookResult=await webhookResponse.json().catch(()=>({ok:false}));
+      if(!webhookResponse.ok||webhookResult.ok!==true)return new Response(JSON.stringify({error:"Telegram bot webhook setup failed. Please check the bot token and webhook secret."}),{status:502,headers});
+      const ownerId=String(env.TELEGRAM_OWNER_ID||"").trim();
+      let verifiedPhone="";
+      try{
+        const registry=env.OWNER_REGISTRY.get(env.OWNER_REGISTRY.idFromName("global"));
+        const saved=await registry.fetch("https://registry/telegram-contact-get?telegramUserId="+encodeURIComponent(identity.id));
+        if(saved.ok){const contact=await saved.json();verifiedPhone=String(contact.phone||"");}
+      }catch{}
+      return new Response(JSON.stringify({ok:true,telegramUser:identity,owner:!!ownerId&&identity.id===ownerId,verifiedPhone,lobbies:[5,10,20,30,50,100,200].map(price=>({price,currency:"ETB",mode:"automatic"}))}),{headers});
+    }
     if (url.pathname === "/internal/admin-assignment-check") {
       if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { "Allow": "GET" } });
       const supplied=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
@@ -680,7 +856,7 @@ export class BingoRoom {
       const players=Object.values(game?.players||{}).reduce((sum,p)=>sum+(Array.isArray(p.approvedCards)?p.approvedCards.length:0),0);
       return { id: "auto-" + price, price, controlMode: "automatic",
         status: game?.gameStarted ? "live" : "waiting", gameRound: Number(game?.gameRound) || 1,
-        players, prizePool:(Number(game?.roundSalesTotal)||0)*0.8 };
+        players, salesEnabled:game?.salesEnabled!==false, prizePool:(Number(game?.roundSalesTotal)||0)*0.8 };
     }).concat([{
       id: "manual", price: Number(this.gameRooms?.manual?.cardPrice) || 0,
       controlMode: "admin", status: this.gameRooms?.manual?.gameStarted ? "live" : "waiting",
@@ -950,6 +1126,24 @@ export class BingoRoom {
       return new Response(null, { status: 101, webSocket: client });
     }
     await this.ready;
+    if(requestUrl.pathname==="/telegram-owner-lobbies"&&request.method==="GET"){
+      const lobbies=[5,10,20,30,50,100,200].map(price=>{
+        const id="auto-"+price,game=this.gameRooms?.[id]||{};
+        const players=Object.values(game.players||{}).reduce((sum,p)=>sum+(Array.isArray(p.approvedCards)?p.approvedCards.length:0),0);
+        return {id,price:Number(game.cardPrice)||price,salesEnabled:game.salesEnabled!==false,status:game.gameStarted?"live":"waiting",players,gameRound:Number(game.gameRound)||1};
+      });
+      return new Response(JSON.stringify({gameId:this.roomState.gameId,lobbies}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+    }
+    if(requestUrl.pathname==="/telegram-owner-lobby-action"&&request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const price=Number(body.price),enabled=body.enabled;
+      if(![5,10,20,30,50,100,200].includes(price)||typeof enabled!=="boolean")return new Response(JSON.stringify({error:"Invalid lobby setting."}),{status:400,headers:{"Content-Type":"application/json"}});
+      const optionId="auto-"+price,game=this.gameRooms?.[optionId];
+      if(!game)return new Response(JSON.stringify({error:"Lobby not found."}),{status:404,headers:{"Content-Type":"application/json"}});
+      game.salesEnabled=enabled;game.updatedAt=Date.now();
+      await this.saveGameRooms();await this.broadcastGameRoom(optionId);
+      return new Response(JSON.stringify({ok:true,price,salesEnabled:enabled}),{headers:{"Content-Type":"application/json"}});
+    }
     if (requestUrl.pathname === "/admin-notifications" && request.method === "GET") {
       const items=await this.ctx.storage.get("adminNotifications")||[];
       return new Response(JSON.stringify({items}),{headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
@@ -1172,6 +1366,7 @@ export class BingoRoom {
       }
       const requested = Array.isArray(data.cards) ? [...new Set(data.cards.map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=300))] : [];
       if (!requested.length) { sender.send(JSON.stringify({type:"ERROR",message:"Select at least one card."})); return; }
+      if (game.salesEnabled===false) { sender.send(JSON.stringify({type:"ERROR",message:"Sales are temporarily closed for this lobby. Please choose another lobby."})); return; }
       if (game.gameStarted || (game.calledNumbers||[]).length || game.winnerRoundPending) {
         sender.send(JSON.stringify({type:"ERROR",message:"This game has started. Wait for the next round."})); return;
       }
@@ -2473,6 +2668,22 @@ export class OwnerRegistry {
   async fetch(request) {
     await this.ready;
     const url=new URL(request.url);
+    if(url.pathname==="/telegram-contact-save"&&request.method==="POST"){
+      let body={};try{body=await request.json()}catch{}
+      const telegramUserId=String(body.telegramUserId||""),phone=normalizePhone(body.phone);
+      if(!/^\d{5,20}$/.test(telegramUserId)||!phone)return new Response(JSON.stringify({error:"Invalid Telegram contact."}),{status:400});
+      if(!this.telegramContacts)this.telegramContacts=await this.ctx.storage.get("telegramContacts")||{};
+      const previous=this.telegramContacts[telegramUserId]||{};
+      this.telegramContacts[telegramUserId]={...previous,phone,verifiedAt:Number(body.verifiedAt)||Date.now()};
+      await this.ctx.storage.put("telegramContacts",this.telegramContacts);
+      return new Response(JSON.stringify({ok:true}),{headers:{"Content-Type":"application/json"}});
+    }
+    if(url.pathname==="/telegram-contact-get"&&request.method==="GET"){
+      const telegramUserId=String(url.searchParams.get("telegramUserId")||"");
+      if(!this.telegramContacts)this.telegramContacts=await this.ctx.storage.get("telegramContacts")||{};
+      const item=this.telegramContacts[telegramUserId];
+      return item?new Response(JSON.stringify({phone:item.phone,verifiedAt:item.verifiedAt}),{headers:{"Content-Type":"application/json","Cache-Control":"no-store"}}):new Response("Not found",{status:404});
+    }
     if(url.pathname==="/voice-config-save"&&request.method==="POST"){
       let body={};try{body=await request.json()}catch{}
       const voiceId=String(body.voiceId||"");

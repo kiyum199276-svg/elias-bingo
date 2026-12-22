@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="am">
 <head>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#120D19">
@@ -245,6 +246,7 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
   <div style="display:grid;gap:8px;margin-bottom:12px">
     <input id="gameIdInput" placeholder="Admin Game ID" autocomplete="off" style="padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
     <input id="playerPhoneInput" inputmode="tel" autocomplete="tel" placeholder="Phone number" style="padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
+    <button id="telegramSharePhoneButton" type="button" hidden style="padding:10px;border:1px solid #b8c6d6;border-radius:10px;font-weight:700">SHARE MY TELEGRAM PHONE</button><div id="telegramPhoneStatus" role="status" style="font-size:12px"></div>
     <input id="playerPasswordInput" type="password" autocomplete="current-password" placeholder="Password (at least 8 characters)" style="padding:12px;border:1px solid #b8c6d6;border-radius:10px;font-size:16px">
     <input id="playerNameInput" type="hidden">
     <div class="login-actions">
@@ -667,6 +669,49 @@ const loginBtn=document.getElementById("loginPlayerBtn");
 const phoneInput=document.getElementById("playerPhoneInput");
 const passwordInput=document.getElementById("playerPasswordInput");
 const connectionStatus=document.getElementById("connectionStatus");
+const telegramApp=window.Telegram&&window.Telegram.WebApp?window.Telegram.WebApp:null;
+const telegramPhoneButton=document.getElementById("telegramSharePhoneButton");
+const telegramPhoneStatus=document.getElementById("telegramPhoneStatus");
+let telegramVerifiedInitData="";
+async function refreshTelegramVerifiedPhone(){
+  if(!telegramVerifiedInitData)return "";
+  const response=await fetch("https://elias-bingo.elum199276kk.workers.dev/telegram/miniapp-auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData:telegramVerifiedInitData})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||"Telegram verification failed.");
+  if(data.verifiedPhone){
+    phoneInput.value=data.verifiedPhone;
+    try{localStorage.setItem("victoryBingoTelegramVerifiedPhoneV1",data.verifiedPhone)}catch{}
+    return data.verifiedPhone;
+  }
+  return "";
+}
+if(telegramApp&&telegramPhoneButton){
+  telegramPhoneButton.hidden=false;
+  telegramPhoneButton.addEventListener("click",()=>{
+    telegramPhoneStatus.textContent="Waiting for Telegram phone sharing…";
+    telegramApp.requestContact(async shared=>{
+      if(!shared){telegramPhoneStatus.textContent="Phone sharing was cancelled.";return;}
+      telegramPhoneStatus.textContent="Phone shared. Verifying it securely…";
+      for(let attempt=0;attempt<12;attempt++){
+        try{const phone=await refreshTelegramVerifiedPhone();if(phone){telegramPhoneStatus.textContent="Verified phone number filled in. Continue registration or login.";return;}}catch{}
+        await new Promise(resolve=>setTimeout(resolve,1200));
+      }
+      telegramPhoneStatus.textContent="Telegram received your contact. Reopen this Mini App or tap Share My Telegram Phone again.";
+    });
+  });
+}
+if(telegramApp){
+  telegramApp.ready();
+  telegramApp.expand();
+  const telegramInitData=String(telegramApp.initData||"");
+  telegramVerifiedInitData=telegramInitData;
+  if(telegramInitData){
+    fetch("https://elias-bingo.elum199276kk.workers.dev/telegram/miniapp-auth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({initData:telegramInitData})})
+      .then(async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Telegram verification failed.");return data;})
+      .then(data=>{window.victoryBingoTelegramIdentity=data.telegramUser;document.documentElement.dataset.telegramVerified="true";if(data.verifiedPhone){phoneInput.value=data.verifiedPhone;try{localStorage.setItem("victoryBingoTelegramVerifiedPhoneV1",data.verifiedPhone)}catch{}}connectionStatus.textContent="Telegram verified. Sign in with your existing VICTORY BINGO player account to continue.";})
+      .catch(error=>{document.documentElement.dataset.telegramVerified="false";connectionStatus.textContent=String(error.message||"Telegram verification failed.");});
+  }
+}
 const calledNumbersEl=document.getElementById("calledNumbers");
 let roomSocket=null,playerReconnectTimer=null,playerReconnectAttempts=0,playerSessionPhone="";
  // Require the player to enter phone number and password whenever this page is opened.
@@ -831,9 +876,9 @@ function renderGameLobby(room=latestRoomState){
  const addRoom=option=>{
   const card=document.createElement("div");card.className="game-room"+(selectedGameOptionId===option.id?" active":"");
   const info=document.createElement("div"),heading=document.createElement("div");heading.className="game-room-price";heading.textContent=option.controlMode==="admin"?(Number(option.price)>0?"Manual Game • "+Number(option.price).toFixed(0)+" ETB":"Manual Game • Price not set"):Number(option.price).toFixed(0)+" ETB";
-  const meta=document.createElement("div");meta.className="game-room-meta";meta.textContent=(option.controlMode==="admin"?(Number(option.price)>0?"Admin controlled":"Admin controlled • Waiting for Admin to set price"):"Automatic 24/7")+" • "+(Number(option.players)||0)+" players • Win "+(Number(option.prizePool)||0).toFixed(2)+" ETB";
+  const meta=document.createElement("div");meta.className="game-room-meta";meta.textContent=(option.controlMode==="admin"?(Number(option.price)>0?"Admin controlled":"Admin controlled • Waiting for Admin to set price"):"Automatic 24/7")+(option.controlMode==="automatic"&&option.salesEnabled===false?" • SALES CLOSED":"")+" • "+(Number(option.players)||0)+" players • Win "+(Number(option.prizePool)||0).toFixed(2)+" ETB";
   info.append(heading,meta);
-  const button=document.createElement("button");button.type="button";button.textContent=selectedGameOptionId===option.id?"SELECTED":option.controlMode==="admin"&&!(Number(option.price)>0)?"SETUP PENDING":option.status==="live"?"LIVE GAME":"JOIN GAME";button.disabled=option.controlMode==="admin"&&!(Number(option.price)>0);
+  const button=document.createElement("button");button.type="button";button.textContent=option.controlMode==="automatic"&&option.salesEnabled===false?"SALES CLOSED":selectedGameOptionId===option.id?"SELECTED":option.controlMode==="admin"&&!(Number(option.price)>0)?"SETUP PENDING":option.status==="live"?"LIVE GAME":"JOIN GAME";button.disabled=(option.controlMode==="admin"&&!(Number(option.price)>0))||(option.controlMode==="automatic"&&option.salesEnabled===false);
   button.addEventListener("click",()=>{
    if(!roomSocket||roomSocket.readyState!==WebSocket.OPEN){document.getElementById("connectionStatus").textContent="Reconnect to select a game.";return;}
    selectedCards=[];updateSelectedCards();
