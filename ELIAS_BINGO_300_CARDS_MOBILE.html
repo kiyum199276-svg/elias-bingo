@@ -715,8 +715,15 @@ async function refreshTelegramVerifiedPhone(){
   return "";
 }
 if(telegramApp&&telegramPhoneButton){
-  gameInput.hidden=true;passwordInput.hidden=true;loginBtn.hidden=true;phoneInput.readOnly=true;phoneInput.placeholder="Verified Telegram phone";
+  // Telegram players use verified-phone one-tap registration, never the legacy password flow.
+  gameInput.hidden=true;passwordInput.hidden=true;loginBtn.hidden=true;phoneInput.hidden=true;
+  const loginHeading=document.querySelector("#window1 h2");if(loginHeading)loginHeading.hidden=true;
   const registerLink=document.querySelector('a[href="register.html"]');if(registerLink)registerLink.hidden=true;
+  const resetButton=document.getElementById("toggleResetRequest");if(resetButton)resetButton.hidden=true;
+  const resetPanel=document.getElementById("resetRequestPanel");if(resetPanel)resetPanel.hidden=true;
+  const passwordChangePanel=document.getElementById("passwordChangePanel");if(passwordChangePanel)passwordChangePanel.hidden=true;
+  const resumeButton=document.getElementById("resumePlayerBtn");if(resumeButton)resumeButton.hidden=true;
+  phoneInput.readOnly=true;phoneInput.placeholder="Verified Telegram phone";
   telegramPhoneButton.hidden=false;
   telegramPhoneButton.addEventListener("click",()=>{
     telegramPhoneStatus.textContent="Waiting for Telegram phone sharing…";
@@ -1088,11 +1095,11 @@ function connectToGame(options={}){
       if(message.playerToken){playerToken=String(message.playerToken);localStorage.setItem(PLAYER_TOKEN_KEY,playerToken);}
       playerSessionPhone=message.phone||phone;localStorage.setItem("eliasBingoPlayerPhoneV1",playerSessionPhone);document.getElementById("resumePlayerBtn").hidden=true;
       phoneInput.value=playerSessionPhone;
-      document.getElementById("passwordChangePanel").hidden=!message.mustChangePassword;
+      document.getElementById("passwordChangePanel").hidden=!!telegramApp||!message.mustChangePassword;
       passwordInput.value="";
       connectionStatus.textContent=message.mustChangePassword?"Password reset by Admin. Create a new password to continue.":"Player account connected.";
       if(!message.mustChangePassword){showPlayerWindow("windowLobby");try{ws.send(JSON.stringify({type:"GET_GAME_OPTIONS"}));ws.send(JSON.stringify({type:"GET_STATE"}));}catch(error){connectionStatus.textContent="Logged in, but could not request the latest game state.";}}
-      if(message.mustChangePassword){document.getElementById("passwordChangePanel").scrollIntoView({behavior:"smooth",block:"center"});}
+      if(message.mustChangePassword&&!telegramApp){document.getElementById("passwordChangePanel").scrollIntoView({behavior:"smooth",block:"center"});}
     }
     if(message.type==="BINGO_CLAIM_RECEIVED"){connectionStatus.textContent=message.serverVerified?(message.verified?"Server verified your BINGO claim for card "+message.cardNumber+". Wait for prize confirmation.":"Server rejected the claim for card "+message.cardNumber+": "+(message.reason||"The card does not meet the winning pattern.")):"BINGO claim received for card "+message.cardNumber+". Wait for Admin confirmation.";}
     if(message.type==="PLAYER_PASSWORD_CHANGED"){
