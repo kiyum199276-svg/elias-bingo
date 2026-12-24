@@ -1005,8 +1005,8 @@ function updatePlayerAutoStartCountdown(room=playerAutoStartRoom){
  const count=Object.values(room.players||{}).reduce((total,player)=>total+(Array.isArray(player.cardPurchases)?player.cardPurchases.reduce((n,p)=>n+(p&&p.paymentMethod==="wallet"&&Number(p.gameRound)===round&&Array.isArray(p.cards)?p.cards.length:0),0):0),0);
  if(count<=1){banner.hidden=false;banner.textContent="AUTO GAME START • Waiting for more than 1 wallet-purchased card ("+count+" card"+(count===1?"":"s")+" purchased).";return;}
  const startedAt=Number(room.autoStartStartedAt)||0;
- if(!startedAt){banner.hidden=false;banner.textContent="AUTO GAME START • Preparing the 80-second countdown…";return;}
- const remaining=Math.max(0,Math.ceil((startedAt+80000-Date.now())/1000));
+ if(!startedAt){banner.hidden=false;banner.textContent="AUTO GAME START • Preparing the 45-second countdown…";return;}
+ const remaining=Math.max(0,Math.ceil((startedAt+45000-Date.now())/1000));
  banner.hidden=false;
  banner.textContent=remaining>0?"🎱 GAME STARTS IN "+remaining+" SECONDS":"🎱 GAME STARTING NOW…";
 }
