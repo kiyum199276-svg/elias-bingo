@@ -2,9 +2,14 @@ name: Validate Admin caller audio queue
 
 on:
   push:
-    branches:
-      - fix/full-bingo-audio-queue-no-overlap
     paths:
+      - 'ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html'
+      - '.github/workflows/verify-admin-audio-queue.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html'
       - '.github/workflows/verify-admin-audio-queue.yml'
 
 permissions:
