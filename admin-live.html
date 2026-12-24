@@ -556,6 +556,41 @@ function syncPage1CardPrice(room){
 function hookPage2WinnerCard(doc){
  const d=doc||getAdminDoc(),win=d&&d.defaultView;
  if(!win)return;
+ // One shared serial queue for every 1–75 number clip. The next clip cannot
+ // begin until the previous playMyVoiceNumber promise has completed.
+ if(!win.__eliasNumberAudioQueueHook&&typeof win.playMyVoiceNumber==="function"){
+  win.__eliasNumberAudioQueueHook=true;
+  const originalPlayNumber=win.playMyVoiceNumber;
+  let queue=Promise.resolve(),active=0;
+  const pending=new Map();
+  win.playMyVoiceNumber=function(number){
+   const n=Number(number);
+   if(!Number.isInteger(n)||n<1||n>75)return Promise.resolve(false);
+   if(pending.has(n))return pending.get(n);
+   const run=queue.then(async()=>{
+    if(!win.eval("s.sound"))return false;
+    if(active!==0){console.error("BINGO AUDIO OVERLAP BLOCKED",{number:n,active});return false;}
+    active++;
+    try{return await originalPlayNumber.call(this,n);}
+    finally{active=Math.max(0,active-1);}
+   });
+   queue=run.catch(error=>{console.error("BINGO AUDIO QUEUE RECOVERED",error);return false;});
+   const tracked=run.finally(()=>{if(pending.get(n)===tracked)pending.delete(n);});
+   pending.set(n,tracked);
+   return tracked;
+  };
+ }
+ if(!win.__eliasSoundStopHook&&typeof win.toggleSound==="function"){
+  win.__eliasSoundStopHook=true;
+  const originalToggleSound=win.toggleSound;
+  win.toggleSound=function(){
+   const result=originalToggleSound.apply(this,arguments);
+   if(!win.eval("s.sound")){
+    try{win.eval("if(typeof myVoiceAudio!==\"undefined\"&&myVoiceAudio)myVoiceAudio.pause();if(typeof myCorrectionAudio!==\"undefined\"&&myCorrectionAudio){myCorrectionAudio.pause();myCorrectionAudio.currentTime=0;}if(typeof eliasAnnouncementAudio!==\"undefined\"&&eliasAnnouncementAudio){eliasAnnouncementAudio.pause();eliasAnnouncementAudio.currentTime=0;}");}catch(error){console.warn("Could not immediately stop bingo audio",error);}
+   }
+   return result;
+  };
+ }
  if(!win.__eliasMoneyRenderHook&&typeof win.render==="function"){
   win.__eliasMoneyRenderHook=true;
   const originalRender=win.render;
