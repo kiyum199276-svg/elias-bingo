@@ -397,78 +397,68 @@ const DECK={"1":[2,30,33,55,66,4,29,37,49,68,14,23,"FREE",52,71,5,27,44,51,73,1,
 const STORE_KEY="eliasBingoPlayerMarksV1";
 let voiceRound=null;
 const spokenVoiceNumbers=new Set();
-let playerAudioEnabled=false,playerAudioQueue=[],playerAudioPlaying=false,playerAudioCurrentCallNumber=null,lastAudioGameStarted=false;
+let playerAudioEnabled=true,playerAudioQueue=[],playerAudioPlaying=false,playerAudioCurrentCallNumber=null,lastAudioGameStarted=false;
 // Player uses the Admin's exact original recording and timing map. G46 stays on its proven correction file.
 const PLAYER_VOICE_SEGMENTS=[[0.31,2.33],[5.21,7.37],[10.03,12.01],[14.05,16.41],[18.85,21.01],[23.65,25.81],[28.13,30.33],[32.77,35.33],[38.63,41.03],[43.51,46.25],[48.81,52.19],[54.01,57.55],[60.13,63.51],[65.61,68.93],[71.71,74.91],[77.37,81.05],[83.61,87.23],[89.17,93.01],[94.95,98.61],[100.71,103.23],[105.35,108.71],[111.29,114.97],[117.87,121.45],[123.99,127.99],[130.71,134.73],[137.95,141.77],[144.03,147.83],[151.15,154.89],[158.79,162.35],[165.73,168.37],[171.41,174.85],[178.09,181.65],[185.21,188.77],[191.85,195.53],[198.57,202.17],[204.95,208.57],[210.99,214.69],[217.61,221.53],[224.81,228.63],[231.75,234.21],[237.13,240.53],[243.09,246.93],[249.79,253.57],[256.83,260.65],[263.35,267.07],[270.85,271.81],[273.67,275.53],[277.95,287.55],[290.13,294.23],[296.69,299.51],[301.67,305.03],[307.61,311.03],[313.51,317.29],[319.91,324.03],[327.51,331.49],[333.95,338.47],[341.81,345.77],[349.35,353.47],[357.27,361.13],[364.17,366.97],[369.93,374.03],[377.17,380.79],[383.97,387.65],[391.17,394.93],[398.33,402.27],[405.77,409.73],[413.43,417.47],[420.75,424.63],[428.41,432.39],[435.63,438.15],[441.17,444.25],[447.73,451.11],[454.31,457.69],[460.95,464.51],[467.93,471.65]];
 const PLAYER_VOICE_PARTS=15;
 const PLAYER_CORRECTION_URLS={46:"/G46.mp3",47:"/G47.mp3",48:"/G48.mp3"};
-let playerVoiceAudio=null,playerCorrectionAudioByNumber={},stopActivePlayerAudio=null;
-async function getPlayerVoiceAudio(){
- if(playerVoiceAudio)return playerVoiceAudio;
- const parts=await Promise.all(Array.from({length:PLAYER_VOICE_PARTS},(_,i)=>fetch("/audio/admin-voice/part-"+String(i).padStart(2,"0")+".txt",{cache:"force-cache"}).then(r=>{if(!r.ok)throw new Error("Missing Admin voice data part "+i);return r.text();})));
- playerVoiceAudio=new Audio("data:audio/mpeg;base64,"+parts.join(""));
- playerVoiceAudio.preload="auto";
- return playerVoiceAudio;
+let stopActivePlayerAudio=null;
+let bingoAudioPlaybackChain=Promise.resolve();
+let activeBingoCallAudio=null;
+function playOriginalBingoCall(number,onStart){
+ // A promise-chain mutex serializes every caller request, even if two code paths
+ // request a number at nearly the same time. It is released only by ended,
+ // error, explicit stop, or the stuck-audio watchdog.
+ const run=()=>playOriginalBingoCallLocked(number,onStart);
+ const result=bingoAudioPlaybackChain.then(run,run);
+ bingoAudioPlaybackChain=result.catch(()=>false);
+ return result;
 }
-async function playOriginalBingoCall(number){
+function playOriginalBingoCallLocked(number,onStart){
  const n=Number(number);
- if(!Number.isInteger(n)||n<1||n>75)return false;
- let player,seg=PLAYER_VOICE_SEGMENTS[n-1];
- if(n>=46&&n<=48){
-  if(playerVoiceAudio)playerVoiceAudio.pause();
-  if(!playerCorrectionAudioByNumber[n]){playerCorrectionAudioByNumber[n]=new Audio(PLAYER_CORRECTION_URLS[n]);playerCorrectionAudioByNumber[n].preload="auto";}
-  player=playerCorrectionAudioByNumber[n];seg=null;
- }else{
-  try{player=await getPlayerVoiceAudio();}catch(error){console.error("Could not load Admin original bingo voice",error);return false;}
-  if(!seg)return false;
- }
- return new Promise(async resolve=>{
-  let done=false,poll=null,guard=null;
-  const cleanup=()=>{player.removeEventListener("ended",onEnded);player.removeEventListener("error",onError);player.removeEventListener("timeupdate",checkEnd);if(poll)clearInterval(poll);if(guard)clearTimeout(guard);if(stopActivePlayerAudio===stopCurrent)stopActivePlayerAudio=null;};
-  const finish=ok=>{if(done)return;done=true;cleanup();player.pause();resolve(ok);};
-  const checkEnd=()=>{if(seg&&player.currentTime>=seg[1]-0.03)finish(true);};
-  const onEnded=()=>finish(true),onError=()=>finish(false),stopCurrent=()=>finish(false);
-  if(stopActivePlayerAudio)stopActivePlayerAudio();
+ if(!Number.isInteger(n)||n<1||n>75)return Promise.resolve(false);
+ const letter="BINGO"[Math.floor((n-1)/15)];
+ const src=n>=46&&n<=48?PLAYER_CORRECTION_URLS[n]:"/audio/segments/"+letter+n+".mp3";
+ const player=new Audio(src);
+ player.preload="auto";
+ return new Promise(resolve=>{
+  let done=false,guard=null;
+  const cleanup=()=>{
+   player.removeEventListener("ended",onEnded);
+   player.removeEventListener("error",onError);
+   player.removeEventListener("playing",onPlaying);
+   if(guard)clearTimeout(guard);
+   if(activeBingoCallAudio===player)activeBingoCallAudio=null;
+   if(stopActivePlayerAudio===stopCurrent)stopActivePlayerAudio=null;
+  };
+  const finish=ok=>{
+   if(done)return;
+   done=true;cleanup();player.pause();
+   try{player.currentTime=0;}catch{}
+   resolve(ok);
+  };
+  const onEnded=()=>finish(true),onError=()=>finish(false);
+  const onPlaying=()=>{
+   // Defensive overlap detector: if another caller instance owns the global
+   // audio slot, stop this clip instead of allowing simultaneous announcements.
+   const other=window.__victoryBingoActiveCallAudio;
+   if(other&&other!==player&&!other.paused&&!other.ended){
+    console.warn("Bingo audio overlap blocked",n);
+    finish(false);
+   }else{window.__victoryBingoActiveCallAudio=player;if(typeof onStart==="function")onStart();}
+  };
+  const stopCurrent=()=>finish(false);
+  activeBingoCallAudio=player;
+  window.__victoryBingoActiveCallAudio=player;
   stopActivePlayerAudio=stopCurrent;
-  try{
-   player.pause();
-   // Wait until the browser has loaded audio metadata before seeking to a
-   // numbered clip. Seeking earlier can be ignored and play the wrong call.
-   if(player.readyState===0){
-    await new Promise((resolve,reject)=>{
-     const ready=()=>{cleanupReady();resolve();};
-     const failed=()=>{cleanupReady();reject(new Error("Bingo voice audio failed to load"));};
-     const cleanupReady=()=>{player.removeEventListener("loadedmetadata",ready);player.removeEventListener("canplay",ready);player.removeEventListener("error",failed);};
-     player.addEventListener("loadedmetadata",ready,{once:true});
-     player.addEventListener("canplay",ready,{once:true});
-     player.addEventListener("error",failed,{once:true});
-     player.load();
-    });
-   }
-   const targetTime=seg?seg[0]:0;
-   if(Math.abs(player.currentTime-targetTime)>0.05){
-    await new Promise((resolve,reject)=>{
-     let seekTimer=null,seekPoll=null,settled=false;
-     const cleanupSeek=()=>{player.removeEventListener("seeked",sought);player.removeEventListener("error",failed);if(seekTimer)clearTimeout(seekTimer);if(seekPoll)clearInterval(seekPoll);};
-     const finishSeek=ok=>{if(settled)return;settled=true;cleanupSeek();ok?resolve():reject(new Error("Could not seek to the correct bingo voice clip"));};
-     const sought=()=>{if(Math.abs(player.currentTime-targetTime)<0.75)finishSeek(true);};
-     const failed=()=>finishSeek(false);
-     player.addEventListener("seeked",sought);
-     player.addEventListener("error",failed,{once:true});
-     seekPoll=setInterval(sought,100);
-     seekTimer=setTimeout(()=>finishSeek(Math.abs(player.currentTime-targetTime)<1.25),2500);
-     try{player.currentTime=targetTime;}catch(error){cleanupSeek();reject(error);}
-    });
-   }
-   player.addEventListener("ended",onEnded,{once:true});
-   player.addEventListener("error",onError,{once:true});
-   player.addEventListener("timeupdate",checkEnd);
-   poll=setInterval(checkEnd,100);
-   guard=setTimeout(()=>finish(false),seg?Math.max(4000,(seg[1]-seg[0])*2500+4000):30000);
-   await player.play();
-  }catch(error){finish(false);}
+  player.addEventListener("ended",onEnded,{once:true});
+  player.addEventListener("error",onError,{once:true});
+  player.addEventListener("playing",onPlaying);
+  guard=setTimeout(()=>finish(false),120000);
+  player.play().catch(()=>finish(false));
  });
 }
+
 const announcedWinnerCards=new Set();
 function stopPlayerAudio(){playerAudioQueue.length=0;if(stopActivePlayerAudio)stopActivePlayerAudio();}
 function queuePlayerAudio(item){if(!item)return;playerAudioQueue.push(item);playNextPlayerAudio();}
@@ -481,21 +471,22 @@ async function playNextPlayerAudio(){
   const callMatch=item.type!=="url"&&/^call-(\d+)$/.exec(item.key||"");
   if(callMatch){
    isNumberCall=true;
-   playerAudioCurrentCallNumber=Number(callMatch[1]);
-   showCalledNumbers();
-   await playOriginalBingoCall(playerAudioCurrentCallNumber);
+   const callNumber=Number(callMatch[1]);
+    playerAudioCurrentCallNumber=null;
+    showCalledNumbers();
+    await playOriginalBingoCall(callNumber,()=>{playerAudioCurrentCallNumber=callNumber;showCalledNumbers();});
   }
  }catch(error){console.warn("Player Bingo audio:",error.message||error);}
  finally{
   // Never advance the visible latest-call display while this number is speaking.
-  if(isNumberCall)await new Promise(resolve=>setTimeout(resolve,1200));
+  // Native audio ended event releases the next queued number.
   playerAudioPlaying=false;
   if(playerAudioQueue.length)playNextPlayerAudio();
   else{playerAudioCurrentCallNumber=null;showCalledNumbers();}
  }
 }
 const bingoSoundButton=document.getElementById("enableBingoSound");
-try{playerAudioEnabled=localStorage.getItem("eliasBingoPlayerSound")==="on";}catch(e){}
+try{const savedPlayerSound=localStorage.getItem("eliasBingoPlayerSound");if(savedPlayerSound!==null)playerAudioEnabled=savedPlayerSound==="on";}catch(e){}
 function renderPlayerSoundButton(){if(!bingoSoundButton)return;bingoSoundButton.textContent=playerAudioEnabled?"🔊":"🔇";bingoSoundButton.setAttribute("aria-label",playerAudioEnabled?"Mute bingo sound":"Unmute bingo sound");bingoSoundButton.title=playerAudioEnabled?"Mute bingo sound":"Unmute bingo sound";bingoSoundButton.setAttribute("aria-pressed",String(playerAudioEnabled));}
 function togglePlayerSound(){playerAudioEnabled=!playerAudioEnabled;try{localStorage.setItem("eliasBingoPlayerSound",playerAudioEnabled?"on":"off");}catch(e){}if(!playerAudioEnabled)stopPlayerAudio();renderPlayerSoundButton();if(playerAudioEnabled)playNextPlayerAudio();}
 if(bingoSoundButton){bingoSoundButton.addEventListener("click",togglePlayerSound);renderPlayerSoundButton();}
@@ -1050,15 +1041,17 @@ function showCalledNumbers(){
     ?playerAudioCurrentCallNumber
     :(calledNumbers.length?Number(calledNumbers[calledNumbers.length-1]):null);
   const numberEl=document.getElementById("currentCallNumber");
-  if(!numberEl)return;
-  if(Number.isInteger(number)&&number>=1&&number<=75){
-     const letter="BINGO"[Math.floor((number-1)/15)];
-     numberEl.textContent=letter+" "+number;
-     numberEl.setAttribute("aria-label","Last called number "+letter+" "+number);
+  if(numberEl){
+   if(Number.isInteger(number)&&number>=1&&number<=75){
+    const letter="BINGO"[Math.floor((number-1)/15)];
+    numberEl.textContent=letter+" "+number;
+    numberEl.setAttribute("aria-label","Last called number "+letter+" "+number);
    }else{
-     numberEl.textContent="—";
-     numberEl.setAttribute("aria-label","No number called yet");
+    numberEl.textContent="—";
+    numberEl.setAttribute("aria-label","No number called yet");
    }
+  }
+  renderAdminCallBoard();
 }
 function schedulePlayerReconnect(){
  if(!playerSessionPhone||playerReconnectTimer)return;
