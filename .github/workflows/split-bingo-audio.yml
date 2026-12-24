@@ -8,6 +8,10 @@ on:
       - 'audio/admin-voice/**'
       - 'ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html'
       - 'ELIAS_BINGO_300_CARDS_MOBILE.html'
+      - 'bingo-caller-46.mp3'
+      - 'bingo-caller-47.mp3'
+      - 'bingo-caller-48.mp3'
+      - 'scripts/verify_bingo_audio.py'
 
 permissions:
   contents: read
@@ -57,7 +61,10 @@ jobs:
           if len(segments) != 75:
               raise SystemExit(f'Expected 75 Admin timestamps, found {len(segments)}')
           player = Path('ELIAS_BINGO_300_CARDS_MOBILE.html').read_text(encoding='utf-8')
-          if 'PLAYER_VOICE_SEGMENTS=' not in player or 'PLAYER_G46_URL="/bingo-caller-46.mp3"' not in player:
-              raise SystemExit('Player mapping or separate G46 correction is missing')
-          print('PASS: 15 audio parts exactly match Admin recording; all 75 Admin timestamps found; G46 correction retained.')
+          if 'PLAYER_VOICE_SEGMENTS=' not in player or 'PLAYER_CORRECTION_URLS={46:"/bingo-caller-46.mp3?v=20261224",47:"/bingo-caller-47.mp3?v=20261224",48:"/bingo-caller-48.mp3?v=20261224"}' not in player:
+              raise SystemExit('Player mapping or separate G46-G48 corrections are missing')
+          for n in (46, 47, 48):
+              if not Path(f'bingo-caller-{n}.mp3').is_file():
+                  raise SystemExit(f'G{n} separate player correction is missing')
+          print('PASS: 15 audio parts match Admin recording; all timestamps found; separate G46-G48 corrections retained.')
           PY

@@ -5,6 +5,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 ADMIN=ROOT/"ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html"
 CLIPS=ROOT/"audio"/"segments"
+CORRECTIONS={46:ROOT/"bingo-caller-46.mp3",47:ROOT/"bingo-caller-47.mp3",48:ROOT/"bingo-caller-48.mp3"}
 html=ADMIN.read_text(encoding="utf-8")
 rm=re.search(r"const MY_VOICE_SEGMENTS=(\[[\s\S]*?\]);",html)
 marker="const MY_CORRECTION_VOICES={46:'data:audio/mpeg;base64,"
@@ -19,6 +20,12 @@ def duration(path):
     out=subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(path)],capture_output=True,text=True,check=True)
     return float(out.stdout.strip())
 bad=[]
+for n,path in CORRECTIONS.items():
+    if not path.is_file(): bad.append(f"G{n}: missing separate player correction {path.name}")
+    else:
+        actual=duration(path)
+        if not 1.3 <= actual <= 2.5: bad.append(f"G{n}: correction duration {actual:.2f}s is outside expected 1.3-2.5s")
+        else: print(f"G{n}: PASS (separate correction {actual:.2f}s)")
 for n in range(1,76):
     letter="BINGO"[(n-1)//15]
     path=CLIPS/f"{letter}{n}.mp3"
@@ -35,4 +42,4 @@ files=list(CLIPS.glob("*.mp3"))
 if len(files)!=75: bad.append(f"found {len(files)} MP3 files, expected exactly 75")
 if bad:
     print("\nAUDIO_MAPPING_FAILED:\n"+"\n".join(bad)); raise SystemExit(2)
-print("ADMIN_MAPPING_VERIFIED: all 75 player clips match Admin's exact source ranges and G46 correction.")
+print("ADMIN_MAPPING_VERIFIED: all 75 player clips match Admin source ranges; separate G46-G48 player corrections exist.")
