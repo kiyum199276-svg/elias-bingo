@@ -1,5 +1,6 @@
 
 const NUMBER_CALL_INTERVAL_MS = 5000; // Shared 5-second interval for every lobby
+const AUTO_START_DELAY_MS = 45_000; // Automatic lobbies start 45 seconds after the second wallet card
 const PASSWORD_ITERATIONS = 100000;
 
 function getBankTransactionTimestamp(value) {
@@ -966,7 +967,7 @@ export class BingoRoom {
       else if (game.gameStarted) due = Number(game.nextCallAt) || now + NUMBER_CALL_INTERVAL_MS;
       else if (game.autoStartStartedAt) {
         const cardCount=Object.values(game.players||{}).reduce((sum,p)=>sum+(p.cardPurchases||[]).filter(x=>x.paymentMethod==="wallet"&&Number(x.gameRound)===Number(game.gameRound)).reduce((n,x)=>n+(x.cards||[]).length,0),0);
-        due = cardCount>=2 ? Number(game.autoStartStartedAt)+80000 : 0;
+        due = cardCount>=2 ? Number(game.autoStartStartedAt)+AUTO_START_DELAY_MS : 0;
       }
       if (due) nextAt = nextAt ? Math.min(nextAt, due) : due;
     }
@@ -1069,7 +1070,7 @@ export class BingoRoom {
       }
       const cardCount=Object.values(game.players||{}).reduce((sum,p)=>sum+(p.cardPurchases||[]).filter(x=>x.paymentMethod==="wallet"&&Number(x.gameRound)===Number(game.gameRound)).reduce((n,x)=>n+(x.cards||[]).length,0),0);
       if(!game.autoStartStartedAt||Number(game.autoStartCompletedAt)||cardCount<2)continue;
-      const autoStartDelay=80000;
+      const autoStartDelay=AUTO_START_DELAY_MS;
       if(now<Number(game.autoStartStartedAt)+autoStartDelay)continue;
       if(!game.pattern||!patterns.includes(game.pattern)){
         const recent=Array.isArray(game.patternHistory)?game.patternHistory.slice(-6):[];
@@ -1525,7 +1526,7 @@ export class BingoRoom {
       game.autoStartEnabled = optionId !== "manual";
       if (optionId !== "manual") {
         const count=Object.values(game.players).reduce((sum,p)=>sum+(p.cardPurchases||[]).filter(x=>x.paymentMethod==="wallet"&&Number(x.gameRound)===Number(game.gameRound)).reduce((n,x)=>n+(x.cards||[]).length,0),0);
-        // Start the 80-second countdown only when the room reaches two
+        // Start the 45-second countdown only when the room reaches two
         // wallet-purchased cards. A lone card must never start the timer.
         if (count>=2) {
           if (!game.autoStartStartedAt) game.autoStartStartedAt=Date.now();
@@ -2634,7 +2635,7 @@ export class BingoRoom {
       return;
     }
     if(!Number(this.roomState.autoStartStartedAt))this.roomState.autoStartStartedAt=Date.now();
-    await this.scheduleRoomAlarm(Number(this.roomState.autoStartStartedAt)+80000);
+    await this.scheduleRoomAlarm(Number(this.roomState.autoStartStartedAt)+AUTO_START_DELAY_MS);
     await this.saveState();
   }
   async refreshReceivingAccounts() {
@@ -2768,9 +2769,9 @@ export class BingoRoom {
     if(!startedAt||this.roomState.gameStarted||Number(this.roomState.autoStartCompletedAt)||!this.roomState.autoStartEnabled){await this.scheduleCombinedRoomAlarm();return;}
     const cardCount=this.getAutoStartWalletCardCount();
     if(cardCount<2){this.roomState.autoStartStartedAt=0;await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});await this.scheduleCombinedRoomAlarm();return;}
-    const deadline=startedAt+80000;
+    const deadline=startedAt+AUTO_START_DELAY_MS;
     if(Date.now()<deadline){await this.scheduleRoomAlarm(deadline);return;}
-    await this.startAutomaticGame("80-second-server-timer");
+    await this.startAutomaticGame("45-second-server-timer");
   }
   webSocketClose() {}
   webSocketError() {}
