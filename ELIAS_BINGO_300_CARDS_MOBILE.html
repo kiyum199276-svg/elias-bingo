@@ -405,16 +405,16 @@ const PLAYER_CORRECTION_URLS={46:"/G46.mp3",47:"/G47.mp3",48:"/G48.mp3"};
 let stopActivePlayerAudio=null;
 let bingoAudioPlaybackChain=Promise.resolve();
 let activeBingoCallAudio=null;
-function playOriginalBingoCall(number){
+function playOriginalBingoCall(number,onStart){
  // A promise-chain mutex serializes every caller request, even if two code paths
  // request a number at nearly the same time. It is released only by ended,
  // error, explicit stop, or the stuck-audio watchdog.
- const run=()=>playOriginalBingoCallLocked(number);
+ const run=()=>playOriginalBingoCallLocked(number,onStart);
  const result=bingoAudioPlaybackChain.then(run,run);
  bingoAudioPlaybackChain=result.catch(()=>false);
  return result;
 }
-function playOriginalBingoCallLocked(number){
+function playOriginalBingoCallLocked(number,onStart){
  const n=Number(number);
  if(!Number.isInteger(n)||n<1||n>75)return Promise.resolve(false);
  const letter="BINGO"[Math.floor((n-1)/15)];
@@ -445,7 +445,7 @@ function playOriginalBingoCallLocked(number){
    if(other&&other!==player&&!other.paused&&!other.ended){
     console.warn("Bingo audio overlap blocked",n);
     finish(false);
-   }else window.__victoryBingoActiveCallAudio=player;
+   }else{window.__victoryBingoActiveCallAudio=player;if(typeof onStart==="function")onStart();}
   };
   const stopCurrent=()=>finish(false);
   activeBingoCallAudio=player;
@@ -471,9 +471,10 @@ async function playNextPlayerAudio(){
   const callMatch=item.type!=="url"&&/^call-(\d+)$/.exec(item.key||"");
   if(callMatch){
    isNumberCall=true;
-   playerAudioCurrentCallNumber=Number(callMatch[1]);
-   showCalledNumbers();
-   await playOriginalBingoCall(playerAudioCurrentCallNumber);
+   const callNumber=Number(callMatch[1]);
+    playerAudioCurrentCallNumber=null;
+    showCalledNumbers();
+    await playOriginalBingoCall(callNumber,()=>{playerAudioCurrentCallNumber=callNumber;showCalledNumbers();});
   }
  }catch(error){console.warn("Player Bingo audio:",error.message||error);}
  finally{
