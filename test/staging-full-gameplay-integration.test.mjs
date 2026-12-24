@@ -59,23 +59,23 @@ async function selectAndPurchase(room, gameId, playerId, cards) {
   return result;
 }
 
-test("one wallet card never starts; the 80-second timer begins when the second card is bought", async () => {
+test("one wallet card never starts; the 45-second timer begins when the second card is bought", async () => {
   const { room, game } = createRoom("STGONECARD", 1);
   const playerId = "p1";
   await selectAndPurchase(room, "STGONECARD", playerId, [1]);
   assert.equal(game.autoStartStartedAt, 0, "one card must not start the countdown");
   const later = Date.now() + 120000;
   await room.processIndependentGameRooms(later);
-  assert.equal(game.gameStarted, false, "one card must not auto-start even after 80 seconds");
+  assert.equal(game.gameStarted, false, "one card must not auto-start even after 45 seconds");
 
   await selectAndPurchase(room, "STGONECARD", playerId, [2]);
   const countdownStartedAt = game.autoStartStartedAt;
   assert.ok(countdownStartedAt > 0, "second wallet card should start the countdown");
-  await room.processIndependentGameRooms(countdownStartedAt + 79999);
-  assert.equal(game.gameStarted, false, "game must not start before 80 seconds");
-  await room.processIndependentGameRooms(countdownStartedAt + 80000);
-  assert.equal(game.gameStarted, true, "game must start at 80 seconds after the second card");
-  assert.equal(game.gameStartedAt, countdownStartedAt + 80000);
+  await room.processIndependentGameRooms(countdownStartedAt + 44999);
+  assert.equal(game.gameStarted, false, "game must not start before 45 seconds");
+  await room.processIndependentGameRooms(countdownStartedAt + 45000);
+  assert.equal(game.gameStarted, true, "game must start at 45 seconds after the second card");
+  assert.equal(game.gameStartedAt, countdownStartedAt + 45000);
 });
 
 test("100 real purchase-handler players across 20 rooms complete automatic calls, claims, and wallet settlement", async () => {
@@ -105,10 +105,10 @@ test("100 real purchase-handler players across 20 rooms complete automatic calls
   assert.equal(authenticatedPurchaseCount, 100);
   const startTimes = rooms.map(({ game }) => game.autoStartStartedAt);
   for (let i = 0; i < rooms.length; i++) {
-    await rooms[i].room.processIndependentGameRooms(startTimes[i] + 79999);
+    await rooms[i].room.processIndependentGameRooms(startTimes[i] + 44999);
     assert.equal(rooms[i].game.gameStarted, false, `room ${i + 1} started early`);
-    await rooms[i].room.processIndependentGameRooms(startTimes[i] + 80000);
-    assert.equal(rooms[i].game.gameStarted, true, `room ${i + 1} did not start at 80 seconds`);
+    await rooms[i].room.processIndependentGameRooms(startTimes[i] + 45000);
+    assert.equal(rooms[i].game.gameStarted, true, `room ${i + 1} did not start at 45 seconds`);
   }
 
   for (let roomIndex = 0; roomIndex < rooms.length; roomIndex++) {
@@ -140,6 +140,6 @@ test("100 real purchase-handler players across 20 rooms complete automatic calls
   }
 
   console.log("PASS: 100 synthetic players completed 200 wallet card purchases across 20 isolated rooms.");
-  console.log("PASS: every room waited 80 seconds, called numbers, automatically verified winners, and credited ETB test balances.");
+  console.log("PASS: every room waited 45 seconds, called numbers, automatically verified winners, and credited ETB test balances.");
   console.log("Scope: real WebSocket message handlers and Durable Object game-loop logic in isolated in-memory tests; no live payments, production accounts, or production data.");
 });
