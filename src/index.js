@@ -513,7 +513,7 @@ export default {
         return new Response("Webhook processing failed at "+stage,{status:503});
       }
     }
-    if (url.pathname.startsWith("/owner/") || url.pathname.startsWith("/subowner/") || url.pathname === "/admin/login" || url.pathname === "/admin/notifications" || request.method === "OPTIONS") {
+    if (url.pathname.startsWith("/owner/") || url.pathname.startsWith("/subowner/") || url.pathname === "/admin/login" || url.pathname === "/admin/notifications" || url.pathname === "/admin/sales-report" || request.method === "OPTIONS") {
       if (request.method === "OPTIONS") return ownerJson({},204);
       if (url.pathname === "/admin/login" && request.method === "POST") {
         if (!env.OWNER_SESSION_SECRET) return ownerJson({error:"Admin login is not configured. Owner session secret is missing."},503);
