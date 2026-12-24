@@ -235,6 +235,40 @@ a,.bottom-nav button,.wallet-tabs button.active{color:var(--eb-gold)!important}
 
 /* Keep hidden controls hidden even when legacy inline display styles exist. */
 [hidden]{display:none!important;}
+
+/* Compact live Bingo layout for phone screens */
+@media(max-width:600px){
+  #window3{padding-bottom:4px}
+  #adminCallBoardPanel{margin:6px 0 8px;padding:6px}
+  #adminCallBoardPanel h3{font-size:13px;margin-bottom:5px}
+  #adminCallBoardMeta{font-size:10px;margin-bottom:5px}
+  .admin-call-board{grid-template-columns:repeat(15,minmax(0,1fr));gap:1px}
+  .admin-call-cell{min-height:17px;padding:0;font-size:clamp(8px,2.4vw,10px);border-radius:2px}
+  .admin-call-cell.letter{min-height:17px;font-size:9px}
+  .current-call-circle{width:66px;height:66px;margin:6px auto;font-size:30px}
+  #playerGameStats{gap:4px;margin:5px 0 7px}
+  .player-game-stat{padding:5px 3px}
+  #cardBoards{gap:6px;padding:1px 1px 5px}
+  .player-card{flex:0 0 min(56vw,210px);padding:5px;border-radius:9px}
+  .player-card .cardhead{margin:0 1px 4px}
+  .player-card .cardhead h2{font-size:13px}
+  .player-card .cardhead span{font-size:9px!important}
+  .player-card .board{gap:2px;padding:3px;border-radius:7px}
+  .player-card .cell{font-size:clamp(12px,3.8vw,15px);border-radius:3px}
+  .player-card .letter{min-height:17px;font-size:11px}
+  .player-card .actions{margin-top:4px;gap:3px}
+  .player-card .actions button{padding:6px 3px;font-size:10px}
+  .player-card .actions .bingo-claim{font-size:10px;padding:6px}
+  .player-card .claim-status{font-size:9px}
+}
+@media(max-width:360px){
+  .player-card{flex-basis:min(58vw,195px)}
+  .player-card .cell{font-size:12px}
+  .player-card .letter{min-height:16px;font-size:10px}
+  .admin-call-cell{min-height:16px;font-size:8px}
+  .current-call-circle{width:60px;height:60px;font-size:27px}
+}
+
 </style>
 <meta name="theme-color" content="#120D19">
 <link rel="manifest" href="/manifest.webmanifest">
