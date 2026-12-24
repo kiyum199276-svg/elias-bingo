@@ -410,63 +410,26 @@ async function getPlayerVoiceAudio(){
  playerVoiceAudio.preload="auto";
  return playerVoiceAudio;
 }
+let activeBingoNumberAudio=null;
 async function playOriginalBingoCall(number){
  const n=Number(number);
  if(!Number.isInteger(n)||n<1||n>75)return false;
- let player,seg=PLAYER_VOICE_SEGMENTS[n-1];
- if(n>=46&&n<=48){
-  if(playerVoiceAudio)playerVoiceAudio.pause();
-  if(!playerCorrectionAudioByNumber[n]){playerCorrectionAudioByNumber[n]=new Audio(PLAYER_CORRECTION_URLS[n]);playerCorrectionAudioByNumber[n].preload="auto";}
-  player=playerCorrectionAudioByNumber[n];seg=null;
- }else{
-  try{player=await getPlayerVoiceAudio();}catch(error){console.error("Could not load Admin original bingo voice",error);return false;}
-  if(!seg)return false;
- }
- return new Promise(async resolve=>{
-  let done=false,poll=null,guard=null;
-  const cleanup=()=>{player.removeEventListener("ended",onEnded);player.removeEventListener("error",onError);player.removeEventListener("timeupdate",checkEnd);if(poll)clearInterval(poll);if(guard)clearTimeout(guard);if(stopActivePlayerAudio===stopCurrent)stopActivePlayerAudio=null;};
-  const finish=ok=>{if(done)return;done=true;cleanup();player.pause();resolve(ok);};
-  const checkEnd=()=>{if(seg&&player.currentTime>=seg[1]-0.03)finish(true);};
-  const onEnded=()=>finish(true),onError=()=>finish(false),stopCurrent=()=>finish(false);
-  if(stopActivePlayerAudio)stopActivePlayerAudio();
-  stopActivePlayerAudio=stopCurrent;
-  try{
-   player.pause();
-   // Wait until the browser has loaded audio metadata before seeking to a
-   // numbered clip. Seeking earlier can be ignored and play the wrong call.
-   if(player.readyState===0){
-    await new Promise((resolve,reject)=>{
-     const ready=()=>{cleanupReady();resolve();};
-     const failed=()=>{cleanupReady();reject(new Error("Bingo voice audio failed to load"));};
-     const cleanupReady=()=>{player.removeEventListener("loadedmetadata",ready);player.removeEventListener("canplay",ready);player.removeEventListener("error",failed);};
-     player.addEventListener("loadedmetadata",ready,{once:true});
-     player.addEventListener("canplay",ready,{once:true});
-     player.addEventListener("error",failed,{once:true});
-     player.load();
-    });
-   }
-   const targetTime=seg?seg[0]:0;
-   if(Math.abs(player.currentTime-targetTime)>0.05){
-    await new Promise((resolve,reject)=>{
-     let seekTimer=null,seekPoll=null,settled=false;
-     const cleanupSeek=()=>{player.removeEventListener("seeked",sought);player.removeEventListener("error",failed);if(seekTimer)clearTimeout(seekTimer);if(seekPoll)clearInterval(seekPoll);};
-     const finishSeek=ok=>{if(settled)return;settled=true;cleanupSeek();ok?resolve():reject(new Error("Could not seek to the correct bingo voice clip"));};
-     const sought=()=>{if(Math.abs(player.currentTime-targetTime)<0.75)finishSeek(true);};
-     const failed=()=>finishSeek(false);
-     player.addEventListener("seeked",sought);
-     player.addEventListener("error",failed,{once:true});
-     seekPoll=setInterval(sought,100);
-     seekTimer=setTimeout(()=>finishSeek(Math.abs(player.currentTime-targetTime)<1.25),2500);
-     try{player.currentTime=targetTime;}catch(error){cleanupSeek();reject(error);}
-    });
-   }
-   player.addEventListener("ended",onEnded,{once:true});
-   player.addEventListener("error",onError,{once:true});
-   player.addEventListener("timeupdate",checkEnd);
-   poll=setInterval(checkEnd,100);
-   guard=setTimeout(()=>finish(false),seg?Math.max(4000,(seg[1]-seg[0])*2500+4000):30000);
-   await player.play();
-  }catch(error){finish(false);}
+ // A single dedicated clip per number avoids seeking through a shared recording.
+ const letter=n<=15?"B":n<=30?"I":n<=45?"N":n<=60?"G":"O";
+ const player=new Audio("/audio/segments/"+letter+n+".mp3");
+ player.preload="auto";
+ return new Promise(resolve=>{
+  let settled=false,guard=null;
+  const cleanup=()=>{player.removeEventListener("ended",onEnded);player.removeEventListener("error",onError);if(guard)clearTimeout(guard);if(activeBingoNumberAudio===player)activeBingoNumberAudio=null;};
+  const finish=ok=>{if(settled)return;settled=true;cleanup();if(!player.paused)player.pause();resolve(ok);};
+  const onEnded=()=>finish(true),onError=()=>finish(false);
+  // Independent safety check: never start while another number clip is active.
+  if(activeBingoNumberAudio&&!activeBingoNumberAudio.paused&&!activeBingoNumberAudio.ended){console.error("Bingo audio overlap blocked",n);finish(false);return;}
+  activeBingoNumberAudio=player;
+  player.addEventListener("ended",onEnded,{once:true});
+  player.addEventListener("error",onError,{once:true});
+  guard=setTimeout(()=>{console.error("Bingo audio watchdog timeout",n);finish(false);},60000);
+  player.play().catch(()=>finish(false));
  });
 }
 const announcedWinnerCards=new Set();
@@ -487,8 +450,7 @@ async function playNextPlayerAudio(){
   }
  }catch(error){console.warn("Player Bingo audio:",error.message||error);}
  finally{
-  // Never advance the visible latest-call display while this number is speaking.
-  if(isNumberCall)await new Promise(resolve=>setTimeout(resolve,1200));
+  // The clip's ended event releases the queue; no fixed-duration guess.
   playerAudioPlaying=false;
   if(playerAudioQueue.length)playNextPlayerAudio();
   else{playerAudioCurrentCallNumber=null;showCalledNumbers();}
