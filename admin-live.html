@@ -982,6 +982,20 @@ window.addEventListener("appinstalled", () => {
     try{
       const doc=frame.contentDocument;
       if(!doc||!doc.head)return;
+      // Serialize every Admin number announcement, including manual repeats.
+      // The next clip waits for the previous clip's real playback Promise to finish.
+      const gameWindow=frame.contentWindow;
+      if(gameWindow&&!gameWindow.__victoryBingoNoOverlapInstalled&&typeof gameWindow.speak==="function"){
+        const originalSpeak=gameWindow.speak.bind(gameWindow);
+        let numberAudioQueue=Promise.resolve();
+        gameWindow.speak=function(text){
+          const play=()=>originalSpeak(text);
+          const next=numberAudioQueue.then(play,play);
+          numberAudioQueue=next.catch(error=>console.warn("VICTORY BINGO audio queue:",error));
+          return next;
+        };
+        gameWindow.__victoryBingoNoOverlapInstalled=true;
+      }
       doc.title="VICTORY BINGO — Admin";
       const brand=doc.querySelector(".brand");
       if(brand){brand.textContent="⋆｡°✩ ቪክቶሪ ቢንጎ ✩°｡⋆\\nVICTORY BINGO\\nSHINE • PLAY • WIN";brand.style.whiteSpace="pre-line";brand.style.color="#F5C75E";}
