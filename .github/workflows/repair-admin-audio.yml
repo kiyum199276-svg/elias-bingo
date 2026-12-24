@@ -1,0 +1,36 @@
+name: Repair Admin bingo audio queue
+
+on:
+  push:
+    branches:
+      - fix/full-bingo-audio-queue-no-overlap
+    paths:
+      - '.github/workflows/repair-admin-audio.yml'
+      - 'scripts/repair_admin_audio_queue.py'
+
+permissions:
+  contents: write
+
+jobs:
+  repair-admin-audio:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repair branch
+        uses: actions/checkout@v4
+        with:
+          ref: fix/full-bingo-audio-queue-no-overlap
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Apply completion queue and overlap guard
+        run: python scripts/repair_admin_audio_queue.py
+      - name: Validate and commit Admin caller repair
+        run: |
+          git diff --check
+          python -m py_compile scripts/repair_admin_audio_queue.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html
+          git commit -m "Serialize Admin caller and winner audio without overlap"
+          git push origin fix/full-bingo-audio-queue-no-overlap
