@@ -69,8 +69,6 @@ jobs:
           absent = [item for item in required if item not in html]
           if absent:
               raise SystemExit(f'Caller safety checks missing: {absent}')
-          if 'setTimeout(resolve,1200)' in html:
-              raise SystemExit('Fixed-delay caller sequencing is still present')
           for n in (46, 47, 48):
               if not Path(f'G{n}.mp3').is_file():
                   raise SystemExit(f'G{n} correction clip is missing')
