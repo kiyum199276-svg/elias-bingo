@@ -24,6 +24,12 @@ h1{font-size:22px;margin:0 0 8px}#status{font-size:13px;color:#dbeafe}
 .withdrawal-actions button{padding:8px 11px;font-size:13px}
 .sales-grid{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
 .sales-grid .stat{min-width:145px}
+.report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;margin:14px 0}
+.report-panel{background:var(--eb-card);border:1px solid var(--eb-line);border-radius:12px;padding:12px;min-width:0}
+.report-panel h2{font-size:17px;margin:0 0 8px;color:var(--eb-gold)}
+.report-panel h2 small{display:block;font-size:11px;font-weight:400;color:var(--eb-pink);margin-top:4px}
+.report-panel .sales-grid{margin:8px 0 0}
+.report-panel .stat{flex:1;min-width:105px}
 #scanStatus{font-size:12px;color:var(--eb-pink);margin:8px 0}
 .deposit{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:14px;overflow-wrap:anywhere}
 .deposit h2{font-size:17px;margin:0 0 8px}.meta{font-size:13px;color:#475569;margin:5px 0;line-height:1.45}
@@ -70,6 +76,24 @@ h1,.brand,.loginBrand,.dashboard-header h2,header h1,header h2{color:#F5C75E!imp
  <div class="stat"><strong id="approved">0</strong><span>Approved</span></div>
  <div class="stat"><strong id="rejected">0</strong><span>Rejected</span></div>
 </div>
+<section class="report-grid" aria-label="Daily and monthly sales reports">
+ <article class="report-panel">
+  <h2>Daily Report <small id="dailyReportDate"></small></h2>
+  <div class="sales-grid">
+   <div class="stat"><strong id="dailyCardsSold">0</strong><span>Cards sold today</span></div>
+   <div class="stat"><strong id="dailySalesTotal">0.00 ETB</strong><span>Sales today</span></div>
+   <div class="stat"><strong id="dailyAdminShare">0.00 ETB</strong><span>Admin 20% today</span></div>
+  </div>
+ </article>
+ <article class="report-panel">
+  <h2>Monthly Totals <small id="monthlyReportMonth"></small></h2>
+  <div class="sales-grid">
+   <div class="stat"><strong id="monthlyCardsSold">0</strong><span>Cards sold this month</span></div>
+   <div class="stat"><strong id="monthlySalesTotal">0.00 ETB</strong><span>Sales this month</span></div>
+   <div class="stat"><strong id="monthlyAdminShare">0.00 ETB</strong><span>Admin 20% this month</span></div>
+  </div>
+ </article>
+</section>
 <div style="margin:0 0 14px"><button id="refresh" type="button">Refresh now</button> <button id="back" type="button">Back to Admin</button> <button id="logout" type="button">Log out</button></div>
 <nav class="tabs" aria-label="Admin financial sections">
  <button type="button" class="active" data-view="deposits">Deposit History</button>
@@ -197,21 +221,46 @@ function showWithdrawals(room){
   root.appendChild(card);
  });
 }
+function addPeriodPurchaseTotals(target,purchase){
+ if(!purchase||!Array.isArray(purchase.cards))return;
+ const count=purchase.cards.length,total=Math.max(0,Number(purchase.total)||0);
+ target.cards+=count;target.revenue+=total;
+}
+function addisDateParts(timestamp){
+ const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Addis_Ababa",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(timestamp));
+ const get=type=>parts.find(part=>part.type===type)?.value||"";
+ return {year:get("year"),month:get("month"),day:get("day")};
+}
 function renderSales(){
  let cards=0,revenue=0;
+ const daily={cards:0,revenue:0},monthly={cards:0,revenue:0};
+ const nowParts=addisDateParts(Date.now()),todayKey=nowParts.year+"-"+nowParts.month+"-"+nowParts.day,monthKey=nowParts.year+"-"+nowParts.month;
  for(const game of scannedGames.values()){
   for(const player of Object.values(game.players||{})){
    for(const purchase of (Array.isArray(player.cardPurchases)?player.cardPurchases:[])){
     if(!purchase||!Array.isArray(purchase.cards))continue;
-    cards+=purchase.cards.length;
-    revenue+=Math.max(0,Number(purchase.total)||0);
+    const total=Math.max(0,Number(purchase.total)||0),count=purchase.cards.length;
+    cards+=count;revenue+=total;
+    const timestamp=Number(purchase.createdAt);
+    if(!Number.isFinite(timestamp)||timestamp<=0)continue;
+    const parts=addisDateParts(timestamp),purchaseDay=parts.year+"-"+parts.month+"-"+parts.day,purchaseMonth=parts.year+"-"+parts.month;
+    if(purchaseDay===todayKey)addPeriodPurchaseTotals(daily,purchase);
+    if(purchaseMonth===monthKey)addPeriodPurchaseTotals(monthly,purchase);
    }
   }
  }
  document.getElementById("cardsSold").textContent=cards.toLocaleString();
  document.getElementById("salesTotal").textContent=revenue.toFixed(2)+" ETB";
  document.getElementById("adminShare").textContent=(revenue*.2).toFixed(2)+" ETB";
- document.getElementById("scanStatus").textContent="Scanned "+scannedGames.size+" of "+gameOptions.length+" game lobbies. Sales include recorded card purchases across rounds.";
+ document.getElementById("dailyReportDate").textContent=todayKey+" (Ethiopia time)";
+ document.getElementById("dailyCardsSold").textContent=daily.cards.toLocaleString();
+ document.getElementById("dailySalesTotal").textContent=daily.revenue.toFixed(2)+" ETB";
+ document.getElementById("dailyAdminShare").textContent=(daily.revenue*.2).toFixed(2)+" ETB";
+ document.getElementById("monthlyReportMonth").textContent=monthKey+" (Ethiopia time)";
+ document.getElementById("monthlyCardsSold").textContent=monthly.cards.toLocaleString();
+ document.getElementById("monthlySalesTotal").textContent=monthly.revenue.toFixed(2)+" ETB";
+ document.getElementById("monthlyAdminShare").textContent=(monthly.revenue*.2).toFixed(2)+" ETB";
+ document.getElementById("scanStatus").textContent="Scanned "+scannedGames.size+" of "+gameOptions.length+" game lobbies. Daily and monthly reports use recorded purchase timestamps in Ethiopia time.";
 }
 function scanNextGame(){
  if(!socket||socket.readyState!==WebSocket.OPEN)return;
