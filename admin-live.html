@@ -568,7 +568,7 @@ function hookPage2WinnerCard(doc){
    if(!Number.isInteger(n)||n<1||n>75)return Promise.resolve(false);
    if(pending.has(n))return pending.get(n);
    const run=queue.then(async()=>{
-    if(!win.s||!win.s.sound)return false;
+    if(!win.eval("s.sound"))return false;
     if(active!==0){console.error("BINGO AUDIO OVERLAP BLOCKED",{number:n,active});return false;}
     active++;
     try{return await originalPlayNumber.call(this,n);}
@@ -585,7 +585,7 @@ function hookPage2WinnerCard(doc){
   const originalToggleSound=win.toggleSound;
   win.toggleSound=function(){
    const result=originalToggleSound.apply(this,arguments);
-   if(win.s&&!win.s.sound){
+   if(!win.eval("s.sound")){
     try{win.eval("if(typeof myVoiceAudio!==\\"undefined\\"&&myVoiceAudio)myVoiceAudio.pause();if(typeof myCorrectionAudio!==\\"undefined\\"&&myCorrectionAudio){myCorrectionAudio.pause();myCorrectionAudio.currentTime=0;}if(typeof eliasAnnouncementAudio!==\\"undefined\\"&&eliasAnnouncementAudio){eliasAnnouncementAudio.pause();eliasAnnouncementAudio.currentTime=0;}");}catch(error){console.warn("Could not immediately stop bingo audio",error);}
    }
    return result;
