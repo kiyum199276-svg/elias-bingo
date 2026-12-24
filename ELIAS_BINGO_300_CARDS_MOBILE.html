@@ -457,7 +457,7 @@ async function playNextPlayerAudio(){
  }
 }
 const bingoSoundButton=document.getElementById("enableBingoSound");
-try{playerAudioEnabled=localStorage.getItem("eliasBingoPlayerSound")==="on";}catch(e){}
+try{const savedPlayerSound=localStorage.getItem("eliasBingoPlayerSound");playerAudioEnabled=savedPlayerSound===null||savedPlayerSound==="on";if(savedPlayerSound===null)localStorage.setItem("eliasBingoPlayerSound","on");}catch(e){playerAudioEnabled=true;}
 function renderPlayerSoundButton(){if(!bingoSoundButton)return;bingoSoundButton.textContent=playerAudioEnabled?"🔊":"🔇";bingoSoundButton.setAttribute("aria-label",playerAudioEnabled?"Mute bingo sound":"Unmute bingo sound");bingoSoundButton.title=playerAudioEnabled?"Mute bingo sound":"Unmute bingo sound";bingoSoundButton.setAttribute("aria-pressed",String(playerAudioEnabled));}
 function togglePlayerSound(){playerAudioEnabled=!playerAudioEnabled;try{localStorage.setItem("eliasBingoPlayerSound",playerAudioEnabled?"on":"off");}catch(e){}if(!playerAudioEnabled)stopPlayerAudio();renderPlayerSoundButton();if(playerAudioEnabled)playNextPlayerAudio();}
 if(bingoSoundButton){bingoSoundButton.addEventListener("click",togglePlayerSound);renderPlayerSoundButton();}
