@@ -568,6 +568,7 @@ function renderWinnerResult(){
  const share=Number(display.sharePerWinner);
  prize.textContent=isWinner&&Number.isFinite(share)&&share>=0?"Your prize share: "+share.toFixed(2)+" "+String(display.currency||"ETB"):"";
 }
+let winnerReturnTimer=null,winnerReturnKey="";
 function renderWinnerCards(){
  const panel=document.getElementById("winnerCardsPanel"),container=document.getElementById("winnerCards");if(!panel||!container)return;
  const state=latestRoomState||{},display=state.winnerDisplay||{},round=Number(display.gameRound)||Number(state.gameRound)||0;
@@ -596,6 +597,17 @@ function renderWinnerCards(){
   card.appendChild(grid);container.appendChild(card);
  });
  panel.hidden=container.children.length===0;
+ if(panel.hidden){
+  if(winnerReturnTimer){clearTimeout(winnerReturnTimer);winnerReturnTimer=null;}
+  winnerReturnKey="";
+ }else{
+  const returnKey=String(round)+":"+Array.from(winnerIds).sort().join(",");
+  if(returnKey&&returnKey!==winnerReturnKey){
+   if(winnerReturnTimer)clearTimeout(winnerReturnTimer);
+   winnerReturnKey=returnKey;
+   winnerReturnTimer=setTimeout(()=>{winnerReturnTimer=null;showPlayerWindow("window2");},7000);
+  }
+ }
 }
 
 const autoClaimedCards=new Set();
@@ -687,8 +699,23 @@ window.addEventListener("resize",positionSelectionPreview);
 window.addEventListener("scroll",positionSelectionPreview,true);
 document.getElementById("previewSelectBtn").addEventListener("click",()=>{const n=Number(select.value)||1;document.getElementById("addCardBtn").click();if(!selectedCards.includes(n))return;selectionPreviewOpen=false;renderSelectionPreview();document.getElementById("purchaseCardsBtn").click();});
 document.getElementById("previewDeselectBtn").addEventListener("click",()=>{selectionPreviewOpen=false;renderSelectionPreview();document.getElementById("purchaseStatus").textContent="Card "+(Number(select.value)||1)+" ignored. Choose another card.";});
-document.getElementById("fullBtn").addEventListener("click",async()=>{
-  try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();}catch(e){}
+const fullBtn=document.getElementById("fullBtn");
+function updateFullscreenButton(){
+ const active=!!document.fullscreenElement;
+ fullBtn.textContent=active?"Exit Full Screen":"Full Screen";
+ fullBtn.setAttribute("aria-label",active?"Exit full screen":"Enter full screen");
+}
+document.addEventListener("fullscreenchange",updateFullscreenButton);
+fullBtn.addEventListener("click",async()=>{
+ const status=document.getElementById("connectionStatus");
+ try{
+  if(document.fullscreenElement)await document.exitFullscreen();
+  else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();
+  else throw new Error("Fullscreen is not supported by this browser.");
+  updateFullscreenButton();
+ }catch(e){
+  if(status)status.textContent="Full screen is not supported here. Try opening the game in Chrome and use the browser menu.";
+ }
 });
 // Live room connection: the server stores the player's presence and streams called numbers.
 const SERVER_URL="wss://elias-bingo.elum199276kk.workers.dev/room/";
@@ -1239,7 +1266,10 @@ document.getElementById("resumePlayerBtn").addEventListener("click",()=>{const s
 window.addEventListener("online",()=>{if(!playerSessionPhone||!playerId||!playerToken||!gameInput.value||(roomSocket&&roomSocket.readyState===WebSocket.OPEN))return;if(playerReconnectTimer){clearTimeout(playerReconnectTimer);playerReconnectTimer=null;}connectToGame({resume:true});});
 // Restore only this tab's active login after refresh. A new tab/browser session must log in manually.
 try{const savedPhone=localStorage.getItem("eliasBingoPlayerPhoneV1")||"";const savedGame=localStorage.getItem("eliasBingoGameIdV1")||"";if(savedPhone&&savedGame&&playerId&&playerToken){playerSessionPhone=savedPhone;phoneInput.value=savedPhone;gameInput.value=savedGame;document.getElementById("resumePlayerBtn").hidden=true;connectToGame({resume:true});}}catch(e){console.warn("Could not restore current-tab player session",e);}
-document.getElementById("backToSelection").addEventListener("click",()=>showPlayerWindow("window2"));
+document.getElementById("backToSelection").addEventListener("click",()=>{
+ if(winnerReturnTimer){clearTimeout(winnerReturnTimer);winnerReturnTimer=null;}
+ showPlayerWindow("window2");
+});
 document.getElementById("changePlayerPasswordBtn").addEventListener("click",()=>{
  if(!roomSocket||roomSocket.readyState!==WebSocket.OPEN){connectionStatus.textContent="Log in first.";return;}
  const next=document.getElementById("newPlayerPasswordInput").value;
