@@ -53,18 +53,18 @@ test("2,000 synthetic players across 20 isolated rooms complete the automatic ga
   const rooms = Array.from({ length: 20 }, (_, i) => makeSyntheticRoom(i));
   assert.equal(rooms.reduce((n, item) => n + Object.keys(item.players).length, 0), 2000);
 
-  // The 80-second timer must not start early.
+  // The 45-second timer must not start early.
   for (const { room, game } of rooms) {
-    await room.processIndependentGameRooms(80999);
+    await room.processIndependentGameRooms(45999);
     assert.equal(game.gameStarted, false);
   }
 
-  // At 80 seconds, every room starts from its own wallet-purchase count.
+  // At 45 seconds, every room starts from its own wallet-purchase count.
   for (const { room, game } of rooms) {
-    await room.processIndependentGameRooms(81000);
+    await room.processIndependentGameRooms(46000);
     assert.equal(game.gameStarted, true);
-    assert.equal(game.gameStartedAt, 81000);
-    assert.equal(game.autoStartCompletedAt, 81000);
+    assert.equal(game.gameStartedAt, 46000);
+    assert.equal(game.autoStartCompletedAt, 46000);
   }
 
   // Simulate the final called number and verify automatic claims/settlement.
