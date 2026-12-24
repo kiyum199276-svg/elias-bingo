@@ -1,0 +1,73 @@
+name: Validate Admin caller audio queue
+
+on:
+  push:
+    paths:
+      - 'ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html'
+      - '.github/workflows/verify-admin-audio-queue.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html'
+      - '.github/workflows/verify-admin-audio-queue.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate-admin-caller:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/full-bingo-audio-queue-no-overlap
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check Admin JavaScript syntax
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path('ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html').read_text(encoding='utf-8')
+          marker = html.index('const MY_VOICE_DATA')
+          tags = list(re.finditer(r'(?m)^<script[^>]*>', html[:marker]))
+          if not tags:
+              raise SystemExit('Main Admin script opening tag not found')
+          start = tags[-1].end()
+          end = html.find('</script>', marker)
+          if end < 0:
+              raise SystemExit('Admin caller script closing tag not found')
+          Path('/tmp/admin-caller.js').write_text(html[start:end], encoding='utf-8')
+          PY
+          node --check /tmp/admin-caller.js
+      - name: Verify 75 audio assets and queue protections
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re, json
+          html = Path('ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html').read_text(encoding='utf-8')
+          m = re.search(r'const MY_VOICE_SEGMENTS=(\[[\s\S]*?\]);', html)
+          if not m:
+              raise SystemExit('75-number source timing map missing')
+          segments = json.loads(m.group(1))
+          if len(segments) != 75:
+              raise SystemExit(f'Expected 75 source ranges, found {len(segments)}')
+          expected = {f"{'BINGO'[(n-1)//15]}{n}.mp3" for n in range(1,76)}
+          actual = {p.name for p in Path('audio/segments').glob('*.mp3')}
+          if actual != expected:
+              raise SystemExit(f'Audio assets mismatch: missing={sorted(expected-actual)}, extra={sorted(actual-expected)}')
+          checks = [
+            'function enqueueBingoAnnouncement(task)',
+            'function hasActiveBingoAudio(except)',
+            'function stopAllBingoAudio()',
+            'kartelaAnnouncementQueue=enqueueBingoAnnouncement(async()=>{',
+            'await speak(spokenCall(n),()=>{',
+            'if(!s.sound)stopAllBingoAudio()'
+          ]
+          missing = [x for x in checks if x not in html]
+          if missing:
+              raise SystemExit('Missing audio protection(s): '+', '.join(missing))
+          print('PASS: 75 number ranges, all 75 audio assets, shared announcement queue, overlap guard, sound OFF stop, and playback-synced board.')
+          PY
