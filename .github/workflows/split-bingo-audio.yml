@@ -57,7 +57,16 @@ jobs:
           if len(segments) != 75:
               raise SystemExit(f'Expected 75 Admin timestamps, found {len(segments)}')
           player = Path('ELIAS_BINGO_300_CARDS_MOBILE.html').read_text(encoding='utf-8')
-          if 'PLAYER_VOICE_SEGMENTS=' not in player or 'PLAYER_G46_URL="/bingo-caller-46.mp3"' not in player:
-              raise SystemExit('Player mapping or separate G46 correction is missing')
-          print('PASS: 15 audio parts exactly match Admin recording; all 75 Admin timestamps found; G46 correction retained.')
+          expected = [
+              '46:"/bingo-caller-46.mp3"',
+              '47:"/bingo-caller-47.mp3"',
+              '48:"/bingo-caller-48.mp3"',
+          ]
+          if 'PLAYER_VOICE_SEGMENTS=' not in player or any(item not in player for item in expected):
+              raise SystemExit('Player mapping or separate G46-G48 corrections are missing')
+          for number in (46, 47, 48):
+              clip = Path(f'bingo-caller-{number}.mp3')
+              if not clip.is_file() or clip.stat().st_size < 1000:
+                  raise SystemExit(f'Missing or invalid separate G{number} player audio')
+          print('PASS: 15 audio parts match Admin recording; all 75 timestamps found; G46-G48 use separate correction clips.')
           PY
