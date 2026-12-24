@@ -1723,7 +1723,7 @@ export class BingoRoom {
       if(!Array.isArray(player.cardPurchases))player.cardPurchases=[];
       player.cardPurchases.push({cards,pricePerCard:price,total,currency:"ETB",paymentMethod:"wallet",gameRound:Number(this.roomState.gameRound)||0,createdAt:Date.now()});
       this.roomState.roundSalesTotal=(Number(this.roomState.roundSalesTotal)||0)+total;
-      await this.recordOwnerRevenue(total);
+      await this.recordOwnerRevenue(total,cards.length);
       for(const n of cards)this.roomState.cards[String(n)]={playerId,status:"approved",paymentMethod:"wallet"};
       await this.markAutoStartFirstPlayerJoin();
       await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
