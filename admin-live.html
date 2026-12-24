@@ -586,7 +586,7 @@ function hookPage2WinnerCard(doc){
   win.toggleSound=function(){
    const result=originalToggleSound.apply(this,arguments);
    if(!win.eval("s.sound")){
-    try{win.eval("if(typeof myVoiceAudio!==\\"undefined\\"&&myVoiceAudio)myVoiceAudio.pause();if(typeof myCorrectionAudio!==\\"undefined\\"&&myCorrectionAudio){myCorrectionAudio.pause();myCorrectionAudio.currentTime=0;}if(typeof eliasAnnouncementAudio!==\\"undefined\\"&&eliasAnnouncementAudio){eliasAnnouncementAudio.pause();eliasAnnouncementAudio.currentTime=0;}");}catch(error){console.warn("Could not immediately stop bingo audio",error);}
+    try{win.eval("if(typeof myVoiceAudio!==\"undefined\"&&myVoiceAudio)myVoiceAudio.pause();if(typeof myCorrectionAudio!==\"undefined\"&&myCorrectionAudio){myCorrectionAudio.pause();myCorrectionAudio.currentTime=0;}if(typeof eliasAnnouncementAudio!==\"undefined\"&&eliasAnnouncementAudio){eliasAnnouncementAudio.pause();eliasAnnouncementAudio.currentTime=0;}");}catch(error){console.warn("Could not immediately stop bingo audio",error);}
    }
    return result;
   };
