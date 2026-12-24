@@ -1,31 +1,37 @@
-name: Verify Admin original bingo caller audio
+name: Verify VICTORY BINGO caller audio
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/split-bingo-audio.yml'
+      - 'audio/segments/**'
+      - 'ELIAS_BINGO_300_CARDS_MOBILE.html'
+      - 'G46.mp3'
+      - 'G47.mp3'
+      - 'G48.mp3'
   push:
     paths:
       - '.github/workflows/split-bingo-audio.yml'
-      - 'audio/admin-voice/**'
-      - 'ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html'
+      - 'audio/segments/**'
       - 'ELIAS_BINGO_300_CARDS_MOBILE.html'
-      - 'bingo-caller-46.mp3'
-      - 'bingo-caller-47.mp3'
-      - 'bingo-caller-48.mp3'
-      - 'scripts/verify_bingo_audio.py'
+      - 'G46.mp3'
+      - 'G47.mp3'
+      - 'G48.mp3'
 
 permissions:
   contents: read
 
 jobs:
-  verify-admin-voice:
+  verify-player-caller:
     runs-on: ubuntu-latest
     steps:
       - name: Check out project
         uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up Node
+        uses: actions/setup-node@v4
         with:
-          python-version: '3.11'
+          node-version: '20'
       - name: Check player JavaScript syntax
         run: |
           python - <<'PY'
@@ -38,33 +44,35 @@ jobs:
           end = html.find('</script>', start)
           if end < 0:
               raise SystemExit('Player JavaScript closing tag not found')
-          Path('/tmp/elias-player-check.js').write_text(html[start:end], encoding='utf-8')
+          Path('/tmp/victory-bingo-player.js').write_text(html[start:end], encoding='utf-8')
           PY
-          node --check /tmp/elias-player-check.js
-      - name: Verify player audio is byte-for-byte identical to Admin recording
+          node --check /tmp/victory-bingo-player.js
+      - name: Verify all 75 clips and safe playback sequencing
         run: |
           python - <<'PY'
-          import json, re
           from pathlib import Path
-          admin = Path('ELIAS_BINGO_AUTO_PATTERN_NEW_GAME_FIXED.html').read_text(encoding='utf-8')
-          voice = re.search(r"const MY_VOICE_DATA='data:audio/mpeg;base64,([^']+)'", admin)
-          timing = re.search(r'const MY_VOICE_SEGMENTS=(\[[\s\S]*?\]);', admin)
-          if not voice or not timing:
-              raise SystemExit('Admin original voice or timestamp map is missing')
-          parts = sorted(Path('audio/admin-voice').glob('part-*.txt'))
-          if len(parts) != 15:
-              raise SystemExit(f'Expected 15 Admin voice parts, found {len(parts)}')
-          joined = ''.join(p.read_text(encoding='utf-8') for p in parts)
-          if joined != voice.group(1):
-              raise SystemExit('Player audio parts do not exactly match Admin original voice')
-          segments = json.loads(timing.group(1))
-          if len(segments) != 75:
-              raise SystemExit(f'Expected 75 Admin timestamps, found {len(segments)}')
-          player = Path('ELIAS_BINGO_300_CARDS_MOBILE.html').read_text(encoding='utf-8')
-          if 'PLAYER_VOICE_SEGMENTS=' not in player or 'PLAYER_CORRECTION_URLS={46:"/bingo-caller-46.mp3?v=20261224",47:"/bingo-caller-47.mp3?v=20261224",48:"/bingo-caller-48.mp3?v=20261224"}' not in player:
-              raise SystemExit('Player mapping or separate G46-G48 corrections are missing')
+          html = Path('ELIAS_BINGO_300_CARDS_MOBILE.html').read_text(encoding='utf-8')
+          expected = [f"{'BINGO'[(n-1)//15]}{n}.mp3" for n in range(1, 76)]
+          actual = {p.name for p in Path('audio/segments').glob('*.mp3')}
+          missing = sorted(set(expected) - actual)
+          extra = sorted(actual - set(expected))
+          if missing or extra:
+              raise SystemExit(f'Clip inventory mismatch; missing={missing}, extra={extra}')
+          required = [
+              '"/audio/segments/"+letter+n+".mp3"',
+              'player.addEventListener("ended",onEnded,{once:true})',
+              'bingoAudioPlaybackChain',
+              'Bingo audio overlap blocked',
+              'renderAdminCallBoard();',
+              'savedPlayerSound!==null',
+          ]
+          absent = [item for item in required if item not in html]
+          if absent:
+              raise SystemExit(f'Caller safety checks missing: {absent}')
+          if 'setTimeout(resolve,1200)' in html:
+              raise SystemExit('Fixed-delay caller sequencing is still present')
           for n in (46, 47, 48):
-              if not Path(f'bingo-caller-{n}.mp3').is_file():
-                  raise SystemExit(f'G{n} separate player correction is missing')
-          print('PASS: 15 audio parts match Admin recording; all timestamps found; separate G46-G48 corrections retained.')
+              if not Path(f'G{n}.mp3').is_file():
+                  raise SystemExit(f'G{n} correction clip is missing')
+          print('PASS: all 75 numbered clips exist; caller waits for ended; overlap guard, board refresh, and sound preference are present.')
           PY
