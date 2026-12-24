@@ -513,7 +513,7 @@ export default {
         return new Response("Webhook processing failed at "+stage,{status:503});
       }
     }
-    if (url.pathname.startsWith("/owner/") || url.pathname.startsWith("/subowner/") || url.pathname === "/admin/login" || url.pathname === "/admin/notifications" || request.method === "OPTIONS") {
+    if (url.pathname.startsWith("/owner/") || url.pathname.startsWith("/subowner/") || url.pathname === "/admin/login" || url.pathname === "/admin/notifications" || url.pathname === "/admin/sales-report" || request.method === "OPTIONS") {
       if (request.method === "OPTIONS") return ownerJson({},204);
       if (url.pathname === "/admin/login" && request.method === "POST") {
         if (!env.OWNER_SESSION_SECRET) return ownerJson({error:"Admin login is not configured. Owner session secret is missing."},503);
@@ -563,6 +563,15 @@ export default {
       const auth=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
       if (!env.OWNER_SESSION_SECRET) return ownerJson({error:"Login required."},401);
       const session=await readSignedPayload(auth,env.OWNER_SESSION_SECRET);
+      if(url.pathname==="/admin/sales-report"&&request.method==="GET"){
+        if(!await verifyAdminSession(auth,env.OWNER_SESSION_SECRET,session?.gameId))return ownerJson({error:"Registered Admin login required."},401);
+        const registryId=env.OWNER_REGISTRY.idFromName("global");
+        const activeResponse=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-active?phone="+encodeURIComponent(session.phone)+"&gameId="+encodeURIComponent(session.gameId));
+        const active=await activeResponse.json().catch(()=>null);
+        if(!activeResponse.ok||!active?.active||Number(active.authVersion||0)!==Number(session.ver||0))return ownerJson({error:"Admin account is disabled or session expired."},401);
+        const response=await env.OWNER_REGISTRY.get(registryId).fetch("https://registry/admin-sales-report?gameId="+encodeURIComponent(session.gameId));
+        return ownerJson(await response.json().catch(()=>({error:"Could not load card sales report."})),response.status);
+      }
       if(url.pathname==="/admin/notifications"&&request.method==="GET"){
         if(!await verifyAdminSession(auth,env.OWNER_SESSION_SECRET,session?.gameId))return ownerJson({error:"Registered Admin login required."},401);
         const registryId=env.OWNER_REGISTRY.idFromName("global");
@@ -1521,7 +1530,7 @@ export class BingoRoom {
       if (!Array.isArray(playerGame.cardPurchases)) playerGame.cardPurchases=[];
       playerGame.cardPurchases.push({cards,pricePerCard:price,total,currency:"ETB",paymentMethod:"wallet",gameRound:Number(game.gameRound)||1,createdAt:Date.now()});
       game.roundSalesTotal=(Number(game.roundSalesTotal)||0)+total;
-      await this.recordOwnerRevenue(total);
+      await this.recordOwnerRevenue(total,cards.length);
       for (const n of cards) game.cards[String(n)]={playerId:identity.playerId,status:"approved",paymentMethod:"wallet"};
       game.autoStartEnabled = optionId !== "manual";
       if (optionId !== "manual") {
@@ -1714,7 +1723,7 @@ export class BingoRoom {
       if(!Array.isArray(player.cardPurchases))player.cardPurchases=[];
       player.cardPurchases.push({cards,pricePerCard:price,total,currency:"ETB",paymentMethod:"wallet",gameRound:Number(this.roomState.gameRound)||0,createdAt:Date.now()});
       this.roomState.roundSalesTotal=(Number(this.roomState.roundSalesTotal)||0)+total;
-      await this.recordOwnerRevenue(total);
+      await this.recordOwnerRevenue(total,cards.length);
       for(const n of cards)this.roomState.cards[String(n)]={playerId,status:"approved",paymentMethod:"wallet"};
       await this.markAutoStartFirstPlayerJoin();
       await this.saveState();this.broadcast({type:"ROOM_STATE",data:this.roomState});
@@ -2568,11 +2577,11 @@ export class BingoRoom {
     sender.send(JSON.stringify({ type: "ERROR", message: "Unknown message type" }));
   }
 
-  async recordOwnerRevenue(amount) {
-    const value=Number(amount)||0;
+  async recordOwnerRevenue(amount, cardsSold=1) {
+    const value=Number(amount)||0,cardCount=Math.max(1,Math.floor(Number(cardsSold)||1));
     if(value<=0||!this.roomState.gameId)return;
     if(!Array.isArray(this.roomState.ownerRevenueEvents))this.roomState.ownerRevenueEvents=[];
-    const event={eventId:randomHex(16),gameId:this.roomState.gameId,amount:value,currency:"ETB",createdAt:Date.now()};
+    const event={eventId:randomHex(16),gameId:this.roomState.gameId,amount:value,cardsSold:cardCount,currency:"ETB",createdAt:Date.now()};
     this.roomState.ownerRevenueEvents.push(event);
     const pending=[...this.roomState.ownerRevenueEvents];
     for(const item of pending){
@@ -2940,9 +2949,32 @@ export class OwnerRegistry {
       if(!admin||!eventId||!Number.isFinite(amount)||amount<=0)return new Response(JSON.stringify({error:"Invalid sale record or Admin not found."}),{status:400});
       if(!this.financeEvents)this.financeEvents=await this.ctx.storage.get("financeEvents")||{};
       if(this.financeEvents[eventId])return new Response(JSON.stringify({ok:true,duplicate:true}));
-      this.financeEvents[eventId]={eventId,gameId,adminPhone:admin.phone,amount,currency,createdAt,month:new Date(createdAt).toISOString().slice(0,7)};
+      const dateParts=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Addis_Ababa",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(createdAt));
+      const dateValue=type=>dateParts.find(part=>part.type===type)?.value||"";
+      const localDay=dateValue("year")+"-"+dateValue("month")+"-"+dateValue("day");
+      this.financeEvents[eventId]={eventId,gameId,adminPhone:admin.phone,amount,cardsSold:Math.max(1,Math.floor(Number(body.cardsSold)||1)),currency,createdAt,day:localDay,month:localDay.slice(0,7)};
       await this.ctx.storage.put("financeEvents",this.financeEvents);
       return new Response(JSON.stringify({ok:true}));
+    }
+    if(url.pathname==="/admin-sales-report" && request.method==="GET"){
+      if(!this.financeEvents)this.financeEvents=await this.ctx.storage.get("financeEvents")||{};
+      const gameId=String(url.searchParams.get("gameId")||"");
+      if(!gameId)return new Response(JSON.stringify({error:"Game ID required."}),{status:400});
+      const rows=Object.values(this.financeEvents).filter(e=>e.gameId===gameId);
+      const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Addis_Ababa",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+      const get=type=>parts.find(part=>part.type===type)?.value||"";
+      const today=get("year")+"-"+get("month")+"-"+get("day"),month=today.slice(0,7);
+      const summarize=items=>items.reduce((t,e)=>({cardsSold:t.cardsSold+Math.max(1,Math.floor(Number(e.cardsSold)||1)),sales:t.sales+(Number(e.amount)||0),transactions:t.transactions+1}),{cardsSold:0,sales:0,transactions:0});
+      const legacyRows=rows.filter(e=>!e.day||!e.month);
+      for(const e of legacyRows){
+        const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Addis_Ababa",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(Number(e.createdAt)||0));
+        const v=type=>p.find(part=>part.type===type)?.value||"";
+        e.day=v("year")+"-"+v("month")+"-"+v("day");e.month=e.day.slice(0,7);
+      }
+      const daily=summarize(rows.filter(e=>e.day===today));
+      const monthly=summarize(rows.filter(e=>e.month===month));
+      const allTime=summarize(rows);
+      return new Response(JSON.stringify({gameId,today,month,daily,monthly,allTime,source:"permanent-confirmed-card-sales-ledger"}),{headers:{"Content-Type":"application/json"}});
     }
     if(url.pathname==="/finance" && request.method==="GET"){
       if(!this.financeEvents)this.financeEvents=await this.ctx.storage.get("financeEvents")||{};

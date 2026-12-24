@@ -231,36 +231,28 @@ function addisDateParts(timestamp){
  const get=type=>parts.find(part=>part.type===type)?.value||"";
  return {year:get("year"),month:get("month"),day:get("day")};
 }
-function renderSales(){
- let cards=0,revenue=0;
- const daily={cards:0,revenue:0},monthly={cards:0,revenue:0};
- const nowParts=addisDateParts(Date.now()),todayKey=nowParts.year+"-"+nowParts.month+"-"+nowParts.day,monthKey=nowParts.year+"-"+nowParts.month;
- for(const game of scannedGames.values()){
-  for(const player of Object.values(game.players||{})){
-   for(const purchase of (Array.isArray(player.cardPurchases)?player.cardPurchases:[])){
-    if(!purchase||!Array.isArray(purchase.cards))continue;
-    const total=Math.max(0,Number(purchase.total)||0),count=purchase.cards.length;
-    cards+=count;revenue+=total;
-    const timestamp=Number(purchase.createdAt);
-    if(!Number.isFinite(timestamp)||timestamp<=0)continue;
-    const parts=addisDateParts(timestamp),purchaseDay=parts.year+"-"+parts.month+"-"+parts.day,purchaseMonth=parts.year+"-"+parts.month;
-    if(purchaseDay===todayKey)addPeriodPurchaseTotals(daily,purchase);
-    if(purchaseMonth===monthKey)addPeriodPurchaseTotals(monthly,purchase);
-   }
-  }
- }
- document.getElementById("cardsSold").textContent=cards.toLocaleString();
- document.getElementById("salesTotal").textContent=revenue.toFixed(2)+" ETB";
- document.getElementById("adminShare").textContent=(revenue*.2).toFixed(2)+" ETB";
- document.getElementById("dailyReportDate").textContent=todayKey+" (Ethiopia time)";
- document.getElementById("dailyCardsSold").textContent=daily.cards.toLocaleString();
- document.getElementById("dailySalesTotal").textContent=daily.revenue.toFixed(2)+" ETB";
- document.getElementById("dailyAdminShare").textContent=(daily.revenue*.2).toFixed(2)+" ETB";
- document.getElementById("monthlyReportMonth").textContent=monthKey+" (Ethiopia time)";
- document.getElementById("monthlyCardsSold").textContent=monthly.cards.toLocaleString();
- document.getElementById("monthlySalesTotal").textContent=monthly.revenue.toFixed(2)+" ETB";
- document.getElementById("monthlyAdminShare").textContent=(monthly.revenue*.2).toFixed(2)+" ETB";
- document.getElementById("scanStatus").textContent="Scanned "+scannedGames.size+" of "+gameOptions.length+" game lobbies. Daily and monthly reports use recorded purchase timestamps in Ethiopia time.";
+async function renderSales(){
+ const status=document.getElementById("scanStatus");
+ status.textContent="Loading permanent card purchase totals…";
+ if(!session||!session.token)return;
+ try{
+  const response=await fetch(API+"/admin/sales-report",{headers:{Authorization:"Bearer "+session.token}});
+  const report=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(report.error||"Could not load permanent sales report.");
+  const daily=report.daily||{},monthly=report.monthly||{},all=report.allTime||{};
+  document.getElementById("cardsSold").textContent=(Number(all.cardsSold)||0).toLocaleString();
+  document.getElementById("salesTotal").textContent=(Number(all.sales)||0).toFixed(2)+" ETB";
+  document.getElementById("adminShare").textContent=((Number(all.sales)||0)*.2).toFixed(2)+" ETB";
+  document.getElementById("dailyReportDate").textContent=(report.today||"")+" (Ethiopia time)";
+  document.getElementById("dailyCardsSold").textContent=(Number(daily.cardsSold)||0).toLocaleString();
+  document.getElementById("dailySalesTotal").textContent=(Number(daily.sales)||0).toFixed(2)+" ETB";
+  document.getElementById("dailyAdminShare").textContent=((Number(daily.sales)||0)*.2).toFixed(2)+" ETB";
+  document.getElementById("monthlyReportMonth").textContent=(report.month||"")+" (Ethiopia time)";
+  document.getElementById("monthlyCardsSold").textContent=(Number(monthly.cardsSold)||0).toLocaleString();
+  document.getElementById("monthlySalesTotal").textContent=(Number(monthly.sales)||0).toFixed(2)+" ETB";
+  document.getElementById("monthlyAdminShare").textContent=((Number(monthly.sales)||0)*.2).toFixed(2)+" ETB";
+  status.textContent="Permanent ledger • "+(Number(all.transactions)||0)+" confirmed purchase records • Cards sold = cards purchased.";
+ }catch(error){status.textContent=error.message||"Could not load permanent card purchase totals.";}
 }
 function scanNextGame(){
  if(!socket||socket.readyState!==WebSocket.OPEN)return;
